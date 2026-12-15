@@ -1,0 +1,55 @@
+import type { NavNode } from '@noix-dev/brix-vue';
+import { describe, expect, it } from 'vitest';
+import { consoleFooterNav, consoleNav } from './consoleNav';
+
+const titles = (nodes: NavNode[]) => nodes.map((n) => ('section' in n ? n.section : n.label));
+const section = (nodes: NavNode[], name: string) => nodes.find((n) => 'section' in n && n.section === name);
+const labelsIn = (nodes: NavNode[], name: string) => {
+    const s = section(nodes, name);
+    return s && 'section' in s ? s.children.map((c) => ('label' in c ? c.label : '')) : [];
+};
+const entry = (nodes: NavNode[], label: string) =>
+    nodes.flatMap((n) => ('section' in n ? n.children : [n])).find((n) => 'label' in n && n.label === label);
+const childLabels = (nodes: NavNode[], sectionName: string, label: string) => {
+    const s = section(nodes, sectionName);
+    const e = s && 'section' in s ? s.children.find((c) => 'label' in c && c.label === label) : undefined;
+    return e && 'children' in e ? (e.children ?? []).map((c) => ('label' in c ? c.label : '')) : [];
+};
+
+describe('consoleNav', () => {
+    it('gives an admin of a customer organisation the scoped console only', () => {
+        const nav = consoleNav({ console: true, super: false }, '/portal');
+        expect(titles(nav)).toEqual(['Übersicht', 'Registry', 'Zugriff', 'Portal']);
+        expect(labelsIn(nav, 'Übersicht')).toEqual(['Dashboard']);
+        expect(labelsIn(nav, 'Zugriff')).toEqual(['Tokens', 'Git-Tokens', 'Mirror-Quellen']);
+    });
+
+    it('gives a super user everything', () => {
+        const nav = consoleNav({ console: true, super: true }, '/portal');
+        expect(titles(nav)).toEqual(['Übersicht', 'Registry', 'Zugriff', 'Verwaltung', 'System', 'Portal']);
+        expect(labelsIn(nav, 'Übersicht')).toEqual(['Dashboard', 'Status']);
+        expect(labelsIn(nav, 'Zugriff')).toContain('Webhooks');
+        expect(childLabels(nav, 'System', 'System')).toEqual(['E-Mail', 'Storage']);
+    });
+
+    it('links the portal entry to the given home', () => {
+        expect(entry(consoleNav({ console: true, super: false }, '/portal'), 'Kundenportal')).toMatchObject({ to: '/portal' });
+    });
+
+    it('shows a member without console access the portal only', () => {
+        const nav = consoleNav({ console: false, super: false }, '/portal');
+        expect(titles(nav)).toEqual(['Portal']);
+        expect(labelsIn(nav, 'Portal')).toEqual(['Portal']);
+    });
+});
+
+describe('consoleFooterNav', () => {
+    it('shows the footer tools to super users only', () => {
+        expect(consoleFooterNav({ console: true, super: false }).map((n) => ('label' in n ? n.label : ''))).toEqual(['Projekt-Repository']);
+        expect(consoleFooterNav({ console: true, super: true }).map((n) => ('label' in n ? n.label : ''))).toEqual([
+            'API-Browser',
+            'Queue (Horizon)',
+            'Projekt-Repository',
+        ]);
+    });
+});
