@@ -1,16 +1,41 @@
 <script setup lang="ts">
-import DataTable from '@/components/kontorfix/DataTable.vue';
 import PortalSetupBand from '@/components/kontorfix/PortalSetupBand.vue';
 import type { PortalLastUsedToken, PortalSetupRegistry, PortalSetupState } from '@/components/kontorfix/portalSetupBand';
 import SharedBadge from '@/components/kontorfix/SharedBadge.vue';
-import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useRegistryTypes } from '@/composables/useRegistryTypes';
 import { useTableState, type ColumnDef } from '@/composables/useTableState';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link } from '@inertiajs/vue3';
+import {
+    Badge,
+    Button,
+    Callout,
+    FilterBar,
+    ResultCount,
+    SearchField,
+    SearchSelect,
+    SortableHead,
+    Table,
+    TableBody,
+    TableCell,
+    TableEmpty,
+    TableHeader,
+    TableRow,
+    type DataTableColumn,
+    type TableSort,
+} from '@noix-dev/brix-vue';
 import { computed } from 'vue';
-import { badgesFor, licenceNote, noteFor, registryMarker, SHARED_BADGE_TITLE, type PortalRegistryEntry } from './portalPackages';
+import {
+    badgesFor,
+    licenceNote,
+    noteFor,
+    packageCountLabel,
+    packagesEmptyMessage,
+    registryMarker,
+    SHARED_BADGE_TITLE,
+    type PortalRegistryEntry,
+} from './portalPackages';
 
 interface RegistryEntry extends PortalRegistryEntry {
     // The id, not the slug: every portal registry URL is built from the id
@@ -89,6 +114,25 @@ const table = useTableState<PackageRow>({
     },
 });
 
+// brix's head wants its own column shape. `sortable` is opt-in there, the reverse of
+// `ColumnDef`, so it is derived from the same list instead of written a second time.
+const headColumns: DataTableColumn[] = columns.map((column) => ({
+    key: column.key,
+    label: column.label,
+    sortable: column.sortable !== false,
+}));
+
+// The controlled sort. `useTableState` owns it (and its URL mirror); the head only reports a
+// press, and `toggleSort` is the same asc/desc step the old table took.
+const sort = computed<TableSort>(() => (table.sortKey.value === null ? null : { column: table.sortKey.value, direction: table.sortDirection.value }));
+
+const typeFilter = computed({
+    get: () => table.filterValues.type.value || null,
+    set: (value: string | number | null) => table.setFilter('type', value === null ? '' : String(value)),
+});
+
+const countLabel = computed(() => packageCountLabel(table.matchCount.value, table.totalCount.value, table.hasActiveFilters.value));
+
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Pakete', href: route('portal.packages.index', props.orgSlug) }];
 </script>
 
@@ -97,16 +141,11 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Pakete', href: route('portal.pa
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
-            <!-- The page's h1 comes FIRST, before the band's own h2. It used to follow it,
-                 which opened this landing page at heading level 2 and left the h1 below a
-                 section it does not head — the one heading order a screen reader's outline
-                 cannot repair. Every other portal page puts its h1 at the top of the content
-                 for the same reason. -->
+            <!-- The page's h1 comes FIRST, before the band's own h2, so the outline opens at level 1. -->
             <h1 class="text-xl font-semibold">Pakete</h1>
 
             <!-- ABOVE the list, because setting up a tool is due before installing anything
-                 from it — and because the customer arrives here, not on a page of its own.
-                 It shrinks to one line once a token of this organization has been used. -->
+                 from it. It shrinks to one line once a token of this organization has been used. -->
             <PortalSetupBand
                 :org-slug="props.orgSlug"
                 :registries="props.registries"
@@ -115,101 +154,94 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Pakete', href: route('portal.pa
                 :types="props.setupTypes"
             />
 
-            <DataTable :columns="columns" :state="table" empty-message="Noch keine Pakete verfügbar." search-placeholder="Name suchen…">
-                <template #filters>
-                    <SearchableSelect
-                        :model-value="table.filterValues.type.value"
-                        :options="typeFilterOptions"
-                        placeholder="Alle Typen"
-                        class="w-40"
-                        @update:model-value="(v) => table.setFilter('type', String(v))"
-                    />
-                </template>
-
-                <template #default="{ rows }">
-                    <template v-for="pkg in rows" :key="pkg.id">
-                        <!-- The separator belongs to the LAST row of this package's block, so the
-                             main row gives it up whenever the note follows it. Keeping it here
-                             would put the red 404 explanation below a separator, where it reads as
-                             belonging to the next package — the same rule admin/groups/Show.vue
-                             follows, and for the same reason: an outage warning attributed to the
-                             wrong package is worse than none. -->
-                        <tr :class="noteFor(pkg) ? '' : 'border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border'">
-                            <td class="px-4 py-3 font-mono">
-                                <div class="flex items-center gap-2">
-                                    <span class="font-medium">{{ pkg.name }}</span>
-                                    <!-- One decision, in the tested module: which markers this row
-                                         carries and in what order. `geteilt` renders the shared
-                                         component the whole console uses, so the customer sees the
-                                         marker their operator sees. -->
-                                    <template v-for="badge in badgesFor(pkg)" :key="badge">
-                                        <!-- The badge is the console's, the tooltip is not: what a
-                                             shared package means to its operator is a capability the
-                                             customer does not have. The text lives in the module, so
-                                             that it is a string something can test. -->
-                                        <SharedBadge v-if="badge === 'geteilt'" :title="SHARED_BADGE_TITLE" />
-                                        <!-- v-else-if, not v-else: a catch-all would render any badge
-                                             added later in destructive red, which is the wrong default
-                                             for a marker that is not a fault. An unhandled value
-                                             renders nothing, and nothing is visible. -->
-                                        <span
-                                            v-else-if="badge === 'abgelaufen'"
-                                            class="inline-flex items-center rounded-md border border-destructive/30 bg-destructive/10 px-2 py-0.5 font-sans text-xs font-medium text-destructive"
-                                        >
-                                            {{ badge }}
-                                        </span>
-                                    </template>
-                                </div>
-                            </td>
-                            <td class="px-4 py-3">{{ typeLabel(pkg.type) }}</td>
-                            <td class="px-4 py-3 font-mono text-muted-foreground">{{ pkg.latest_version ?? '—' }}</td>
-                            <td class="px-4 py-3 text-muted-foreground">{{ pkg.description ?? '—' }}</td>
-                            <td class="px-4 py-3">
-                                <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                                    <!-- Marked per registry, not per row: a package still served by
-                                         one registry is in force and carries no badge above, and
-                                         this is then the only place the customer learns that the
-                                         other registry stopped serving it.
-
-                                         A lapsed entry stays LINKED, like the one on
-                                         portal/Registry.vue. It was not, on the rule
-                                         admin/groups/Show.vue states for a row action its caller may
-                                         not use — but the premise of that rule went away:
-                                         RegistryController::showPackage() no longer answers 404 for a
-                                         lapsed assignment, it SERVES it with `in_force: false` and
-                                         the explanation (PortalLapsedAssignmentTest). So the link is
-                                         no longer a dead end; it is the way to the one page written
-                                         to tell this customer why their build fails, and the page
-                                         they land on is the one page that must not withhold it. -->
-                                    <span v-if="pkg.org_wide" class="text-muted-foreground"> Organisationsweite Quelle </span>
-                                    <span v-for="reg in pkg.registries" :key="reg.id" class="inline-flex items-center gap-1">
-                                        <Link :href="route('portal.registries.package', [props.orgSlug, reg.id, pkg.id])" class="hover:underline">
-                                            {{ reg.name }}
-                                        </Link>
-                                        <span v-if="registryMarker(reg)" class="text-xs text-destructive">({{ registryMarker(reg) }})</span>
-                                        <!-- Task 9: display only, next to the highest version this registry's own
-                                             licence admits — no action, no self-service upgrade. Independent of
-                                             `registryMarker` above: a lapsed registry and a licence-bounded one
-                                             are different facts and can both be true of the same entry. -->
-                                        <span v-if="licenceNote(reg)" class="text-xs text-copper-hi">({{ licenceNote(reg) }})</span>
-                                    </span>
-                                </div>
-                            </td>
-                        </tr>
-                        <!-- One note row for both cases, because a package can be unusable OR merely
-                             lapsed in some of the customer's registries, and the second used to say
-                             nothing at all: the customer whose build resolves against exactly that
-                             registry was the one person told only a date in brackets. `noteFor` picks
-                             which sentence; red only where nothing serves the package any more, since
-                             a partially lapsed package still installs everywhere else. -->
-                        <tr v-if="noteFor(pkg)" class="border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border">
-                            <td colspan="5" class="px-4 pb-3 text-xs" :class="pkg.in_force ? 'text-copper-hi' : 'text-destructive'">
-                                {{ noteFor(pkg) }}
-                            </td>
-                        </tr>
+            <div class="flex flex-col gap-3">
+                <FilterBar label="Pakete filtern">
+                    <template #search>
+                        <SearchField
+                            :model-value="table.search.value"
+                            label="Name suchen…"
+                            placeholder="Name suchen…"
+                            @update:model-value="(value) => table.setSearch(value)"
+                        />
                     </template>
-                </template>
-            </DataTable>
+                    <SearchSelect v-model="typeFilter" :options="typeFilterOptions" placeholder="Alle Typen" class="w-44" />
+                    <template #actions>
+                        <Button v-if="table.hasActiveFilters.value" variant="ghost" size="sm" @click="table.reset()">Zurücksetzen</Button>
+                    </template>
+                    <template #count>
+                        <ResultCount :shown="table.matchCount.value" :total="table.totalCount.value" :label="countLabel" />
+                    </template>
+                </FilterBar>
+
+                <!-- The Table family, not `DataTable`: that one draws a row's extra content only
+                     as an expandable panel, which brings a caret column and a closed-by-default
+                     toggle. The note below a package is always there, so the rows are drawn here
+                     and the head and the sort are brix's own. -->
+                <Table aria-label="Pakete">
+                    <TableHeader>
+                        <TableRow>
+                            <SortableHead v-for="column in headColumns" :key="column.key" :column="column" :sort="sort" @cycle="table.toggleSort" />
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        <template v-for="pkg in table.visibleRows.value" :key="pkg.id">
+                            <!-- The separator belongs to the LAST row of this package's block, so the
+                                 main row gives it up whenever the note follows it: a warning below a
+                                 separator reads as belonging to the next package. -->
+                            <TableRow :class="noteFor(pkg) ? 'border-b-0' : 'last:border-b-0'">
+                                <TableCell class="font-mono">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="font-medium">{{ pkg.name }}</span>
+                                        <!-- Which markers a row carries is decided in the tested module. -->
+                                        <template v-for="badge in badgesFor(pkg)" :key="badge">
+                                            <SharedBadge v-if="badge === 'geteilt'" :title="SHARED_BADGE_TITLE" />
+                                            <!-- v-else-if, not v-else: an unhandled marker must render nothing,
+                                                 not the danger tone. -->
+                                            <Badge v-else-if="badge === 'abgelaufen'" tone="danger" class="font-sans">{{ badge }}</Badge>
+                                        </template>
+                                    </div>
+                                </TableCell>
+                                <TableCell>{{ typeLabel(pkg.type) }}</TableCell>
+                                <TableCell class="font-mono text-muted-foreground">{{ pkg.latest_version ?? '—' }}</TableCell>
+                                <TableCell class="text-muted-foreground">{{ pkg.description ?? '—' }}</TableCell>
+                                <TableCell>
+                                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                        <!-- Marked per registry, not per row. A lapsed entry stays LINKED:
+                                             the package page serves it with `in_force: false` and the
+                                             explanation (PortalLapsedAssignmentTest), so the link is the way
+                                             to the page that tells the customer why their build fails. -->
+                                        <span v-if="pkg.org_wide" class="text-muted-foreground">Organisationsweite Quelle</span>
+                                        <span v-for="reg in pkg.registries" :key="reg.id" class="inline-flex flex-wrap items-center gap-1">
+                                            <Link
+                                                :href="route('portal.registries.package', [props.orgSlug, reg.id, pkg.id])"
+                                                class="text-primary-on-wash hover:underline"
+                                            >
+                                                {{ reg.name }}
+                                            </Link>
+                                            <span v-if="registryMarker(reg)" class="text-xs text-destructive-on-wash"
+                                                >({{ registryMarker(reg) }})</span
+                                            >
+                                            <!-- Display only; independent of the marker above: a lapsed
+                                                 registry and a licence-bounded one can both be true. -->
+                                            <span v-if="licenceNote(reg)" class="text-xs text-warning-on-wash">({{ licenceNote(reg) }})</span>
+                                        </span>
+                                    </div>
+                                </TableCell>
+                            </TableRow>
+                            <!-- `noteFor` picks the sentence; danger only where nothing serves the
+                                 package any more, warning where it still installs elsewhere. -->
+                            <TableRow v-if="noteFor(pkg)" class="last:border-b-0 hover:bg-transparent">
+                                <TableCell colspan="5" class="pt-0">
+                                    <Callout :tone="pkg.in_force ? 'warning' : 'danger'" class="text-xs">{{ noteFor(pkg) }}</Callout>
+                                </TableCell>
+                            </TableRow>
+                        </template>
+                        <TableEmpty v-if="table.visibleRows.value.length === 0" :colspan="columns.length">
+                            {{ packagesEmptyMessage(table.hasActiveFilters.value) }}
+                        </TableEmpty>
+                    </TableBody>
+                </Table>
+            </div>
         </div>
     </AppLayout>
 </template>
