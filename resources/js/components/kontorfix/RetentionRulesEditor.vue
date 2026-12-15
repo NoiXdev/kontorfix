@@ -3,7 +3,8 @@ import LabelScope from '@/components/kontorfix/LabelScope.vue';
 import { mergeRules, NEW_KEEP_RULE, NEW_SHIELD, splitRules, type RetentionRule, type RetentionRuleType } from '@/lib/retentionRules';
 import { KEEP_RULES_OR, NO_KEEP_RULES, NO_SHIELDS, PATTERN_HELP, SHIELD_EXPLANATION, UNTAGGED_EXPLANATION } from '@/pages/admin/retention/policies';
 import { formatLabel } from '@noix-dev/brix-core';
-import { Button, Callout, FormField, Input, RepeatableRows, SelectField, useUiLabels, type RepeatableRowsColumn } from '@noix-dev/brix-vue';
+import de from '@noix-dev/brix-core/catalogues/de.json';
+import { Button, Callout, FormField, Input, RepeatableRows, SelectField, type RepeatableRowsColumn } from '@noix-dev/brix-vue';
 import { Shield, Trash2 } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
 
@@ -86,10 +87,11 @@ function valueKind(type: string): 'count' | 'days' | 'pattern' {
 const VALUE_LABEL = { count: 'Anzahl', days: 'Tage', pattern: 'Muster' } as const;
 
 // The value column holds a different field per type, so its control is named after the field
-// rather than after the column, in the rows' own "{column}, row {index}" form.
-const labels = useUiLabels();
+// rather than after the column, in the rows' own "{column}, row {index}" form. The wording comes
+// from the German catalogue the app installs, not from the labels in force read through brix,
+// which would pull brix's English table into the entry chunk.
 const valueName = (type: string, index: number) =>
-    formatLabel(labels.value.repeatableRowsFieldName, { column: VALUE_LABEL[valueKind(type)], index: index + 1 });
+    formatLabel(de.repeatableRowsFieldName, { column: VALUE_LABEL[valueKind(type)], index: index + 1 });
 
 const heading = computed(() => (props.headingLevel === 2 ? 'h2' : 'h3'));
 const headingClass = computed(() => (props.headingLevel === 2 ? 'font-medium' : 'text-sm font-medium'));
