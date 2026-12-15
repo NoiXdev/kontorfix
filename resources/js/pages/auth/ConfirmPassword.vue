@@ -1,16 +1,12 @@
 <script setup lang="ts">
-import InputError from '@/components/InputError.vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import AuthLayout from '@/layouts/AuthLayout.vue';
+import AuthBase from '@/layouts/AuthLayout.vue';
 import { confirmWithPasskey, passkeysSupported } from '@/lib/passkeys';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { KeyRound, LoaderCircle } from 'lucide-vue-next';
+import { Button, Callout, FormField, Input } from '@noix-dev/brix-vue';
 import { ref } from 'vue';
 
 // A password is not the only proof of "still you", and for an SSO-provisioned or
-// admin-invited account it is no proof at all — nobody ever knew that hash. The screen
+// admin-invited account it is no proof at all: nobody ever knew that hash. The screen
 // therefore also offers the passkey path and a mailed set-password link.
 const props = defineProps<{
     canUsePasskey?: boolean;
@@ -24,15 +20,14 @@ const form = useForm({
 
 const submit = () => {
     form.post(route('password.confirm'), {
-        onFinish: () => {
-            form.reset();
-        },
+        onFinish: () => form.reset(),
     });
 };
 
+const supported = passkeysSupported();
+const showPasskey = props.canUsePasskey === true && supported;
 const passkeyBusy = ref(false);
 const passkeyError = ref<string | null>(null);
-const supported = passkeysSupported();
 
 const confirmViaPasskey = async () => {
     passkeyBusy.value = true;
@@ -54,58 +49,48 @@ const requestPasswordLink = () => linkForm.post(route('password.confirm.link'), 
 </script>
 
 <template>
-    <AuthLayout title="Confirm your password" description="This is a secure area of the application. Please confirm your password before continuing.">
-        <Head title="Confirm password" />
+    <AuthBase title="Kurz bestätigen" description="Dieser Bereich ist geschützt. Bitte bestätigen Sie, dass Sie es sind.">
+        <Head title="Passwort bestätigen" />
 
-        <div v-if="props.status" class="mb-4 text-sm font-medium text-green-600">{{ props.status }}</div>
+        <Callout v-if="status" tone="success" role="status" class="mb-4">{{ status }}</Callout>
 
-        <form @submit.prevent="submit">
-            <div class="space-y-6">
-                <div class="grid gap-2">
-                    <Label for="password">Password</Label>
-                    <Input
-                        id="password"
-                        type="password"
-                        class="mt-1 block w-full"
-                        v-model="form.password"
-                        required
-                        autocomplete="current-password"
-                        autofocus
-                    />
+        <form class="grid gap-4" @submit.prevent="submit">
+            <FormField v-slot="{ attrs }" label="Passwort" :error="form.errors.password">
+                <Input
+                    v-bind="attrs"
+                    v-model="form.password"
+                    type="password"
+                    name="password"
+                    required
+                    autofocus
+                    autocomplete="current-password"
+                    placeholder="Ihr Passwort"
+                />
+            </FormField>
 
-                    <InputError :message="form.errors.password" />
-                </div>
-
-                <div class="flex items-center">
-                    <Button class="w-full" :disabled="form.processing">
-                        <LoaderCircle v-if="form.processing" class="h-4 w-4 animate-spin" />
-                        Confirm Password
-                    </Button>
-                </div>
-            </div>
+            <Button type="submit" size="lg" class="w-full" :loading="form.processing">Bestätigen</Button>
         </form>
 
-        <div v-if="(props.canUsePasskey && supported) || props.canRequestPasswordLink" class="mt-6 space-y-3 border-t pt-6">
-            <Button
-                v-if="props.canUsePasskey && supported"
-                type="button"
-                variant="outline"
-                class="w-full"
-                :disabled="passkeyBusy"
-                @click="confirmViaPasskey"
+        <template v-if="showPasskey">
+            <div
+                class="my-4 flex items-center gap-2.5 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border"
             >
-                <LoaderCircle v-if="passkeyBusy" class="h-4 w-4 animate-spin" />
-                <KeyRound v-else class="h-4 w-4" />
-                Mit Passkey bestätigen
-            </Button>
-            <InputError :message="passkeyError ?? undefined" />
+                oder
+            </div>
 
-            <p v-if="props.canRequestPasswordLink" class="text-center text-sm text-muted-foreground">
-                Kein Passwort bekannt (z. B. Anmeldung über SSO)?
-                <button type="button" class="underline underline-offset-4" :disabled="linkForm.processing" @click="requestPasswordLink">
-                    Link zum Setzen eines Passworts anfordern
-                </button>
-            </p>
-        </div>
-    </AuthLayout>
+            <div class="grid gap-2">
+                <Button type="button" variant="outline" size="lg" class="w-full" :loading="passkeyBusy" @click="confirmViaPasskey">
+                    Mit Passkey bestätigen
+                </Button>
+                <p v-if="passkeyError" role="alert" class="text-center text-sm text-destructive">{{ passkeyError }}</p>
+            </div>
+        </template>
+
+        <p v-if="canRequestPasswordLink" class="mt-4 flex flex-wrap items-center justify-center gap-x-1 text-center text-sm text-muted-foreground">
+            Kein Passwort gesetzt?
+            <Button type="button" variant="link" size="xs" :loading="linkForm.processing" @click="requestPasswordLink">
+                Link zum Setzen schicken
+            </Button>
+        </p>
+    </AuthBase>
 </template>

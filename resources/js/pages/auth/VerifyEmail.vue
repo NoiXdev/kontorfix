@@ -1,36 +1,50 @@
 <script setup lang="ts">
-import TextLink from '@/components/TextLink.vue';
-import { Button } from '@/components/ui/button';
-import AuthLayout from '@/layouts/AuthLayout.vue';
-import { Head, useForm } from '@inertiajs/vue3';
-import { LoaderCircle } from 'lucide-vue-next';
+import AuthBase from '@/layouts/AuthLayout.vue';
+import { Head, router, useForm } from '@inertiajs/vue3';
+import { Button, Callout } from '@noix-dev/brix-vue';
+import { ref } from 'vue';
 
 defineProps<{
     status?: string;
 }>();
 
 const form = useForm({});
+const throttled = ref(false);
 
 const submit = () => {
-    form.post(route('verification.send'));
+    throttled.value = false;
+    form.post(route('verification.send'), {
+        // The throttle answers 429 with a page Inertia cannot show, so say it here. Any other
+        // HTTP error keeps Inertia's default handling (returning nothing leaves it alone).
+        onHttpException: (response) => {
+            if (response.status === 429) {
+                throttled.value = true;
+                return false;
+            }
+        },
+    });
 };
+
+const logout = () => router.post(route('logout'));
 </script>
 
 <template>
-    <AuthLayout title="Verify email" description="Please verify your email address by clicking on the link we just emailed to you.">
-        <Head title="Email verification" />
+    <AuthBase title="E-Mail bestätigen" description="Wir haben Ihnen einen Bestätigungslink geschickt. Klicken Sie darauf, um fortzufahren.">
+        <Head title="E-Mail bestätigen" />
 
-        <div v-if="status === 'verification-link-sent'" class="mb-4 text-center text-sm font-medium text-green-600">
-            A new verification link has been sent to the email address you provided during registration.
-        </div>
+        <Callout v-if="throttled" tone="danger" role="alert" class="mb-4">
+            Bitte warten Sie einen Moment, bevor Sie den Link erneut anfordern.
+        </Callout>
+        <Callout v-else-if="status === 'verification-link-sent'" tone="success" role="status" class="mb-4">
+            Ein neuer Link ist unterwegs an Ihre Adresse.
+        </Callout>
 
-        <form @submit.prevent="submit" class="space-y-6 text-center">
-            <Button :disabled="form.processing" variant="secondary">
-                <LoaderCircle v-if="form.processing" class="h-4 w-4 animate-spin" />
-                Resend verification email
-            </Button>
-
-            <TextLink :href="route('logout')" method="post" as="button" class="mx-auto block text-sm"> Log out </TextLink>
+        <form @submit.prevent="submit">
+            <Button type="submit" variant="outline" size="lg" class="w-full" :loading="form.processing">Link erneut senden</Button>
         </form>
-    </AuthLayout>
+
+        <template #footer>
+            <Button type="button" variant="link" size="xs" @click="logout">Abmelden</Button>
+        </template>
+    </AuthBase>
 </template>

@@ -1,22 +1,32 @@
 <script setup lang="ts">
-import InputError from '@/components/InputError.vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import AuthLink from '@/components/kontorfix/AuthLink.vue';
 import AuthBase from '@/layouts/AuthLayout.vue';
 import { Head, useForm } from '@inertiajs/vue3';
-import { LoaderCircle } from 'lucide-vue-next';
-import { ref } from 'vue';
+import { Button, FormField, Input, PinField, SegmentedChoice } from '@noix-dev/brix-vue';
+import { computed, ref } from 'vue';
 
-const useRecoveryCode = ref(false);
+type Mode = 'code' | 'recovery';
+
+const mode = ref<Mode>('code');
+
+const options = [
+    { value: 'code', label: 'App-Code' },
+    { value: 'recovery', label: 'Wiederherstellungscode' },
+];
 
 const form = useForm({
     code: '',
     recovery_code: '',
 });
 
-const toggleRecoveryCode = () => {
-    useRecoveryCode.value = !useRecoveryCode.value;
+// The server keys a throttle to `code` even for a recovery attempt, so that error shows in both modes.
+const error = computed(() => (mode.value === 'code' ? form.errors.code : (form.errors.recovery_code ?? form.errors.code)));
+
+// The server picks `code` first when both are filled, so the field not in use is emptied.
+const setMode = (value: string) => {
+    mode.value = value === 'recovery' ? 'recovery' : 'code';
+    form.reset('code', 'recovery_code');
+    form.clearErrors();
 };
 
 const submit = () => {
@@ -27,49 +37,46 @@ const submit = () => {
 </script>
 
 <template>
-    <AuthBase title="Bestätigung" description="Bestätigen Sie Ihre Anmeldung mit einem Code aus Ihrer Authenticator-App.">
+    <AuthBase title="Bestätigungscode" description="Geben Sie den 6-stelligen Code aus Ihrer Authenticator-App ein.">
         <Head title="Bestätigung" />
 
-        <form @submit.prevent="submit" class="flex flex-col gap-6">
-            <div class="grid gap-6">
-                <div v-if="!useRecoveryCode" class="grid gap-2">
-                    <Label for="code">Bestätigungscode</Label>
-                    <Input
-                        id="code"
-                        type="text"
-                        inputmode="numeric"
-                        autocomplete="one-time-code"
-                        autofocus
-                        v-model="form.code"
-                        placeholder="123456"
-                    />
-                    <InputError :message="form.errors.code" />
-                </div>
+        <form class="grid gap-4" @submit.prevent="submit">
+            <SegmentedChoice :model-value="mode" :options="options" group-label="Art des Codes" class="w-full" @update:model-value="setMode" />
 
-                <div v-else class="grid gap-2">
-                    <Label for="recovery_code">Wiederherstellungscode</Label>
-                    <Input
-                        id="recovery_code"
-                        type="text"
-                        autocomplete="one-time-code"
-                        autofocus
-                        v-model="form.recovery_code"
-                        placeholder="Wiederherstellungscode"
-                    />
-                    <InputError :message="form.errors.recovery_code" />
-                </div>
+            <!-- Keyed by mode, so the other mode's field is a new one with a fresh focus. -->
+            <FormField v-if="mode === 'code'" key="code" v-slot="{ attrs }" label="App-Code" label-hidden :error="error">
+                <PinField
+                    v-bind="attrs"
+                    v-model="form.code"
+                    :length="6"
+                    :masked="false"
+                    variant="single"
+                    name="code"
+                    required
+                    autofocus
+                    autocomplete="one-time-code"
+                />
+            </FormField>
 
-                <Button type="submit" class="mt-4 w-full" :disabled="form.processing">
-                    <LoaderCircle v-if="form.processing" class="h-4 w-4 animate-spin" />
-                    Bestätigen
-                </Button>
+            <FormField v-else key="recovery" v-slot="{ attrs }" label="Wiederherstellungscode" label-hidden :error="error">
+                <Input
+                    v-bind="attrs"
+                    v-model="form.recovery_code"
+                    type="text"
+                    name="recovery_code"
+                    required
+                    autofocus
+                    autocomplete="off"
+                    placeholder="Wiederherstellungscode"
+                />
+            </FormField>
 
-                <div class="text-center text-sm text-muted-foreground">
-                    <button type="button" class="underline underline-offset-4 hover:text-foreground" @click="toggleRecoveryCode">
-                        {{ useRecoveryCode ? 'Stattdessen Bestätigungscode verwenden' : 'Stattdessen Wiederherstellungscode verwenden' }}
-                    </button>
-                </div>
-            </div>
+            <Button type="submit" size="lg" class="w-full" :loading="form.processing">Bestätigen</Button>
         </form>
+
+        <template #footer>
+            <!-- The challenge session is only half logged in, so `logout` (auth-only) is no exit. -->
+            <AuthLink :href="route('login')">Zurück zur Anmeldung</AuthLink>
+        </template>
     </AuthBase>
 </template>

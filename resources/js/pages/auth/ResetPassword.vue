@@ -1,81 +1,75 @@
 <script setup lang="ts">
-import InputError from '@/components/InputError.vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import AuthLayout from '@/layouts/AuthLayout.vue';
+import AuthLink from '@/components/kontorfix/AuthLink.vue';
+import AuthBase from '@/layouts/AuthLayout.vue';
 import { Head, useForm } from '@inertiajs/vue3';
-import { LoaderCircle } from 'lucide-vue-next';
+import { Button, FormField, Input } from '@noix-dev/brix-vue';
 
-interface Props {
+const props = defineProps<{
     token: string;
-    email: string;
-}
-
-const props = defineProps<Props>();
+    // Null when the link was opened without its `?email=` query.
+    email: string | null;
+}>();
 
 const form = useForm({
     token: props.token,
-    email: props.email,
+    email: props.email ?? '',
     password: '',
     password_confirmation: '',
 });
 
 const submit = () => {
     form.post(route('password.store'), {
-        onFinish: () => {
-            form.reset('password', 'password_confirmation');
-        },
+        onFinish: () => form.reset('password', 'password_confirmation'),
     });
 };
 </script>
 
 <template>
-    <AuthLayout title="Reset password" description="Please enter your new password below">
-        <Head title="Reset password" />
+    <AuthBase title="Neues Passwort" description="Wählen Sie ein neues Passwort für Ihr Konto.">
+        <Head title="Neues Passwort" />
 
-        <form @submit.prevent="submit">
-            <div class="grid gap-6">
-                <div class="grid gap-2">
-                    <Label for="email">Email</Label>
-                    <Input id="email" type="email" name="email" autocomplete="email" v-model="form.email" class="mt-1 block w-full" readonly />
-                    <InputError :message="form.errors.email" class="mt-2" />
-                </div>
-
-                <div class="grid gap-2">
-                    <Label for="password">Password</Label>
-                    <Input
-                        id="password"
-                        type="password"
-                        name="password"
-                        autocomplete="new-password"
-                        v-model="form.password"
-                        class="mt-1 block w-full"
-                        autofocus
-                        placeholder="Password"
-                    />
-                    <InputError :message="form.errors.password" />
-                </div>
-
-                <div class="grid gap-2">
-                    <Label for="password_confirmation"> Confirm Password </Label>
-                    <Input
-                        id="password_confirmation"
-                        type="password"
-                        name="password_confirmation"
-                        autocomplete="new-password"
-                        v-model="form.password_confirmation"
-                        class="mt-1 block w-full"
-                        placeholder="Confirm password"
-                    />
-                    <InputError :message="form.errors.password_confirmation" />
-                </div>
-
-                <Button type="submit" class="mt-4 w-full" :disabled="form.processing">
-                    <LoaderCircle v-if="form.processing" class="h-4 w-4 animate-spin" />
-                    Reset password
-                </Button>
+        <form class="grid gap-4" @submit.prevent="submit">
+            <!-- Every failure (bad token, bad user, throttle) lands on `email`, so the way out
+                 sits right under it. -->
+            <div class="grid gap-2">
+                <FormField v-slot="{ attrs }" label="E-Mail" :error="form.errors.email">
+                    <Input v-bind="attrs" v-model="form.email" type="email" name="email" readonly autocomplete="email" />
+                </FormField>
+                <p v-if="form.errors.email" class="text-sm">
+                    <AuthLink :href="route('password.request')">Neuen Link anfordern</AuthLink>
+                </p>
             </div>
+
+            <FormField v-slot="{ attrs }" label="Passwort" :error="form.errors.password">
+                <Input
+                    v-bind="attrs"
+                    v-model="form.password"
+                    type="password"
+                    name="password"
+                    required
+                    autofocus
+                    autocomplete="new-password"
+                    placeholder="Neues Passwort"
+                />
+            </FormField>
+
+            <FormField v-slot="{ attrs }" label="Passwort bestätigen" :error="form.errors.password_confirmation">
+                <Input
+                    v-bind="attrs"
+                    v-model="form.password_confirmation"
+                    type="password"
+                    name="password_confirmation"
+                    required
+                    autocomplete="new-password"
+                    placeholder="Wiederholen"
+                />
+            </FormField>
+
+            <Button type="submit" size="lg" class="w-full" :loading="form.processing">Passwort speichern</Button>
         </form>
-    </AuthLayout>
+
+        <template #footer>
+            <AuthLink :href="route('login')">Zur Anmeldung</AuthLink>
+        </template>
+    </AuthBase>
 </template>
