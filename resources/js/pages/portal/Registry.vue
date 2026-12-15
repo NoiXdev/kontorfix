@@ -1,22 +1,48 @@
 <script setup lang="ts">
-import InputError from '@/components/InputError.vue';
-import DataTable from '@/components/kontorfix/DataTable.vue';
 import RegistrySetup from '@/components/kontorfix/RegistrySetup.vue';
 import SharedBadge from '@/components/kontorfix/SharedBadge.vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { SearchableSelect } from '@/components/ui/searchable-select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useRegistryTypes } from '@/composables/useRegistryTypes';
 import { useTableState, type ColumnDef } from '@/composables/useTableState';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { Check, Copy, Plus, Trash2 } from 'lucide-vue-next';
+import {
+    Badge,
+    Button,
+    Callout,
+    ConfirmDialog,
+    CopyButton,
+    CopyField,
+    DataTable,
+    FilterBar,
+    FormField,
+    Input,
+    ResultCount,
+    SearchField,
+    SearchSelect,
+    SelectField,
+    Tabs,
+    type DataTableColumn,
+    type TableSort,
+} from '@noix-dev/brix-vue';
+import { Trash2 } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
 import { installCell, type PortalPackageType } from './portalInstall';
-import { badgesFor, SHARED_BADGE_TITLE } from './portalPackages';
+import { badgesFor, packageCountLabel, SHARED_BADGE_TITLE } from './portalPackages';
+import {
+    abilityChoices,
+    expiresAtFor,
+    fixedAbilityNote,
+    newTokenCallout,
+    registryTabFromQuery,
+    registryTableEmpty,
+    REVOKE_DIALOG_LABELS,
+    revokeDialog,
+    TOKEN_EXPIRY_CHOICES,
+    withRegistryTab,
+    type RegistryTab,
+    type TokenExpiryChoice,
+} from './portalTokens';
 
 interface Registry {
     id: string;
@@ -96,36 +122,50 @@ const props = defineProps<{
     tokens: TokenRow[];
 }>();
 
-// The enum-driven type list (PackageType::metadata(), shared as `registryTypeMeta`), not a
-// hardcoded array. The hardcoded one listed composer/npm/python, so a Docker repository in
-// this registry could not be filtered for at all — the same defect PackagePicker's quick-add
-// carried, and the same reason PackageType's own docblock gives for the enum existing.
-//
-// `label` too, for the Typ column below: the filter offers "Composer"/"Python" and the column
-// used to print the raw enum value beside it, so one table named the same ecosystem two ways —
-// and `portal/Packages.vue`, which lists the same packages, named it a third. One source for
-// both, as that page already does.
-//
-// Every type the instance knows, deliberately, rather than `props.types`: that prop is what
-// this organization MAY serve now, and a registry can hold a package of a type the operator
-// has since switched off. A filter that hid those rows' own type would be a filter that
-// cannot find a row the table is displaying.
+// The enum-driven type list, every type the instance knows, deliberately, rather than
+// `props.types`: that prop is what this organization MAY serve now, and a registry can hold a
+// package of a type the operator has since switched off. A filter that hid those rows' own type
+// would be a filter that cannot find a row the table is displaying.
 const { label: typeLabel, options: typeOptions } = useRegistryTypes();
 
-// Wrapped, like portal/Packages.vue's: `registryTypeMeta` is a shared Inertia prop, so a value
-// read once in setup would not follow a partial reload that replaces it.
+// Wrapped: `registryTypeMeta` is a shared Inertia prop, so a value read once in setup would not
+// follow a partial reload that replaces it.
 const typeFilterOptions = computed(() => typeOptions());
 
-// Packages and tokens each get their own useTableState instance with a distinct
-// prefix ('pkg' / 'tok') — without it both tables would read and write the same
-// sort/direction/q query keys, and sorting one would silently reorder the other.
+// V18. The tab is client state mirrored into the URL with `replaceState`: no Inertia visit, and
+// the server ignores `tab`. The default tab writes no query at all, so a setup link elsewhere
+// that carries none lands on a clean URL. The mint redirect comes back to the same component, so
+// the ref survives it.
+const tabs: { value: RegistryTab; label: string }[] = [
+    { value: 'einrichtung', label: 'Einrichtung' },
+    { value: 'pakete', label: 'Pakete' },
+    { value: 'tokens', label: 'Zugriffstokens' },
+];
+
+const tab = ref<RegistryTab>(registryTabFromQuery(typeof window === 'undefined' ? '' : window.location.search));
+
+function onTab(value: string) {
+    const next = registryTabFromQuery(`?tab=${value}`);
+    tab.value = next;
+
+    // Inertia keeps its own page object in `history.state`; handing it back unchanged keeps
+    // Back and Forward restoring this page.
+    window.history.replaceState(
+        window.history.state,
+        '',
+        `${window.location.pathname}${withRegistryTab(window.location.search, next)}${window.location.hash}`,
+    );
+}
+
+// Packages and tokens each get their own useTableState instance with a distinct prefix
+// ('pkg' / 'tok'), or both tables would read and write the same sort/direction/q query keys.
 const packageColumns: ColumnDef<PackageRow>[] = [
     { key: 'name', label: 'Name' },
     { key: 'type', label: 'Typ' },
     { key: 'latest_version', label: 'Letzte Version' },
     { key: 'description', label: 'Beschreibung' },
-    // Plate 5. Unsortable: the column holds a command for most rows and an explanation for
-    // the rest, and sorting a mixed column alphabetically orders nothing a reader asked for.
+    // Unsortable: the column holds a command for most rows and an explanation for the rest,
+    // and sorting a mixed column alphabetically orders nothing a reader asked for.
     { key: 'install', label: 'Installation', sortable: false },
 ];
 
@@ -148,33 +188,17 @@ const page = usePage<SharedData>();
 const plainTextToken = computed(() => page.props.flash?.plainTextToken ?? null);
 
 // Both token forms on this page POST to portal.tokens.store, so both read the one flag.
-// `?? false` for the null case: no addressed organization means no portal token to mint.
+// `?? false`: no addressed organization means no portal token to mint.
 const mayMint = computed(() => page.props.portal?.may_mint_tokens ?? false);
-// One reading of the publish flag for both of this page's token forms — the tokens tab's
-// ability picker below, and the Einrichtung tab's, which RegistrySetup renders.
+// Publish tokens are organization write credentials, admin/maintainer only on the server
+// (RegistryTokenPolicy::create), and `portal.may_publish_tokens` is that same question for THIS
+// organization. `auth.can.console` would answer it for some other one.
 const mayPublish = computed(() => page.props.portal?.may_publish_tokens ?? false);
 
-// Publish tokens are organization write credentials and are admin/maintainer-only on the
-// server (RegistryTokenPolicy::create). Do not offer the option to plain members.
-//
-// `portal.may_publish_tokens`, NOT `auth.can.console`. That flag means "administers SOME
-// organization"; the policy asks whether the caller administers THIS one. An admin of A who
-// is a plain member of B was therefore offered "Veröffentlichen" in /c/B and refused with a
-// 403 on submit — the same shown-and-then-refused shape the token form itself was hidden to
-// avoid. The prop is `User::administers($organization->id)`, which is the method the policy
-// calls.
-//
-// The explicit return type keeps `value` as the literal `'read' | 'publish'` union (what
-// `tokenForm.ability` is actually typed as) rather than the widened `string` a plain object
-// literal would infer — `SearchableSelect`'s `v-model` needs the two to line up exactly.
-const abilityOptions = computed((): { value: 'read' | 'publish'; label: string }[] =>
-    mayPublish.value
-        ? [
-              { value: 'read', label: 'Lesen' },
-              { value: 'publish', label: 'Veröffentlichen' },
-          ]
-        : [{ value: 'read', label: 'Lesen' }],
-);
+// V15: a picker only when there is a choice; otherwise the fixed note.
+const abilityOptions = computed(() => abilityChoices(mayPublish.value));
+const offersAbilityPicker = computed(() => abilityOptions.value.length > 1);
+const abilityNote = computed(() => fixedAbilityNote(mayPublish.value));
 
 const tokenColumns: ColumnDef<TokenRow>[] = [
     { key: 'name', label: 'Name' },
@@ -198,6 +222,52 @@ const tokenTable = useTableState<TokenRow>({
     },
 });
 
+// brix's head wants its own column shape; `sortable` is opt-in there, the reverse of `ColumnDef`.
+function headColumns<T>(columns: ColumnDef<T>[]): DataTableColumn[] {
+    return columns.map((column) => ({ key: column.key, label: column.label, sortable: column.sortable !== false }));
+}
+
+const packageHead = headColumns(packageColumns);
+const tokenHead = headColumns(tokenColumns);
+
+function sortOf(table: { sortKey: { value: string | null }; sortDirection: { value: 'asc' | 'desc' } }): TableSort {
+    return table.sortKey.value === null ? null : { column: table.sortKey.value, direction: table.sortDirection.value };
+}
+
+const packageSort = computed(() => sortOf(packageTable));
+const tokenSort = computed(() => sortOf(tokenTable));
+
+// `useTableState` owns the sort and its URL mirror; the head only reports a press, and
+// `toggleSort` is the asc/desc step the table has always taken.
+function pressPackageSort(next: TableSort) {
+    if (next !== null) {
+        packageTable.toggleSort(next.column);
+    }
+}
+
+function pressTokenSort(next: TableSort) {
+    if (next !== null) {
+        tokenTable.toggleSort(next.column);
+    }
+}
+
+const packageTypeFilter = computed({
+    get: () => packageTable.filterValues.type.value || null,
+    set: (value: string | number | null) => packageTable.setFilter('type', value === null ? '' : String(value)),
+});
+
+const tokenAbilityFilter = computed({
+    get: () => tokenTable.filterValues.ability.value || null,
+    set: (value: string | number | null) => tokenTable.setFilter('ability', value === null ? '' : String(value)),
+});
+
+const packageCount = computed(() =>
+    packageCountLabel(packageTable.matchCount.value, packageTable.totalCount.value, packageTable.hasActiveFilters.value),
+);
+const tokenCount = computed(() => `${tokenTable.matchCount.value} von ${tokenTable.totalCount.value}`);
+
+// Re-armed by every new token: the callout shows again after "Schließen" once another is minted.
+const callout = newTokenCallout();
 const tokenCalloutDismissed = ref(false);
 watch(plainTextToken, (value) => {
     if (value) {
@@ -207,22 +277,9 @@ watch(plainTextToken, (value) => {
 
 const showTokenCallout = computed(() => !!plainTextToken.value && !tokenCalloutDismissed.value);
 
-const tokenCopied = ref(false);
-
-async function copyToken() {
-    if (!plainTextToken.value) {
-        return;
-    }
-
-    try {
-        await navigator.clipboard.writeText(plainTextToken.value);
-        tokenCopied.value = true;
-        setTimeout(() => (tokenCopied.value = false), 2000);
-    } catch {
-        // Clipboard API not available (insecure context) — the token can be selected manually.
-        tokenCopied.value = false;
-    }
-}
+const expiry = ref<TokenExpiryChoice>('never');
+// `expires_at` is not a key of the form's data, so its server error is read through a wider type.
+const expiresError = computed(() => (tokenForm.errors as Record<string, string | undefined>).expires_at);
 
 const tokenForm = useForm({
     name: '',
@@ -231,65 +288,58 @@ const tokenForm = useForm({
 });
 
 function submitToken() {
-    tokenForm.post(route('portal.tokens.store', props.orgSlug), {
-        preserveScroll: true,
-        onSuccess: () => {
-            tokenForm.reset('name');
-            tokenForm.group_id = props.registry.id;
-        },
-    });
+    // V16: "Nie" posts exactly the payload it always did; only a chosen expiry adds `expires_at`.
+    const expiresAt = expiresAtFor(expiry.value, new Date());
+
+    tokenForm
+        .transform((data) => ({ ...data, ...(expiresAt === null ? {} : { expires_at: expiresAt }) }))
+        .post(route('portal.tokens.store', props.orgSlug), {
+            preserveScroll: true,
+            onSuccess: () => {
+                tokenForm.reset('name');
+                tokenForm.group_id = props.registry.id;
+                expiry.value = 'never';
+            },
+        });
 }
 
 function abilityLabel(ability: 'read' | 'publish') {
     return ability === 'publish' ? 'Veröffentlichen' : 'Lesen';
 }
 
-function destroyToken(id: string) {
-    router.delete(route('portal.tokens.destroy', [props.orgSlug, id]), {
+// V14. One dialog for the page; the token it asks about is the state.
+const revoking = ref<TokenRow | null>(null);
+const revokeBusy = ref(false);
+const revoke = computed(() => (revoking.value === null ? null : revokeDialog(revoking.value.name)));
+
+function onRevokeOpen(open: boolean) {
+    if (!open && !revokeBusy.value) {
+        revoking.value = null;
+    }
+}
+
+function confirmRevoke() {
+    if (revoking.value === null) {
+        return;
+    }
+
+    router.delete(route('portal.tokens.destroy', [props.orgSlug, revoking.value.id]), {
         preserveScroll: true,
-        onBefore: () => confirm('Token wirklich widerrufen?'),
+        onStart: () => (revokeBusy.value = true),
+        onFinish: () => {
+            revokeBusy.value = false;
+            revoking.value = null;
+        },
     });
 }
 
 /**
- * The Installation cell of one row: the command, abbreviated for the column, or the reason
- * there is none. Both decisions live in the tested module — including which sentence, which is
- * the one choice this page may not get wrong (see portalPackages.ts, TWO ANSWERS: the landing
- * page's note speaks about every registry, and this page knows one).
- *
- * The reason used to render as a second, full-width row under the package. It renders IN the
- * column now, where the command would have been: printing both would say one thing twice on
- * one row, and the column a reader is scanning for "how do I get this" is where the answer
- * that they cannot belongs. It is the SHORT sentence, `installCellLapsedNote()` — the package
- * page's three-sentence `registryLapsedNote()` in a cell sized for a command would set the
- * height of the row.
+ * The Installation cell of one row: the command abbreviated for the column, or the reason there
+ * is none. Both decisions live in the tested module, including which sentence (the short one
+ * written for a cell, not the package page's three).
  */
 function cellFor(pkg: PackageRow) {
     return installCell(pkg);
-}
-
-// Which row's command was last copied, so the confirmation lands on that row rather than on
-// every button in the column. Null once it times out.
-const copiedId = ref<string | null>(null);
-
-async function copyInstall(pkg: PackageRow) {
-    const command = cellFor(pkg).command;
-
-    // The WHOLE command, never the abbreviated cell text: `pip install --index-url … kernmodul`
-    // pasted into a terminal fails, and a reader who repairs it by deleting the flag is back
-    // to installing from PyPI — the defect this column exists to close.
-    if (command === null) {
-        return;
-    }
-
-    try {
-        await navigator.clipboard.writeText(command);
-        copiedId.value = pkg.id;
-        setTimeout(() => (copiedId.value = null), 2000);
-    } catch {
-        // Clipboard API not available (insecure context) — the command can be selected manually.
-        copiedId.value = null;
-    }
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -308,14 +358,10 @@ const breadcrumbs: BreadcrumbItem[] = [
                 <p class="mt-1 font-mono text-sm break-all text-muted-foreground">{{ props.registry.url }}</p>
             </div>
 
-            <Tabs default-value="einrichtung">
-                <TabsList>
-                    <TabsTrigger value="einrichtung">Einrichtung</TabsTrigger>
-                    <TabsTrigger value="pakete">Pakete</TabsTrigger>
-                    <TabsTrigger value="tokens">Zugriffstokens</TabsTrigger>
-                </TabsList>
-
-                <TabsContent value="einrichtung">
+            <!-- force-mount: the Einrichtung tab holds the token a customer just minted for the
+                 snippets, and unmounting it on a tab switch would drop that choice. -->
+            <Tabs :items="tabs" :model-value="tab" kind="tabs" list-label="Bereiche dieser Registry" force-mount @update:model-value="onTab">
+                <template #einrichtung>
                     <RegistrySetup
                         :snippets="props.snippets"
                         :types="props.types"
@@ -327,166 +373,197 @@ const breadcrumbs: BreadcrumbItem[] = [
                         :may-mint="mayMint"
                         :may-publish="mayPublish"
                     />
-                </TabsContent>
+                </template>
 
-                <TabsContent value="pakete">
-                    <DataTable
-                        :columns="packageColumns"
-                        :state="packageTable"
-                        empty-message="Noch keine Pakete in dieser Registry."
-                        search-placeholder="Name suchen…"
-                    >
-                        <template #filters>
-                            <SearchableSelect
-                                :model-value="packageTable.filterValues.type.value"
+                <template #pakete>
+                    <div class="flex flex-col gap-3 pt-4">
+                        <FilterBar label="Pakete filtern">
+                            <template #search>
+                                <SearchField
+                                    :model-value="packageTable.search.value"
+                                    label="Name suchen…"
+                                    placeholder="Name suchen…"
+                                    @update:model-value="(value) => packageTable.setSearch(value)"
+                                />
+                            </template>
+                            <SearchSelect
+                                v-model="packageTypeFilter"
                                 :options="typeFilterOptions"
                                 placeholder="Alle Typen"
-                                class="w-40"
-                                @update:model-value="(v) => packageTable.setFilter('type', String(v))"
+                                aria-label="Typ"
+                                class="w-44"
                             />
-                        </template>
-
-                        <template #default="{ rows }">
-                            <!-- One <tr> per package. The block used to be a <template> wrapping
-                                 two rows, the second carrying the lapsed explanation full-width;
-                                 that explanation lives in the Installation cell now, so the
-                                 separator no longer has to be handed from one row to the next. -->
-                            <tr v-for="pkg in rows" :key="pkg.id" class="border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border">
-                                <td class="px-4 py-3 font-mono">
-                                    <div class="flex items-center gap-2">
-                                        <!-- The name of a lapsed assignment stays LINKED, as it
-                                                 does on portal/Packages.vue: the detail page serves
-                                                 it with the explanation instead of 404ing, so this
-                                                 is no longer a dead end on either page. -->
-                                        <Link
-                                            :href="route('portal.registries.package', [props.orgSlug, props.registry.id, pkg.id])"
-                                            class="hover:underline"
-                                        >
-                                            {{ pkg.name }}
-                                        </Link>
-                                        <!-- One decision, in the tested module: which markers
-                                                 this row carries and in what order. -->
-                                        <template v-for="badge in badgesFor(pkg)" :key="badge">
-                                            <SharedBadge v-if="badge === 'geteilt'" :title="SHARED_BADGE_TITLE" />
-                                            <!-- v-else-if, not v-else: a catch-all would render
-                                                     any badge added later in destructive red, which
-                                                     is the wrong default for a marker that is not a
-                                                     fault. -->
-                                            <span
-                                                v-else-if="badge === 'abgelaufen'"
-                                                class="inline-flex items-center rounded-md border border-destructive/30 bg-destructive/10 px-2 py-0.5 font-sans text-xs font-medium text-destructive"
-                                            >
-                                                {{ badge }}
-                                            </span>
-                                        </template>
-                                    </div>
-                                </td>
-                                <td class="px-4 py-3">{{ typeLabel(pkg.type) }}</td>
-                                <td class="px-4 py-3 font-mono text-muted-foreground">{{ pkg.latest_version ?? '—' }}</td>
-                                <td class="px-4 py-3 text-muted-foreground">{{ pkg.description ?? '—' }}</td>
-                                <td class="px-4 py-3">
-                                    <!-- The command, abbreviated in the cell and whole in the
-                                             clipboard — or, for a lapsed assignment, the reason
-                                             there is none and no button to copy one. -->
-                                    <div v-if="cellFor(pkg).command" class="flex items-center gap-2">
-                                        <span class="font-mono text-xs break-all">{{ cellFor(pkg).text }}</span>
-                                        <Button variant="outline" size="sm" class="h-6 shrink-0 px-2 text-xs" @click="copyInstall(pkg)">
-                                            <component :is="copiedId === pkg.id ? Check : Copy" class="size-3" />
-                                            {{ copiedId === pkg.id ? 'Kopiert!' : 'Kopieren' }}
-                                        </Button>
-                                    </div>
-                                    <!-- Dimmed, as plate 5 draws it, and deliberately not
-                                         `text-destructive`: the red `abgelaufen` pill in the
-                                         name column of this same row already carries the alarm,
-                                         and a second red thing per row makes the badge harder
-                                         to pick out rather than easier. The sentence is the
-                                         short one written for a table cell; the full
-                                         explanation is on the page the name links to. -->
-                                    <span v-else class="text-xs text-muted-foreground">{{ cellFor(pkg).text }}</span>
-                                </td>
-                            </tr>
-                        </template>
-                    </DataTable>
-                </TabsContent>
-
-                <TabsContent value="tokens">
-                    <div v-if="showTokenCallout" class="mb-4 rounded-xl border border-copper/30 bg-copper/10 p-4">
-                        <div class="flex items-start justify-between gap-4">
-                            <div class="min-w-0 flex-1 space-y-2">
-                                <p class="font-medium text-copper-hi">Neuer Token erstellt</p>
-                                <p class="rounded-md border border-copper/20 bg-background/60 px-3 py-2 font-mono text-sm break-all select-all">
-                                    {{ plainTextToken }}
-                                </p>
-                                <p class="text-sm text-muted-foreground">Dieser Token wird nur einmal angezeigt. Bewahren Sie ihn sicher auf.</p>
-                            </div>
-                            <div class="flex shrink-0 items-center gap-2">
-                                <Button variant="outline" size="sm" @click="copyToken">
-                                    <Copy class="size-4" />
-                                    {{ tokenCopied ? 'Kopiert!' : 'Kopieren' }}
+                            <template #actions>
+                                <Button v-if="packageTable.hasActiveFilters.value" variant="ghost" size="sm" @click="packageTable.reset()">
+                                    Zurücksetzen
                                 </Button>
-                                <Button variant="ghost" size="sm" @click="tokenCalloutDismissed = true">Schließen</Button>
-                            </div>
-                        </div>
+                            </template>
+                            <template #count>
+                                <ResultCount :shown="packageTable.matchCount.value" :total="packageTable.totalCount.value" :label="packageCount" />
+                            </template>
+                        </FilterBar>
+
+                        <DataTable
+                            :columns="packageHead"
+                            :rows="packageTable.visibleRows.value"
+                            :row-key="(pkg: PackageRow) => pkg.id"
+                            :sort="packageSort"
+                            sort-cycle="asc-desc"
+                            :column-menu="false"
+                            :empty-text="registryTableEmpty('pakete', packageTable.hasActiveFilters.value)"
+                            aria-label="Pakete"
+                            @update:sort="pressPackageSort"
+                        >
+                            <template #cell:name="{ row }">
+                                <div class="flex flex-wrap items-center gap-2 font-mono">
+                                    <!-- A lapsed assignment stays LINKED: the detail page serves it with the
+                                         explanation instead of 404ing. -->
+                                    <Link
+                                        :href="route('portal.registries.package', [props.orgSlug, props.registry.id, row.id])"
+                                        class="font-medium text-primary-on-wash hover:underline"
+                                    >
+                                        {{ row.name }}
+                                    </Link>
+                                    <!-- Which markers a row carries is decided in the tested module. -->
+                                    <template v-for="badge in badgesFor(row)" :key="badge">
+                                        <SharedBadge v-if="badge === 'geteilt'" :title="SHARED_BADGE_TITLE" />
+                                        <!-- v-else-if, not v-else: a marker added later must not default to danger. -->
+                                        <Badge v-else-if="badge === 'abgelaufen'" tone="danger" class="font-sans">{{ badge }}</Badge>
+                                    </template>
+                                </div>
+                            </template>
+                            <template #cell:type="{ row }">{{ typeLabel(row.type) }}</template>
+                            <template #cell:latest_version="{ row }">
+                                <span class="font-mono text-muted-foreground">{{ row.latest_version ?? '—' }}</span>
+                            </template>
+                            <template #cell:description="{ row }">
+                                <span class="whitespace-normal text-muted-foreground">{{ row.description ?? '—' }}</span>
+                            </template>
+                            <template #cell:install="{ row }">
+                                <!-- The command abbreviated in the cell and whole on the clipboard, or the
+                                     reason there is none and no button. No command and no reason: empty. -->
+                                <div v-if="cellFor(row).command" class="flex items-center gap-2">
+                                    <span class="font-mono text-xs break-all whitespace-normal">{{ cellFor(row).text }}</span>
+                                    <CopyButton
+                                        :value="cellFor(row).command ?? ''"
+                                        :label="`Installationsbefehl für ${row.name} kopieren`"
+                                        labelled
+                                        class="shrink-0"
+                                    />
+                                </div>
+                                <span v-else-if="cellFor(row).text" class="text-xs whitespace-normal text-muted-foreground">{{
+                                    cellFor(row).text
+                                }}</span>
+                            </template>
+                        </DataTable>
                     </div>
+                </template>
 
-                    <!-- Hidden rather than shown and then refused: TokenController::store()
-                         requires MEMBERSHIP of the addressed organization, which an operator
-                         account looking at a customer's portal does not have. `may_mint_tokens`
-                         is that same question, answered once on the server — see
-                         HandleInertiaRequests::portal(). -->
-                    <form
-                        v-if="mayMint"
-                        class="mb-4 grid gap-4 rounded-xl border border-sidebar-border/70 p-4 sm:grid-cols-[1fr_auto_auto] sm:items-end dark:border-sidebar-border"
-                        @submit.prevent="submitToken"
-                    >
-                        <div class="grid gap-2">
-                            <Label for="token_name">Name</Label>
-                            <Input id="token_name" v-model="tokenForm.name" placeholder="ci-token" autocomplete="off" />
-                            <InputError :message="tokenForm.errors.name" />
-                        </div>
+                <template #tokens>
+                    <div class="flex flex-col gap-4 pt-4">
+                        <Callout v-if="showTokenCallout" tone="success" :title="callout.title">
+                            <div class="flex flex-col gap-2">
+                                <CopyField :value="plainTextToken ?? ''" :label="callout.copyLabel" />
+                                <p class="text-sm">{{ callout.note }}</p>
+                            </div>
+                            <template #actions>
+                                <Button variant="ghost" size="sm" @click="tokenCalloutDismissed = true">{{ callout.dismiss }}</Button>
+                            </template>
+                        </Callout>
 
-                        <div class="grid gap-2">
-                            <Label for="token_ability">Recht</Label>
-                            <SearchableSelect id="token_ability" v-model="tokenForm.ability" :options="abilityOptions" />
-                            <InputError :message="tokenForm.errors.ability" />
-                        </div>
-
-                        <Button type="submit" :disabled="tokenForm.processing">
-                            <Plus class="size-4" />
-                            Token erstellen
-                        </Button>
-                    </form>
-
-                    <DataTable :columns="tokenColumns" :state="tokenTable" empty-message="Noch keine Tokens erstellt.">
-                        <template #filters>
-                            <SearchableSelect
-                                :model-value="tokenTable.filterValues.ability.value"
-                                :options="abilityOptions"
-                                placeholder="Recht"
+                        <!-- Hidden rather than shown and then refused: TokenController::store() requires
+                             MEMBERSHIP of the addressed organization, which an operator account looking at a
+                             customer's portal does not have. `may_mint_tokens` is that question, answered
+                             once on the server. -->
+                        <form v-if="mayMint" class="flex flex-wrap items-end gap-3" @submit.prevent="submitToken">
+                            <FormField v-slot="{ attrs }" id="token_name" label="Name" :error="tokenForm.errors.name" class="w-52">
+                                <Input v-bind="attrs" v-model="tokenForm.name" placeholder="ci-token" autocomplete="off" />
+                            </FormField>
+                            <FormField v-slot="{ attrs }" label="Läuft ab" :error="expiresError" class="w-40">
+                                <SelectField v-bind="attrs" v-model="expiry" :options="TOKEN_EXPIRY_CHOICES" />
+                            </FormField>
+                            <FormField
+                                v-if="offersAbilityPicker"
+                                v-slot="{ attrs }"
+                                id="token_ability"
+                                label="Recht"
+                                :error="tokenForm.errors.ability"
                                 class="w-40"
-                                @update:model-value="(v) => tokenTable.setFilter('ability', String(v))"
-                            />
-                        </template>
-
-                        <template #default="{ rows }">
-                            <tr
-                                v-for="token in rows"
-                                :key="token.id"
-                                class="border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border"
                             >
-                                <td class="px-4 py-3 font-mono">{{ token.name }}</td>
-                                <td class="px-4 py-3">{{ abilityLabel(token.ability) }}</td>
-                                <td class="px-4 py-3 text-muted-foreground">{{ token.last_used_at ?? 'nie' }}</td>
-                                <td class="px-4 py-3">
-                                    <Button variant="ghost" size="icon" aria-label="Token widerrufen" @click="destroyToken(token.id)">
+                                <SelectField v-bind="attrs" v-model="tokenForm.ability" :options="abilityOptions" />
+                            </FormField>
+                            <Button type="submit" :disabled="!tokenForm.name" :loading="tokenForm.processing">Token erstellen</Button>
+                            <p v-if="!offersAbilityPicker && abilityNote" class="self-center text-xs text-muted-foreground">{{ abilityNote }}</p>
+                        </form>
+
+                        <div class="flex flex-col gap-3">
+                            <FilterBar label="Tokens filtern">
+                                <template #search>
+                                    <SearchField
+                                        :model-value="tokenTable.search.value"
+                                        label="Suchen…"
+                                        placeholder="Suchen…"
+                                        @update:model-value="(value) => tokenTable.setSearch(value)"
+                                    />
+                                </template>
+                                <SearchSelect
+                                    v-model="tokenAbilityFilter"
+                                    :options="abilityOptions"
+                                    placeholder="Recht"
+                                    aria-label="Recht"
+                                    class="w-44"
+                                />
+                                <template #actions>
+                                    <Button v-if="tokenTable.hasActiveFilters.value" variant="ghost" size="sm" @click="tokenTable.reset()">
+                                        Zurücksetzen
+                                    </Button>
+                                </template>
+                                <template #count>
+                                    <ResultCount :shown="tokenTable.matchCount.value" :total="tokenTable.totalCount.value" :label="tokenCount" />
+                                </template>
+                            </FilterBar>
+
+                            <DataTable
+                                :columns="tokenHead"
+                                :rows="tokenTable.visibleRows.value"
+                                :row-key="(token: TokenRow) => token.id"
+                                :sort="tokenSort"
+                                sort-cycle="asc-desc"
+                                :column-menu="false"
+                                :empty-text="registryTableEmpty('tokens', tokenTable.hasActiveFilters.value)"
+                                aria-label="Zugriffstokens"
+                                @update:sort="pressTokenSort"
+                            >
+                                <template #cell:name="{ row }"
+                                    ><span class="font-mono">{{ row.name }}</span></template
+                                >
+                                <template #cell:ability="{ row }">{{ abilityLabel(row.ability) }}</template>
+                                <template #cell:last_used_at="{ row }">
+                                    <span class="text-muted-foreground">{{ row.last_used_at ?? 'nie' }}</span>
+                                </template>
+                                <template #cell:actions="{ row }">
+                                    <Button variant="ghost" size="icon" aria-label="Token widerrufen" @click="revoking = row">
                                         <Trash2 class="size-4 text-destructive" />
                                     </Button>
-                                </td>
-                            </tr>
-                        </template>
-                    </DataTable>
-                </TabsContent>
+                                </template>
+                            </DataTable>
+                        </div>
+                    </div>
+                </template>
             </Tabs>
         </div>
+
+        <ConfirmDialog
+            :open="revoking !== null"
+            tone="danger"
+            :title="revoke?.title ?? ''"
+            :subject="revoke?.subject"
+            :description="revoke?.description"
+            :confirm-label="REVOKE_DIALOG_LABELS.confirm"
+            :cancel-label="REVOKE_DIALOG_LABELS.cancel"
+            :busy="revokeBusy"
+            @update:open="onRevokeOpen"
+            @confirm="confirmRevoke"
+        />
     </AppLayout>
 </template>

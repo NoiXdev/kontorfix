@@ -3,11 +3,15 @@ import {
     abilityChoices,
     expiresAtFor,
     fixedAbilityNote,
+    newTokenCallout,
     REGISTRY_TABS,
     registryTabFromQuery,
+    registryTableEmpty,
     registryTabQuery,
+    REVOKE_DIALOG_LABELS,
     revokeDialog,
     TOKEN_EXPIRY_CHOICES,
+    withRegistryTab,
 } from './portalTokens';
 
 describe('TOKEN_EXPIRY_CHOICES', () => {
@@ -103,5 +107,41 @@ describe('registry tabs', () => {
         expect(registryTabQuery('einrichtung')).toBe('');
         expect(registryTabQuery('pakete')).toBe('?tab=pakete');
         expect(registryTabQuery('tokens')).toBe('?tab=tokens');
+    });
+});
+
+describe('withRegistryTab', () => {
+    it('adds the tab and keeps the other keys', () => {
+        expect(withRegistryTab('?pkg_q=x', 'tokens')).toBe('?pkg_q=x&tab=tokens');
+    });
+
+    it('drops the tab for the default and leaves a clean URL', () => {
+        expect(withRegistryTab('?tab=tokens', 'einrichtung')).toBe('');
+        expect(withRegistryTab('?tab=tokens&tok_q=a', 'einrichtung')).toBe('?tok_q=a');
+    });
+
+    it('replaces a tab already there', () => {
+        expect(withRegistryTab('?tab=pakete', 'tokens')).toBe('?tab=tokens');
+    });
+});
+
+describe('registry page copy', () => {
+    it('words the revoke answers', () => {
+        expect(REVOKE_DIALOG_LABELS).toEqual({ confirm: 'Widerrufen', cancel: 'Abbrechen' });
+    });
+
+    it('words the new-token callout', () => {
+        expect(newTokenCallout()).toEqual({
+            title: 'Neuer Token erstellt',
+            note: 'Dieser Token wird nur einmal angezeigt. Bewahren Sie ihn sicher auf.',
+            dismiss: 'Schließen',
+            copyLabel: 'Token kopieren',
+        });
+    });
+
+    it('tells a filtered table from an empty one', () => {
+        expect(registryTableEmpty('pakete', true)).toBe('Keine Treffer für diese Filter.');
+        expect(registryTableEmpty('pakete', false)).toBe('Noch keine Pakete in dieser Registry.');
+        expect(registryTableEmpty('tokens', false)).toBe('Noch keine Tokens erstellt.');
     });
 });

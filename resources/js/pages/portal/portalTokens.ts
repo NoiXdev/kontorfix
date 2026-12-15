@@ -59,6 +59,28 @@ export function revokeDialog(name: string): { title: string; subject: string; de
     };
 }
 
+/** The labels of the revoke dialog's two answers. */
+export const REVOKE_DIALOG_LABELS = { confirm: 'Widerrufen', cancel: 'Abbrechen' } as const;
+
+/** The callout that shows a freshly minted token once. */
+export function newTokenCallout(): { title: string; note: string; dismiss: string; copyLabel: string } {
+    return {
+        title: 'Neuer Token erstellt',
+        note: 'Dieser Token wird nur einmal angezeigt. Bewahren Sie ihn sicher auf.',
+        dismiss: 'Schließen',
+        copyLabel: 'Token kopieren',
+    };
+}
+
+/** What a registry table says when it has no rows: filtered away, or never filled. */
+export function registryTableEmpty(table: 'pakete' | 'tokens', filtered: boolean): string {
+    if (filtered) {
+        return 'Keine Treffer für diese Filter.';
+    }
+
+    return table === 'pakete' ? 'Noch keine Pakete in dieser Registry.' : 'Noch keine Tokens erstellt.';
+}
+
 export const REGISTRY_TABS = ['einrichtung', 'pakete', 'tokens'] as const;
 
 export type RegistryTab = (typeof REGISTRY_TABS)[number];
@@ -73,4 +95,22 @@ export function registryTabFromQuery(search: string): RegistryTab {
 /** The query that reopens `tab`; the default tab needs none. */
 export function registryTabQuery(tab: RegistryTab): string {
     return tab === 'einrichtung' ? '' : `?tab=${tab}`;
+}
+
+/**
+ * `search` (a location's query string) with `tab` set to `tab`, or removed for the default tab.
+ * Every other key stays, so the tables' own `pkg_*` and `tok_*` state is not lost on a switch.
+ */
+export function withRegistryTab(search: string, tab: RegistryTab): string {
+    const params = new URLSearchParams(search);
+    params.delete('tab');
+
+    const wanted = new URLSearchParams(registryTabQuery(tab)).get('tab');
+    if (wanted !== null) {
+        params.set('tab', wanted);
+    }
+
+    const query = params.toString();
+
+    return query === '' ? '' : `?${query}`;
 }
