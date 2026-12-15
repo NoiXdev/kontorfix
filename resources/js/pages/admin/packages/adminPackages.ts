@@ -3,6 +3,9 @@
  * hands these to brix components, and the sentences stay testable on their own.
  */
 
+import { formatBytes } from '@/lib/bytes';
+import { formatDay } from '@/lib/dates';
+
 export interface IndexColumn {
     key: string;
     label: string;
@@ -96,4 +99,161 @@ export function syncedToast(name: string): string {
 
 export function syncFailedToast(name: string): string {
     return `${name}: Sync fehlgeschlagen`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The package page (Show)
+// ---------------------------------------------------------------------------------------------
+
+export type PackageTab =
+    'uebersicht' | 'installation' | 'registries' | 'freigaben' | 'quelle' | 'distributionen' | 'versionen' | 'aktivitaet' | 'verwaltung';
+
+/** The tab bar's accessible name. */
+export const PACKAGE_TABS_LABEL = 'Bereiche dieses Pakets';
+
+/**
+ * The tabs this viewer gets, in today's order. Quelle needs `canEditSource` (the page decides it:
+ * a managing viewer, and a git package or one that still carries a URL); Aktivität and Verwaltung
+ * need a managing viewer. Python lists its distributions where the others list versions.
+ */
+export function packageTabs(o: {
+    type: string;
+    canEditSource: boolean;
+    canManage: boolean;
+    versions: number;
+    dists: number;
+}): { value: PackageTab; label: string }[] {
+    const tabs: { value: PackageTab; label: string }[] = [
+        { value: 'uebersicht', label: 'Übersicht' },
+        { value: 'installation', label: 'Installation' },
+        { value: 'registries', label: 'Registries' },
+        { value: 'freigaben', label: 'Freigaben' },
+    ];
+    if (o.canEditSource) {
+        tabs.push({ value: 'quelle', label: 'Quelle' });
+    }
+    tabs.push(
+        o.type === 'python'
+            ? { value: 'distributionen', label: `Distributionen (${o.dists})` }
+            : { value: 'versionen', label: `Versionen (${o.versions})` },
+    );
+    if (o.canManage) {
+        tabs.push({ value: 'aktivitaet', label: 'Aktivität' }, { value: 'verwaltung', label: 'Verwaltung' });
+    }
+
+    return tabs;
+}
+
+/** A withheld figure (V28): the server holds it back from a viewer who may not manage the package. */
+export const WITHHELD = '—';
+
+/** A download count in German digits, or the withheld dash. A genuine zero stays "0". */
+export function downloadCount(count: number | null): string {
+    return count === null ? WITHHELD : count.toLocaleString('de-DE');
+}
+
+export const STAT_LABELS = { downloads: 'Downloads', storage: 'Speicher', versions: 'Versionen' } as const;
+
+/**
+ * The header's three figures. The server sends 0 for the two it withholds from a receiving
+ * viewer, so `withheld` (the page's `!can_manage_assignments`) decides, not the value.
+ */
+export function statFigures(
+    stats: { downloads: number; storage_bytes: number; versions: number },
+    withheld: boolean,
+): { downloads: string; storage: string; versions: string } {
+    return {
+        downloads: withheld ? WITHHELD : downloadCount(stats.downloads),
+        storage: withheld ? WITHHELD : formatBytes(stats.storage_bytes),
+        versions: String(stats.versions),
+    };
+}
+
+export function syncedAtLine(when: string): string {
+    return `Zuletzt synchronisiert: ${when}`;
+}
+
+export const SYNC_FAILED_TITLE = 'Sync fehlgeschlagen';
+
+/** The page stopped polling before the sync reached an answer. */
+export const SYNC_STALE_NOTE = 'Status konnte nicht aktualisiert werden — Seite neu laden.';
+
+/** The mirror line; `source` is null once the assigned mirror source was deleted. */
+export function mirrorLine(source: string | null, mirrorName: string): string {
+    return source === null
+        ? `Mirror-Quelle: gelöscht — bitte neue Quelle zuweisen · Paket: ${mirrorName}`
+        : `Mirror-Quelle: ${source} · Paket: ${mirrorName}`;
+}
+
+export const MIRROR_FORM = {
+    edit: 'Ändern',
+    source: 'Mirror-Quelle',
+    name: 'Name bei der Quelle',
+    save: 'Speichern',
+    cancel: 'Abbrechen',
+} as const;
+
+/** The header's resync button (V33: mirror packages too). */
+export const RESYNC_LABEL = 'Jetzt synchronisieren';
+
+export function abandonedSentence(day: string): string {
+    return `Dieses Paket ist seit ${formatDay(day)} als verwaist markiert.`;
+}
+
+/** Followed by the replacement's name in bold, then a full stop. */
+export const REPLACEMENT_LEAD = 'Empfohlener Ersatz:';
+
+export const README_IMAGES_NOTE = 'Bilder aus fremden READMEs werden nicht geladen.';
+
+/**
+ * The README fallback in three parts, so the page can make „Installation“ a link to that tab.
+ * It names the tab that stands where Versionen does: Python shows Distributionen there.
+ */
+export function readmeFallback(type: string): { before: string; link: string; after: string } {
+    const secondary = type === 'python' ? 'Distributionen' : 'Versionen';
+
+    return {
+        before: 'Für dieses Paket liegt keine README vor. Installationsbefehle stehen im Tab „',
+        link: 'Installation',
+        after: `“, weitere Details unter „${secondary}“.`,
+    };
+}
+
+export const INSTALL_SNIPPET_LABEL = 'Paket installieren';
+
+/** No registry this viewer can see means no address, so no command. */
+export const NO_INSTALL_COMMAND = 'Dieses Paket ist keiner Registry zugeordnet, daher gibt es keinen Installationsbefehl.';
+
+export const REGISTRY_COLUMNS = ['Name', 'Pfad'] as const;
+
+export const NO_REGISTRY = 'Keiner Registry zugeordnet.';
+
+export function elsewhereNote(n: number): string {
+    return `Zusätzlich in ${n} ${n === 1 ? 'Registry' : 'Registries'} außerhalb Ihres Bereichs.`;
+}
+
+export const VERSIONS_EMPTY = 'Noch keine Versionen synchronisiert.';
+
+export const VERSION_LABEL = 'Version';
+
+export function versionCountLabel(n: number): string {
+    return `${n} Versionen`;
+}
+
+/** "{n} Downloads · {size}", or null when the server withheld both (a receiving viewer). */
+export function versionUsage(count: number | null, size: number | null): string | null {
+    return count === null ? null : `${downloadCount(count)} Downloads · ${formatBytes(size)}`;
+}
+
+export function dependenciesHeading(kind: 'runtime' | 'dev', n: number): string {
+    return kind === 'runtime' ? `Abhängigkeiten (${n})` : `Dev-Abhängigkeiten (${n})`;
+}
+
+export const NO_DEPENDENCIES = 'Keine';
+
+/** „Hochgeladen“ is new (V29): `uploaded_at` was sent but never shown. */
+export const DIST_COLUMNS = ['Datei', 'Version', 'Typ', 'Größe', 'Downloads', 'Hochgeladen'] as const;
+
+export function distKind(filetype: string): string {
+    return filetype === 'bdist_wheel' ? 'wheel' : 'sdist';
 }

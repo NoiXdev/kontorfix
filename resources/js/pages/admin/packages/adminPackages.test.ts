@@ -1,14 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
+    abandonedSentence,
     deletePackageDialog,
+    dependenciesHeading,
+    distKind,
+    elsewhereNote,
     hasActiveFilters,
     INDEX_COLUMNS,
     indexEmptyMessage,
+    mirrorLine,
     packageCountLabel,
+    packageTabs,
     pageRangeLabel,
     pageToRepair,
+    readmeFallback,
+    statFigures,
     syncedToast,
     syncFailedToast,
+    versionCountLabel,
+    versionUsage,
 } from './adminPackages';
 
 const NO_FILTERS = { q: '', type: '', status: '', group: '' };
@@ -125,5 +135,113 @@ describe('sync toasts', () => {
 
     it('words a failed sync', () => {
         expect(syncFailedToast('acme/billing-bridge')).toBe('acme/billing-bridge: Sync fehlgeschlagen');
+    });
+});
+
+describe('packageTabs', () => {
+    const MANAGING = { type: 'composer', canEditSource: true, canManage: true, versions: 14, dists: 0 };
+
+    it("lists every tab in today's order for a managing viewer", () => {
+        expect(packageTabs(MANAGING)).toEqual([
+            { value: 'uebersicht', label: 'Übersicht' },
+            { value: 'installation', label: 'Installation' },
+            { value: 'registries', label: 'Registries' },
+            { value: 'freigaben', label: 'Freigaben' },
+            { value: 'quelle', label: 'Quelle' },
+            { value: 'versionen', label: 'Versionen (14)' },
+            { value: 'aktivitaet', label: 'Aktivität' },
+            { value: 'verwaltung', label: 'Verwaltung' },
+        ]);
+    });
+
+    it('gives a receiving viewer no Quelle, Aktivität or Verwaltung', () => {
+        const values = packageTabs({ ...MANAGING, canEditSource: false, canManage: false }).map((tab) => tab.value);
+
+        expect(values).toEqual(['uebersicht', 'installation', 'registries', 'freigaben', 'versionen']);
+    });
+
+    it('gives a Python package its distributions instead of versions', () => {
+        const tabs = packageTabs({ ...MANAGING, type: 'python', versions: 0, dists: 3 });
+
+        expect(tabs.map((tab) => tab.value)).toContain('distributionen');
+        expect(tabs.map((tab) => tab.value)).not.toContain('versionen');
+        expect(tabs.find((tab) => tab.value === 'distributionen')?.label).toBe('Distributionen (3)');
+    });
+
+    it('gives a publish package without a URL no Quelle', () => {
+        // The page passes canEditSource = manage && (git || repository_url !== null).
+        const values = packageTabs({ ...MANAGING, canEditSource: false }).map((tab) => tab.value);
+
+        expect(values).not.toContain('quelle');
+        expect(values).toContain('verwaltung');
+    });
+});
+
+describe('statFigures', () => {
+    it('shows withheld downloads and storage as a dash (V28)', () => {
+        const figures = statFigures({ downloads: 0, storage_bytes: 0, versions: 14 }, true);
+
+        expect(figures).toEqual({ downloads: '—', storage: '—', versions: '14' });
+    });
+
+    it('formats real figures in German and IEC units', () => {
+        const figures = statFigures({ downloads: 12480, storage_bytes: 19293798, versions: 14 }, false);
+
+        expect(figures).toEqual({ downloads: '12.480', storage: '18,4 MiB', versions: '14' });
+    });
+
+    it('keeps a real zero apart from a withheld figure', () => {
+        expect(statFigures({ downloads: 0, storage_bytes: 0, versions: 0 }, false).downloads).toBe('0');
+    });
+});
+
+describe('header sentences', () => {
+    it('dates the abandoned banner as DD.MM.YYYY (V29)', () => {
+        expect(abandonedSentence('2026-11-03')).toBe('Dieses Paket ist seit 03.11.2026 als verwaist markiert.');
+    });
+
+    it("counts the registries outside the viewer's reach in the right number", () => {
+        expect(elsewhereNote(1)).toBe('Zusätzlich in 1 Registry außerhalb Ihres Bereichs.');
+        expect(elsewhereNote(2)).toBe('Zusätzlich in 2 Registries außerhalb Ihres Bereichs.');
+    });
+
+    it('names the mirror source, or says it was deleted', () => {
+        expect(mirrorLine('packagist.org', 'symfony/http-kernel')).toBe('Mirror-Quelle: packagist.org · Paket: symfony/http-kernel');
+        expect(mirrorLine(null, 'symfony/http-kernel')).toBe('Mirror-Quelle: gelöscht — bitte neue Quelle zuweisen · Paket: symfony/http-kernel');
+    });
+});
+
+describe('readmeFallback', () => {
+    it('points at the Versionen tab for most types', () => {
+        const parts = readmeFallback('composer');
+
+        expect(`${parts.before}${parts.link}${parts.after}`).toBe(
+            'Für dieses Paket liegt keine README vor. Installationsbefehle stehen im Tab „Installation“, weitere Details unter „Versionen“.',
+        );
+    });
+
+    it('points a Python package at Distributionen', () => {
+        expect(readmeFallback('python').after).toBe('“, weitere Details unter „Distributionen“.');
+    });
+});
+
+describe('version tab words', () => {
+    it('counts versions as today', () => {
+        expect(versionCountLabel(14)).toBe('14 Versionen');
+    });
+
+    it("words a version's usage, or nothing when withheld", () => {
+        expect(versionUsage(1234, 2048)).toBe('1.234 Downloads · 2,0 KiB');
+        expect(versionUsage(null, null)).toBeNull();
+    });
+
+    it('heads the dependency columns with their counts', () => {
+        expect(dependenciesHeading('runtime', 3)).toBe('Abhängigkeiten (3)');
+        expect(dependenciesHeading('dev', 0)).toBe('Dev-Abhängigkeiten (0)');
+    });
+
+    it('names a dist by its kind', () => {
+        expect(distKind('bdist_wheel')).toBe('wheel');
+        expect(distKind('sdist')).toBe('sdist');
     });
 });
