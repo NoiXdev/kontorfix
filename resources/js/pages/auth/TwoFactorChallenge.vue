@@ -9,6 +9,10 @@ type Mode = 'code' | 'recovery';
 
 const mode = ref<Mode>('code');
 
+// Focus goes to the field once, when the page opens. After a switch it stays on the choice, so
+// a keyboard user arrowing through it is not thrown into the other field.
+const switched = ref(false);
+
 const options = [
     { value: 'code', label: 'App-Code' },
     { value: 'recovery', label: 'Wiederherstellungscode' },
@@ -25,9 +29,14 @@ const error = computed(() => (mode.value === 'code' ? form.errors.code : (form.e
 // The server picks `code` first when both are filled, so the field not in use is emptied.
 const setMode = (value: string) => {
     mode.value = value === 'recovery' ? 'recovery' : 'code';
+    switched.value = true;
     form.reset('code', 'recovery_code');
     form.clearErrors();
 };
+
+const description = computed(() =>
+    mode.value === 'code' ? 'Geben Sie den 6-stelligen Code aus Ihrer Authenticator-App ein.' : 'Geben Sie einen Ihrer Wiederherstellungscodes ein.',
+);
 
 const submit = () => {
     form.post(route('two-factor.login'), {
@@ -37,13 +46,13 @@ const submit = () => {
 </script>
 
 <template>
-    <AuthBase title="Bestätigungscode" description="Geben Sie den 6-stelligen Code aus Ihrer Authenticator-App ein.">
+    <AuthBase title="Bestätigungscode" :description="description">
         <Head title="Bestätigung" />
 
         <form class="grid gap-4" @submit.prevent="submit">
             <SegmentedChoice :model-value="mode" :options="options" group-label="Art des Codes" class="w-full" @update:model-value="setMode" />
 
-            <!-- Keyed by mode, so the other mode's field is a new one with a fresh focus. -->
+            <!-- Keyed by mode, so each mode gets its own field; `autofocus` only applies before the first switch. -->
             <FormField v-if="mode === 'code'" key="code" v-slot="{ attrs }" label="App-Code" label-hidden :error="error">
                 <PinField
                     v-bind="attrs"
@@ -53,7 +62,7 @@ const submit = () => {
                     variant="single"
                     name="code"
                     required
-                    autofocus
+                    :autofocus="!switched"
                     autocomplete="one-time-code"
                 />
             </FormField>
@@ -65,7 +74,7 @@ const submit = () => {
                     type="text"
                     name="recovery_code"
                     required
-                    autofocus
+                    :autofocus="!switched"
                     autocomplete="off"
                     placeholder="Wiederherstellungscode"
                 />

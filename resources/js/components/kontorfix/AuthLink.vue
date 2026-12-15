@@ -1,19 +1,16 @@
 <script setup lang="ts">
+import { AUTH_LINK_CLASS } from '@/lib/authLink';
 import { Link } from '@inertiajs/vue3';
 
-// An inline text link on the auth pages, in the primary ink the approved mockup draws
-// (`--primary-on-wash`, 4.5:1 or more on the card and on the page ground in both modes).
-// Every other attribute (`method`, `as`, …) falls through to the Inertia link.
+// An inline text link on the auth pages (the look is `AUTH_LINK_CLASS`). Every other attribute
+// (`method`, `as`, …) falls through to the Inertia link, so `as="button"` renders a POST link.
 defineProps<{
     href: string;
 }>();
 </script>
 
 <template>
-    <Link
-        :href="href"
-        class="rounded-sm text-primary-on-wash underline decoration-1 underline-offset-3 outline-none hover:decoration-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-    >
+    <Link :href="href" :class="AUTH_LINK_CLASS">
         <slot />
     </Link>
 </template>

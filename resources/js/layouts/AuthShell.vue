@@ -20,7 +20,9 @@ defineSlots<{
 
 <template>
     <div class="flex min-h-svh flex-col items-center bg-background px-4 py-10 text-foreground sm:justify-center sm:px-6">
-        <BrandLink :href="route('home')" class="mb-6" />
+        <header class="mb-6">
+            <BrandLink :href="route('home')" />
+        </header>
 
         <main class="w-full max-w-[360px]">
             <Card class="gap-5 py-6">

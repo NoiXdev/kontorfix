@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AuthBase from '@/layouts/AuthLayout.vue';
+import { AUTH_LINK_CLASS } from '@/lib/authLink';
 import { confirmWithPasskey, passkeysSupported } from '@/lib/passkeys';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { Button, Callout, FormField, Input } from '@noix-dev/brix-vue';
@@ -88,7 +89,14 @@ const requestPasswordLink = () => linkForm.post(route('password.confirm.link'), 
 
         <p v-if="canRequestPasswordLink" class="mt-4 flex flex-wrap items-center justify-center gap-x-1 text-center text-sm text-muted-foreground">
             Kein Passwort gesetzt?
-            <Button type="button" variant="link" size="xs" :loading="linkForm.processing" @click="requestPasswordLink">
+            <Button
+                type="button"
+                variant="link"
+                size="xs"
+                :class="[AUTH_LINK_CLASS, 'h-auto p-0']"
+                :loading="linkForm.processing"
+                @click="requestPasswordLink"
+            >
                 Link zum Setzen schicken
             </Button>
         </p>

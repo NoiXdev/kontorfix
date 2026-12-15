@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import AuthLink from '@/components/kontorfix/AuthLink.vue';
 import AuthBase from '@/layouts/AuthLayout.vue';
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, useForm } from '@inertiajs/vue3';
 import { Button, Callout } from '@noix-dev/brix-vue';
 import { ref } from 'vue';
 
@@ -24,8 +25,6 @@ const submit = () => {
         },
     });
 };
-
-const logout = () => router.post(route('logout'));
 </script>
 
 <template>
@@ -44,7 +43,7 @@ const logout = () => router.post(route('logout'));
         </form>
 
         <template #footer>
-            <Button type="button" variant="link" size="xs" @click="logout">Abmelden</Button>
+            <AuthLink :href="route('logout')" method="post" as="button" type="button">Abmelden</AuthLink>
         </template>
     </AuthBase>
 </template>
