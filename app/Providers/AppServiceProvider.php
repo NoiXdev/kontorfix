@@ -93,14 +93,10 @@ class AppServiceProvider extends ServiceProvider
         // pinned `->locale('de')` explicitly while Portal\RegistryController's tag table
         // and token list, written in the same range, did not.
         //
-        // NOT `config('app.locale')`, which is `en` and stays `en`: it selects the
-        // framework's own translation files, and this application ships no `de` message
-        // catalogue — pointing it at one would replace Laravel's validation messages with
-        // untranslated keys. Carbon's locale is a separate axis with its own bundled
-        // translations, which is precisely why it can be set independently. Laravel never
-        // syncs the two on its own (no `Carbon::setLocale()` anywhere in the framework), so
-        // nothing later in a request undoes this.
-        Carbon::setLocale('de');
+        // Carbon follows the app locale, `de` (config/app.php), which also selects the
+        // application's own German message catalogue under lang/. Laravel never syncs the two on
+        // its own (no `Carbon::setLocale()` anywhere in the framework), so it is set here, once.
+        Carbon::setLocale(config('app.locale'));
 
         // One listener serves two event types — auto-discovery matches based on the
         // typed `handle` parameter and would therefore not reliably wire up both

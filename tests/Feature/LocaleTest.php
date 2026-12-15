@@ -12,11 +12,6 @@ class LocaleTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_the_default_locale_is_german(): void
-    {
-        $this->assertSame('de', config('app.locale'));
-    }
-
     public function test_a_failed_login_answers_in_german(): void
     {
         $this->instanceAlreadySetUp();
@@ -68,5 +63,51 @@ class LocaleTest extends TestCase
         $this->assertStringContainsString('Alle Rechte vorbehalten.', $html);
         $this->assertStringContainsString('Falls die Schaltfläche', $html);
         $this->assertStringNotContainsString('Regards', $html);
+    }
+
+    public function test_the_wizard_validation_messages_use_german_field_names(): void
+    {
+        $messages = $this->postJson('/setup', [])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['admin_password', 'registry_slug'])
+            ->json('errors');
+
+        foreach ($messages as $field => $list) {
+            foreach ($list as $message) {
+                // Without an attribute name Laravel prints the key with spaces.
+                $this->assertStringNotContainsString(str_replace('_', ' ', $field), $message, "{$field}: {$message}");
+            }
+        }
+    }
+
+    public function test_the_mail_test_validation_messages_use_german_field_names(): void
+    {
+        $message = $this->postJson('/setup/mail-test', ['mailer' => 'smtp'])
+            ->assertStatus(422)
+            ->json('errors.recipient.0');
+
+        $this->assertStringContainsString('Empfänger', $message);
+        $this->assertStringNotContainsString('recipient', $message);
+    }
+
+    public function test_a_json_validation_summary_is_german(): void
+    {
+        $message = $this->postJson('/setup', [])->assertStatus(422)->json('message');
+
+        $this->assertStringContainsString('weitere Fehler', $message);
+        $this->assertStringNotContainsString('more error', $message);
+    }
+
+    public function test_the_framework_error_titles_are_german(): void
+    {
+        foreach (['Too Many Requests', 'Page Expired', 'Server Error', 'Not Found', 'Forbidden', 'Unauthorized', 'Service Unavailable', 'Payment Required'] as $key) {
+            $this->assertNotSame($key, __($key), $key);
+        }
+    }
+
+    public function test_the_reset_link_messages_match_the_approved_copy(): void
+    {
+        $this->assertSame('Dieser Link ist ungültig oder abgelaufen.', trans('passwords.token'));
+        $this->assertSame('Wenn ein Konto zu dieser Adresse existiert, ist der Link unterwegs.', __('A reset link will be sent if the account exists.'));
     }
 }

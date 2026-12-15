@@ -175,8 +175,8 @@ class MailManager
             Mail::forgetMailers();
 
             Mail::raw(
-                'Test message from Kontorfix. If this arrived, the mail configuration works.',
-                fn ($message) => $message->to($recipient)->subject('Kontorfix — mail test'),
+                'Testnachricht von Kontorfix. Wenn sie angekommen ist, funktioniert der Mailversand.',
+                fn ($message) => $message->to($recipient)->subject('Kontorfix — Testmail'),
             );
 
             return ['ok' => true, 'message' => "Testmail an {$recipient} versendet."];

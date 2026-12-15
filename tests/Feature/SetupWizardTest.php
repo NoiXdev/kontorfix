@@ -9,7 +9,9 @@ use App\Models\User;
 use App\Rules\AddressableSlug;
 use App\Services\Registry\RegistryUrl;
 use App\Services\Setup\SetupToken;
+use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Inertia\Testing\AssertableInertia;
 
@@ -204,6 +206,19 @@ it('lets the installer send a test mail before finishing setup', function () {
         ->assertOk()->assertJsonPath('ok', true);
 });
 
+it('sends the wizard test mail in German', function () {
+    $sent = null;
+    Event::listen(MessageSending::class, function (MessageSending $event) use (&$sent) {
+        $sent = $event->message;
+    });
+
+    $this->postJson('/setup/mail-test', ['mailer' => 'log', 'recipient' => 'admin@acme.test'])
+        ->assertOk()->assertJsonPath('ok', true);
+
+    expect($sent->getSubject())->toBe('Kontorfix — Testmail')
+        ->and($sent->getTextBody())->toContain('Testnachricht von Kontorfix');
+});
+
 it('rejects a wizard test mail without a recipient', function () {
     $this->postJson('/setup/mail-test', ['mailer' => 'log'])
         ->assertStatus(422)->assertJsonValidationErrors('recipient');
@@ -311,11 +326,10 @@ it('renders the unlocked wizard with its full props contract', function () {
         ->where('appName', 'Kontorfix')
         ->where('locked', false)
         ->where('defaults', ['from_address' => 'noreply@example.com', 'from_name' => 'Kontorfix'])
-        ->where('registryUrlTemplate', app(RegistryUrl::class)->template())
-        ->etc());
+        ->where('registryUrlTemplate', app(RegistryUrl::class)->template()));
 });
 
-it('renders the locked wizard with the same props and no form state', function () {
+it('renders the locked wizard with the same props', function () {
     app(SetupToken::class)->regenerate();
 
     $this->get('/setup')->assertInertia(fn (AssertableInertia $page) => $page
