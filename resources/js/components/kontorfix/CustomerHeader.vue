@@ -39,7 +39,7 @@ function onUserSelect(id: string) {
 </script>
 
 <template>
-    <div class="flex flex-col gap-1 px-4 pt-2.5">
+    <div class="mx-auto flex w-full max-w-[1024px] flex-col gap-1 px-4 pt-2.5">
         <div class="flex items-center gap-3">
             <BrandLink :href="home" />
             <SearchSelect

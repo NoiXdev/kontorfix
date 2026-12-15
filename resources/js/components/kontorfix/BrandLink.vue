@@ -18,7 +18,7 @@ withDefaults(
         class="inline-flex min-w-0 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
         :aria-label="compact ? 'kontorfix' : undefined"
     >
-        <!-- The mark's colours are the brand's own and fixed, as in AppLogo.vue (see docs/brand). -->
+        <!-- The mark's colours are the brand's own and fixed (see docs/brand). -->
         <svg viewBox="0 0 96 96" class="size-7 shrink-0" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
             <rect width="96" height="96" rx="20" fill="#151F2E" />
             <circle cx="48" cy="21.5" r="3" fill="#7FB5A2" />

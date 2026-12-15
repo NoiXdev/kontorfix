@@ -5,7 +5,7 @@ import ScopeSwitcher from '@/components/kontorfix/ScopeSwitcher.vue';
 import { toBreadcrumbs } from '@/lib/breadcrumbs';
 import { consoleFooterNav, consoleNav } from '@/lib/consoleNav';
 import { searchShortcutKeys } from '@/lib/consoleSearch';
-import { navCurrent, normalisePath } from '@/lib/navPath';
+import { navCurrent } from '@/lib/navPath';
 import { SHELL_KEY } from '@/lib/shell';
 import { userMenuItems } from '@/lib/userMenu';
 import type { BreadcrumbItemType, SharedData } from '@/types';
@@ -23,7 +23,7 @@ import {
 } from '@noix-dev/brix-vue';
 import { useLocalStorage } from '@vueuse/core';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-vue-next';
-import { computed, provide, ref, useTemplateRef, watch, type Component } from 'vue';
+import { computed, provide, ref, type Component } from 'vue';
 
 const props = withDefaults(defineProps<{ breadcrumbs?: BreadcrumbItemType[] }>(), {
     breadcrumbs: () => [],
@@ -54,20 +54,10 @@ const stamp = computed(() => (page.props.appVersion ? `Kontorfix v${page.props.a
 // The rail is remembered across visits; below `lg` the column is a drawer instead.
 const collapsed = useLocalStorage('kontorfix.navCollapsed', false);
 const wide = useBreakpoint('lg');
+// Keycaps mean nothing on a touch phone and crowd the label out below `sm`.
+const showKeys = useBreakpoint('sm');
 const drawer = computed(() => !wide.value);
 const drawerOpen = ref(false);
-
-// The content column is the only scroller: a new page (a new path, not a new query string, so
-// sorting a list keeps its place) starts at the top.
-const main = useTemplateRef<HTMLElement>('main');
-watch(
-    () => normalisePath(page.url),
-    () => {
-        if (main.value) {
-            main.value.scrollTop = 0;
-        }
-    },
-);
 
 const searchOpen = ref(false);
 const searchKeys = searchShortcutKeys(typeof navigator === 'undefined' ? '' : navigator.platform);
@@ -150,10 +140,12 @@ function onUserSelect(id: string) {
                 <div class="min-w-0 flex-1">
                     <Breadcrumbs v-if="crumbs.length > 0" :items="crumbs" />
                 </div>
-                <ResultWindowTrigger label="Suchen" :keys="searchKeys" class="w-36 shrink-0 sm:w-60" @click="searchOpen = true" />
+                <ResultWindowTrigger label="Suchen" :keys="showKeys ? searchKeys : undefined" class="w-36 shrink-0 sm:w-60" @click="searchOpen = true" />
             </header>
 
-            <main ref="main" class="min-h-0 flex-1 overflow-y-auto">
+            <!-- The content column is the scroller. Inertia saves and restores `scroll-region` elements for
+                 preserveScroll visits and Back/Forward; the shell remounts on every visit. -->
+            <main scroll-region class="min-h-0 flex-1 overflow-y-auto">
                 <slot />
             </main>
         </div>

@@ -27,3 +27,8 @@ it('reads the deeper verdigris rung as text in light mode and the plain one at n
     expect(css).toMatch(/\[data-brix-theme='kontorfix'\]\s*\{\s*--kf-verdigris-text:\s*var\(--brand-alt-dark\);/);
     expect(css).toMatch(/\[data-brix-theme='kontorfix'\]\.dark\s*\{\s*--kf-verdigris-text:\s*var\(--brand-alt\);/);
 });
+
+it('declares the native colour scheme for each mode', () => {
+    expect(css).toMatch(/\[data-brix-theme='kontorfix'\]\s*\{[^}]*color-scheme:\s*light;/);
+    expect(css).toMatch(/\[data-brix-theme='kontorfix'\]\.dark\s*\{[^}]*color-scheme:\s*dark;/);
+});

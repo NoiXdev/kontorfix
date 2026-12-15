@@ -13,11 +13,13 @@
    the deeper rung (#3a6a58, 5.1:1); at night --brand-alt is already readable. */
 [data-brix-theme='kontorfix'] {
     --kf-verdigris-text: var(--brand-alt-dark);
+    color-scheme: light;
 }
 
 .dark [data-brix-theme='kontorfix'],
 [data-brix-theme='kontorfix'].dark {
     --kf-verdigris-text: var(--brand-alt);
+    color-scheme: dark;
 }
 
 /* Aliases for the pages that predate brix. Every entry is `inline`, so the utility reads

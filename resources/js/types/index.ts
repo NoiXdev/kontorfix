@@ -89,7 +89,7 @@ export interface NavItem {
     icon?: LucideIcon;
     isActive?: boolean;
     // A nested sub-menu (rendered via SidebarMenuSub) — e.g. "System" holding "E-Mail" and
-    // "Storage". Only ever one level deep; NavMain.vue does not recurse further.
+    // "Storage". Only ever one level deep.
     children?: NavItem[];
 }
 
