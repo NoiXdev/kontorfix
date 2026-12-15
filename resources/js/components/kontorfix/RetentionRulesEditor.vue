@@ -1,150 +1,205 @@
 <script setup lang="ts">
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { SearchableSelect } from '@/components/ui/searchable-select';
-import { KEEP_RULES_OR, PATTERN_HELP, SHIELD_EXPLANATION } from '@/pages/admin/retention/policies';
-import { Plus, Shield, Trash2 } from 'lucide-vue-next';
+import LabelScope from '@/components/kontorfix/LabelScope.vue';
+import { mergeRules, NEW_KEEP_RULE, NEW_SHIELD, splitRules, type RetentionRule, type RetentionRuleType } from '@/lib/retentionRules';
+import { KEEP_RULES_OR, NO_KEEP_RULES, NO_SHIELDS, PATTERN_HELP, SHIELD_EXPLANATION, UNTAGGED_EXPLANATION } from '@/pages/admin/retention/policies';
+import { formatLabel } from '@noix-dev/brix-core';
+import { Button, Callout, FormField, Input, RepeatableRows, SelectField, useUiLabels, type RepeatableRowsColumn } from '@noix-dev/brix-vue';
+import { Shield, Trash2 } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
 
 /**
- * The three rule groups (keep / shield / untagged) as one editable unit, modelling the
- * merged rule array the server stores. Built for the package page's inline rules; the
- * policy Form.vue predates it and still carries its own markup — when that page is next
- * touched, fold it onto this component rather than editing both.
+ * The three rule groups (keep rules, shields, the untagged window) as one editable unit, modelling
+ * the merged rule array the server stores. The split, the normalising and the merge live in
+ * `lib/retentionRules.ts`, which mirrors `pages/admin/retention/Form.vue`.
+ *
+ * Host-neutral: DockerTags embeds it `compact` with the default `idPrefix` ('inline'), and the
+ * policy form adopts it in 5c with `headingLevel` 2 and its own prefix. Until then that page
+ * keeps its own copy of this markup.
+ *
+ * It holds its own rows, so a half-typed number stays as typed, and emits the merged, normalised
+ * set on every change. A `modelValue` the host sets that differs from the last emitted set (a
+ * reset after „Eigene Regeln entfernen“, say) replaces the rows.
  */
 
-interface RuleInput {
-    type: string;
-    count?: number | string;
-    days?: number | string;
-    pattern?: string;
-}
+const props = withDefaults(
+    defineProps<{
+        modelValue: RetentionRule[];
+        ruleTypes: RetentionRuleType[];
+        /** Compact spacing for embedding in a card rather than a full page. */
+        compact?: boolean;
+        /** The sections' heading level: 3 inside a tab or card, 2 on the policy form. */
+        headingLevel?: 2 | 3;
+        /** Prefixes every control id, so two editors on one page never share one. */
+        idPrefix?: string;
+    }>(),
+    { compact: false, headingLevel: 3, idPrefix: 'inline' },
+);
 
-interface RuleTypeOption {
-    value: string;
-    label: string;
-    shield: boolean;
-    untagged: boolean;
-}
+const emit = defineEmits<{ 'update:modelValue': [rules: RetentionRule[]] }>();
 
-const props = defineProps<{
-    modelValue: RuleInput[];
-    ruleTypes: RuleTypeOption[];
-    /** Compact spacing for embedding in a card rather than a full page. */
-    compact?: boolean;
-}>();
+const initial = splitRules(props.modelValue, props.ruleTypes);
+const keepRules = ref<RetentionRule[]>(initial.keep);
+const shields = ref<RetentionRule[]>(initial.shields);
+const untaggedDays = ref<number | string>(initial.untaggedDays);
 
-const emit = defineEmits<{ 'update:modelValue': [rules: RuleInput[]] }>();
-
-const shieldTypes = new Set(props.ruleTypes.filter((t) => t.shield).map((t) => t.value));
-const untaggedTypes = new Set(props.ruleTypes.filter((t) => t.untagged).map((t) => t.value));
-
-const keepRules = ref<RuleInput[]>(props.modelValue.filter((r) => !shieldTypes.has(r.type) && !untaggedTypes.has(r.type)));
-const shields = ref<RuleInput[]>(props.modelValue.filter((r) => shieldTypes.has(r.type)));
-const untaggedDays = ref<number | string>(props.modelValue.find((r) => untaggedTypes.has(r.type))?.days ?? '');
-
-const keepTypeOptions = props.ruleTypes.filter((t) => !t.shield && !t.untagged).map((t) => ({ value: t.value, label: t.label }));
-
-/** Only the fields the chosen type actually carries — stray keys are not stored. */
-function normalise(rule: RuleInput): RuleInput {
-    if (rule.type === 'keep_last') {
-        return { type: rule.type, count: Number(rule.count) };
-    }
-    if (rule.type === 'keep_newer_than_days' || rule.type === 'keep_untagged') {
-        return { type: rule.type, days: Number(rule.days) };
-    }
-
-    return { type: rule.type, pattern: rule.pattern ?? '' };
-}
-
-const merged = computed<RuleInput[]>(() => [
-    ...keepRules.value.map(normalise),
-    ...shields.value.map(normalise),
-    ...(untaggedDays.value !== '' ? [normalise({ type: 'keep_untagged', days: untaggedDays.value })] : []),
-]);
+const merged = computed(() => mergeRules({ keep: keepRules.value, shields: shields.value, untaggedDays: untaggedDays.value }));
 
 watch(merged, (rules) => emit('update:modelValue', rules), { deep: true });
+
+watch(
+    () => props.modelValue,
+    (rules) => {
+        if (JSON.stringify(rules) === JSON.stringify(merged.value)) {
+            return;
+        }
+        const parts = splitRules(rules, props.ruleTypes);
+        keepRules.value = parts.keep;
+        shields.value = parts.shields;
+        untaggedDays.value = parts.untaggedDays;
+    },
+);
+
+const keepTypeOptions = computed(() => props.ruleTypes.filter((t) => !t.shield && !t.untagged).map((t) => ({ value: t.value, label: t.label })));
+
+const keepColumns: RepeatableRowsColumn[] = [
+    { key: 'type', label: 'Regel', width: '14rem' },
+    { key: 'value', label: 'Wert' },
+];
+const shieldColumns: RepeatableRowsColumn[] = [{ key: 'pattern', label: 'Muster' }];
+
+// RepeatableRows has no props for its buttons' words; the scope gives each list its own.
+const keepLabels = { repeatableRowsAdd: 'Regel', repeatableRowsRemove: 'Regel entfernen' };
+const shieldLabels = { repeatableRowsAdd: 'Schutz', repeatableRowsRemove: 'Schutz entfernen' };
+
+const newKeepRule = (): RetentionRule => ({ ...NEW_KEEP_RULE });
+const newShield = (): RetentionRule => ({ ...NEW_SHIELD });
+
+/** The value column's control for the row's type: a count, days or a pattern. */
+function valueKind(type: string): 'count' | 'days' | 'pattern' {
+    if (type === 'keep_last') {
+        return 'count';
+    }
+
+    return type === 'keep_newer_than_days' ? 'days' : 'pattern';
+}
+
+const VALUE_LABEL = { count: 'Anzahl', days: 'Tage', pattern: 'Muster' } as const;
+
+// The value column holds a different field per type, so its control is named after the field
+// rather than after the column, in the rows' own "{column}, row {index}" form.
+const labels = useUiLabels();
+const valueName = (type: string, index: number) =>
+    formatLabel(labels.value.repeatableRowsFieldName, { column: VALUE_LABEL[valueKind(type)], index: index + 1 });
+
+const heading = computed(() => (props.headingLevel === 2 ? 'h2' : 'h3'));
+const headingClass = computed(() => (props.headingLevel === 2 ? 'font-medium' : 'text-sm font-medium'));
+const sectionClass = computed(() => ['space-y-3 rounded-xl border border-border', props.compact ? 'p-4' : 'p-6']);
+const hintClass = computed(() => ['mt-1 text-muted-foreground', props.compact ? 'text-xs' : 'text-sm']);
 </script>
 
 <template>
     <div :class="props.compact ? 'space-y-3' : 'space-y-6'">
-        <!-- Keep-rules: the OR is stated at the point where rules are added. -->
-        <div class="space-y-3 rounded-xl border border-sidebar-border/70 p-4 dark:border-sidebar-border">
-            <div class="flex items-start justify-between gap-4">
-                <div>
-                    <h3 class="text-sm font-medium">Behalte-Regeln</h3>
-                    <p class="mt-1 text-xs text-muted-foreground">{{ KEEP_RULES_OR }}</p>
-                </div>
-                <Button type="button" variant="outline" size="sm" @click="keepRules.push({ type: 'keep_last', count: 10 })">
-                    <Plus class="mr-1 size-4" /> Regel
-                </Button>
+        <!-- Keep rules: the OR is stated at the point where rules are added. -->
+        <section :class="sectionClass">
+            <div>
+                <component :is="heading" :class="headingClass">Behalte-Regeln</component>
+                <p :class="hintClass">{{ KEEP_RULES_OR }}</p>
             </div>
+            <LabelScope :labels="keepLabels">
+                <RepeatableRows
+                    :model-value="keepRules"
+                    :create="newKeepRule"
+                    :columns="keepColumns"
+                    label="Behalte-Regeln"
+                    :empty-text="NO_KEEP_RULES"
+                    @update:model-value="keepRules = $event"
+                >
+                    <template #row="{ row, index, update, field }">
+                        <SelectField
+                            v-bind="field('type')"
+                            :id="`${props.idPrefix}-keep-type-${index}`"
+                            :model-value="row.type"
+                            :options="keepTypeOptions"
+                            @update:model-value="update({ ...row, type: $event })"
+                        />
+                        <Input
+                            v-if="valueKind(row.type) === 'count'"
+                            v-bind="field('value')"
+                            :id="`${props.idPrefix}-keep-count-${index}`"
+                            :aria-label="valueName(row.type, index)"
+                            :model-value="row.count"
+                            type="number"
+                            min="1"
+                            @update:model-value="update({ ...row, count: $event })"
+                        />
+                        <Input
+                            v-else-if="valueKind(row.type) === 'days'"
+                            v-bind="field('value')"
+                            :id="`${props.idPrefix}-keep-days-${index}`"
+                            :aria-label="valueName(row.type, index)"
+                            :model-value="row.days"
+                            type="number"
+                            min="1"
+                            @update:model-value="update({ ...row, days: $event })"
+                        />
+                        <Input
+                            v-else
+                            v-bind="field('value')"
+                            :id="`${props.idPrefix}-keep-pattern-${index}`"
+                            :aria-label="valueName(row.type, index)"
+                            :model-value="row.pattern"
+                            type="text"
+                            :placeholder="PATTERN_HELP"
+                            @update:model-value="update({ ...row, pattern: String($event) })"
+                        />
+                    </template>
+                </RepeatableRows>
+            </LabelScope>
+        </section>
 
-            <div v-for="(rule, index) in keepRules" :key="`keep-${index}`" class="flex items-end gap-3">
-                <div class="grid w-56 gap-1">
-                    <Label :for="`inline-keep-type-${index}`" class="text-xs">Regel</Label>
-                    <SearchableSelect :id="`inline-keep-type-${index}`" v-model="rule.type" :options="keepTypeOptions" />
-                </div>
-                <div v-if="rule.type === 'keep_last'" class="grid w-28 gap-1">
-                    <Label :for="`inline-keep-count-${index}`" class="text-xs">Anzahl</Label>
-                    <Input :id="`inline-keep-count-${index}`" v-model="rule.count" type="number" min="1" />
-                </div>
-                <div v-else-if="rule.type === 'keep_newer_than_days'" class="grid w-28 gap-1">
-                    <Label :for="`inline-keep-days-${index}`" class="text-xs">Tage</Label>
-                    <Input :id="`inline-keep-days-${index}`" v-model="rule.days" type="number" min="1" />
-                </div>
-                <div v-else class="grid flex-1 gap-1">
-                    <Label :for="`inline-keep-pattern-${index}`" class="text-xs">Muster</Label>
-                    <Input :id="`inline-keep-pattern-${index}`" v-model="rule.pattern" type="text" :placeholder="PATTERN_HELP" />
-                </div>
-                <Button type="button" variant="ghost" size="icon" aria-label="Regel entfernen" @click="keepRules.splice(index, 1)">
-                    <Trash2 class="size-4 text-destructive" />
-                </Button>
-            </div>
-        </div>
-
-        <!-- The shield: mechanically apart from the keep-rules, so visually apart. -->
-        <div class="space-y-3 rounded-xl border border-copper/40 bg-copper/5 p-4">
-            <div class="flex items-start justify-between gap-4">
-                <div>
-                    <h3 class="flex items-center gap-2 text-sm font-medium"><Shield class="size-4" /> Nie löschen</h3>
-                    <p class="mt-1 text-xs text-muted-foreground">{{ SHIELD_EXPLANATION }}</p>
-                </div>
-                <Button type="button" variant="outline" size="sm" @click="shields.push({ type: 'never_delete', pattern: '' })">
-                    <Plus class="mr-1 size-4" /> Schutz
-                </Button>
-            </div>
-
-            <div v-for="(shield, index) in shields" :key="`shield-${index}`" class="flex items-end gap-3">
-                <div class="grid flex-1 gap-1">
-                    <Label :for="`inline-shield-pattern-${index}`" class="text-xs">Muster</Label>
-                    <Input :id="`inline-shield-pattern-${index}`" v-model="shield.pattern" type="text" :placeholder="PATTERN_HELP" />
-                </div>
-                <Button type="button" variant="ghost" size="icon" aria-label="Schutz entfernen" @click="shields.splice(index, 1)">
-                    <Trash2 class="size-4 text-destructive" />
-                </Button>
-            </div>
-        </div>
+        <!-- The shield: mechanically apart from the keep rules, so visually apart. -->
+        <Callout tone="info" :title-as="heading" :class="props.compact ? undefined : 'px-6 py-5'">
+            <template #icon><Shield /></template>
+            <template #title>Nie löschen</template>
+            <p>{{ SHIELD_EXPLANATION }}</p>
+            <LabelScope :labels="shieldLabels">
+                <RepeatableRows
+                    :model-value="shields"
+                    :create="newShield"
+                    :columns="shieldColumns"
+                    label="Nie löschen"
+                    :empty-text="NO_SHIELDS"
+                    class="mt-3"
+                    @update:model-value="shields = $event"
+                >
+                    <template #row="{ row, index, update, field }">
+                        <Input
+                            v-bind="field('pattern')"
+                            :id="`${props.idPrefix}-shield-pattern-${index}`"
+                            :model-value="row.pattern"
+                            type="text"
+                            :placeholder="PATTERN_HELP"
+                            @update:model-value="update({ ...row, pattern: String($event) })"
+                        />
+                    </template>
+                </RepeatableRows>
+            </LabelScope>
+        </Callout>
 
         <!-- Untagged images: decides MANIFESTS, not tags. -->
-        <div class="space-y-3 rounded-xl border border-sidebar-border/70 p-4 dark:border-sidebar-border">
+        <section :class="sectionClass">
             <div>
-                <h3 class="text-sm font-medium">Ungetaggte Images</h3>
-                <p class="mt-1 text-xs text-muted-foreground">
-                    Nur per Digest gepushte Images ohne Tag bleiben die angegebene Zahl von Tagen erhalten, statt nach der Schonfrist entfernt zu
-                    werden.
-                </p>
+                <component :is="heading" :class="headingClass">Ungetaggte Images</component>
+                <p :class="hintClass">{{ UNTAGGED_EXPLANATION }}</p>
             </div>
             <div class="flex items-end gap-3">
-                <div class="grid w-28 gap-1">
-                    <Label for="inline-untagged-days" class="text-xs">Tage</Label>
-                    <Input id="inline-untagged-days" v-model="untaggedDays" type="number" min="1" placeholder="—" />
-                </div>
+                <FormField v-slot="{ attrs }" label="Tage" :id="`${props.idPrefix}-untagged-days`" class="w-28">
+                    <Input v-bind="attrs" v-model="untaggedDays" type="number" min="1" placeholder="—" />
+                </FormField>
                 <Button v-if="untaggedDays !== ''" type="button" variant="ghost" size="icon" aria-label="Regel entfernen" @click="untaggedDays = ''">
-                    <Trash2 class="size-4 text-destructive" />
+                    <Trash2 />
                 </Button>
             </div>
-        </div>
+        </section>
     </div>
 </template>

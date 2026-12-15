@@ -27,6 +27,19 @@ export const SHIELD_EXPLANATION =
 /** The one wildcard the pattern fields promise — Str::is() on the server delivers exactly this. */
 export const PATTERN_HELP = 'Muster mit * als Platzhalter, z. B. v* oder release-*.';
 
+/** Beside a disabled save: shields alone do nothing, so a rule set needs one of these two. */
+export const RULES_REQUIRED = 'Mindestens eine Behalte-Regel oder die Ungetaggt-Regel ist nötig.';
+
+/** The untagged window decides manifests, not tags: what it keeps, and instead of what. */
+export const UNTAGGED_EXPLANATION =
+    'Nur per Digest gepushte Images ohne Tag bleiben die angegebene Zahl von Tagen erhalten, statt nach der Schonfrist entfernt zu werden.';
+
+/** The empty keep-rule list in the shared rules editor. */
+export const NO_KEEP_RULES = 'Noch keine Behalte-Regel.';
+
+/** The empty shield list in the shared rules editor. */
+export const NO_SHIELDS = 'Noch kein Schutz.';
+
 /** The sentence that keeps the dry run and every apply-button from being read as a lie. */
 export const NO_SPACE_FREED_YET =
     'Das Anwenden entfernt Tags. Speicherplatz wird erst von der Speicherbereinigung freigegeben, ' +

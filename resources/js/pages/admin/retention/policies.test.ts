@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { DRY_RUN_EXCLUDES_INLINE_NOTE, DRY_RUN_EXPLANATION, KEEP_RULES_OR, NO_SPACE_FREED_YET, PATTERN_HELP, SHIELD_EXPLANATION } from './policies';
+import {
+    DRY_RUN_EXCLUDES_INLINE_NOTE,
+    DRY_RUN_EXPLANATION,
+    KEEP_RULES_OR,
+    NO_KEEP_RULES,
+    NO_SHIELDS,
+    NO_SPACE_FREED_YET,
+    PATTERN_HELP,
+    RULES_REQUIRED,
+    SHIELD_EXPLANATION,
+    UNTAGGED_EXPLANATION,
+} from './policies';
 
 describe('retention policy copy', () => {
     it('states the OR combination and its consequence, whole', () => {
@@ -47,8 +58,36 @@ describe('retention policy copy', () => {
         expect(DRY_RUN_EXCLUDES_INLINE_NOTE).toContain('gehen jeder Richtlinie vor');
     });
 
+    it('names what a rule set needs before it can be saved', () => {
+        // The same reading as hasRequiredRule and the server's validation: shields alone do
+        // nothing, so the sentence names the two kinds of rule that do.
+        expect(RULES_REQUIRED).toBe('Mindestens eine Behalte-Regel oder die Ungetaggt-Regel ist nötig.');
+    });
+
+    it('says what the untagged window keeps and instead of what', () => {
+        expect(UNTAGGED_EXPLANATION).toBe(
+            'Nur per Digest gepushte Images ohne Tag bleiben die angegebene Zahl von Tagen erhalten, statt nach der Schonfrist entfernt zu werden.',
+        );
+    });
+
+    it('names the empty keep and shield lists', () => {
+        expect(NO_KEEP_RULES).toBe('Noch keine Behalte-Regel.');
+        expect(NO_SHIELDS).toBe('Noch kein Schutz.');
+    });
+
     it('keeps the formal register', () => {
-        for (const copy of [KEEP_RULES_OR, SHIELD_EXPLANATION, PATTERN_HELP, NO_SPACE_FREED_YET, DRY_RUN_EXPLANATION, DRY_RUN_EXCLUDES_INLINE_NOTE]) {
+        for (const copy of [
+            KEEP_RULES_OR,
+            SHIELD_EXPLANATION,
+            PATTERN_HELP,
+            NO_SPACE_FREED_YET,
+            DRY_RUN_EXPLANATION,
+            DRY_RUN_EXCLUDES_INLINE_NOTE,
+            RULES_REQUIRED,
+            UNTAGGED_EXPLANATION,
+            NO_KEEP_RULES,
+            NO_SHIELDS,
+        ]) {
             expect(copy).not.toMatch(/\bdu\b|\bdein/i);
         }
     });
