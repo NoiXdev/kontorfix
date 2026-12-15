@@ -454,7 +454,9 @@ const breadcrumbs: BreadcrumbItem[] = [
                                 <!-- The command abbreviated in the cell and whole on the clipboard, or the
                                      reason there is none and no button. No command and no reason: empty. -->
                                 <div v-if="cellFor(row).command" class="flex items-center gap-2">
-                                    <span class="font-mono text-xs break-all whitespace-normal">{{ cellFor(row).text }}</span>
+                                    <!-- break-words, not break-all: lines end at the spaces between
+                                         words, and only a word wider than the column is split. -->
+                                    <span class="font-mono text-xs break-words whitespace-normal">{{ cellFor(row).text }}</span>
                                     <CopyButton
                                         :value="cellFor(row).command ?? ''"
                                         :label="installCommandCopyLabel(row.name)"
