@@ -4,6 +4,7 @@
  * Extracted for the reason `portalSetup.ts` gives: there is no component runner on this
  * frontend, so a sentence or a rule left inside a `.vue` file is one nothing verifies.
  */
+import { NO_FILTER_MATCH } from './portalPackages';
 import { revokeConfirmation } from './portalSetup';
 
 export type TokenExpiryChoice = 'never' | '30' | '90' | '365';
@@ -72,10 +73,19 @@ export function newTokenCallout(): { title: string; note: string; dismiss: strin
     };
 }
 
+/** The token table's count: the plain total, or `x von y` while a filter narrows it. */
+export function tokenCountLabel(shown: number, total: number, filtered: boolean): string {
+    if (filtered) {
+        return `${shown} von ${total}`;
+    }
+
+    return `${total} ${total === 1 ? 'Token' : 'Tokens'}`;
+}
+
 /** What a registry table says when it has no rows: filtered away, or never filled. */
 export function registryTableEmpty(table: 'pakete' | 'tokens', filtered: boolean): string {
     if (filtered) {
-        return 'Keine Treffer für diese Filter.';
+        return NO_FILTER_MATCH;
     }
 
     return table === 'pakete' ? 'Noch keine Pakete in dieser Registry.' : 'Noch keine Tokens erstellt.';

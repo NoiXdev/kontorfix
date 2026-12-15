@@ -11,6 +11,7 @@ import {
     REVOKE_DIALOG_LABELS,
     revokeDialog,
     TOKEN_EXPIRY_CHOICES,
+    tokenCountLabel,
     withRegistryTab,
 } from './portalTokens';
 
@@ -143,5 +144,17 @@ describe('registry page copy', () => {
         expect(registryTableEmpty('pakete', true)).toBe('Keine Treffer für diese Filter.');
         expect(registryTableEmpty('pakete', false)).toBe('Noch keine Pakete in dieser Registry.');
         expect(registryTableEmpty('tokens', false)).toBe('Noch keine Tokens erstellt.');
+    });
+});
+
+describe('tokenCountLabel', () => {
+    it('counts plainly when unfiltered', () => {
+        expect(tokenCountLabel(1, 1, false)).toBe('1 Token');
+        expect(tokenCountLabel(3, 3, false)).toBe('3 Tokens');
+        expect(tokenCountLabel(0, 0, false)).toBe('0 Tokens');
+    });
+
+    it('gives the pair when filtered', () => {
+        expect(tokenCountLabel(1, 3, true)).toBe('1 von 3');
     });
 });

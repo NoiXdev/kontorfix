@@ -38,6 +38,7 @@ import {
     registryTableEmpty,
     REVOKE_DIALOG_LABELS,
     revokeDialog,
+    tokenCountLabel,
     TOKEN_EXPIRY_CHOICES,
     withRegistryTab,
     type RegistryTab,
@@ -264,7 +265,7 @@ const tokenAbilityFilter = computed({
 const packageCount = computed(() =>
     packageCountLabel(packageTable.matchCount.value, packageTable.totalCount.value, packageTable.hasActiveFilters.value),
 );
-const tokenCount = computed(() => `${tokenTable.matchCount.value} von ${tokenTable.totalCount.value}`);
+const tokenCount = computed(() => tokenCountLabel(tokenTable.matchCount.value, tokenTable.totalCount.value, tokenTable.hasActiveFilters.value));
 
 // Re-armed by every new token: the callout shows again after "Schließen" once another is minted.
 const callout = newTokenCallout();
@@ -310,10 +311,19 @@ function abilityLabel(ability: 'read' | 'publish') {
 // V14. One dialog for the page; the token it asks about is the state.
 const revoking = ref<TokenRow | null>(null);
 const revokeBusy = ref(false);
-const revoke = computed(() => (revoking.value === null ? null : revokeDialog(revoking.value.name)));
+// The dialog's content outlives `revoking`, or it would go blank during its close animation.
+const revokeOpen = ref(false);
+const revoke = ref(revokeDialog(''));
+
+function askRevoke(token: TokenRow) {
+    revoking.value = token;
+    revoke.value = revokeDialog(token.name);
+    revokeOpen.value = true;
+}
 
 function onRevokeOpen(open: boolean) {
     if (!open && !revokeBusy.value) {
+        revokeOpen.value = false;
         revoking.value = null;
     }
 }
@@ -328,6 +338,7 @@ function confirmRevoke() {
         onStart: () => (revokeBusy.value = true),
         onFinish: () => {
             revokeBusy.value = false;
+            revokeOpen.value = false;
             revoking.value = null;
         },
     });
@@ -447,7 +458,7 @@ const breadcrumbs: BreadcrumbItem[] = [
                                     <CopyButton
                                         :value="cellFor(row).command ?? ''"
                                         :label="`Installationsbefehl für ${row.name} kopieren`"
-                                        labelled
+                                        size="sm"
                                         class="shrink-0"
                                     />
                                 </div>
@@ -535,14 +546,14 @@ const breadcrumbs: BreadcrumbItem[] = [
                                 @update:sort="pressTokenSort"
                             >
                                 <template #cell:name="{ row }"
-                                    ><span class="font-mono">{{ row.name }}</span></template
+                                    ><span class="font-mono break-words whitespace-normal">{{ row.name }}</span></template
                                 >
                                 <template #cell:ability="{ row }">{{ abilityLabel(row.ability) }}</template>
                                 <template #cell:last_used_at="{ row }">
                                     <span class="text-muted-foreground">{{ row.last_used_at ?? 'nie' }}</span>
                                 </template>
                                 <template #cell:actions="{ row }">
-                                    <Button variant="ghost" size="icon" aria-label="Token widerrufen" @click="revoking = row">
+                                    <Button variant="ghost" size="icon" aria-label="Token widerrufen" @click="askRevoke(row)">
                                         <Trash2 class="size-4 text-destructive" />
                                     </Button>
                                 </template>
@@ -554,11 +565,11 @@ const breadcrumbs: BreadcrumbItem[] = [
         </div>
 
         <ConfirmDialog
-            :open="revoking !== null"
+            :open="revokeOpen"
             tone="danger"
-            :title="revoke?.title ?? ''"
-            :subject="revoke?.subject"
-            :description="revoke?.description"
+            :title="revoke.title"
+            :subject="revoke.subject"
+            :description="revoke.description"
             :confirm-label="REVOKE_DIALOG_LABELS.confirm"
             :cancel-label="REVOKE_DIALOG_LABELS.cancel"
             :busy="revokeBusy"

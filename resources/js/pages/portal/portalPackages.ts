@@ -374,10 +374,13 @@ export function packageCountLabel(shown: number, total: number, filtered: boolea
     return `${total} ${total === 1 ? 'Paket' : 'Pakete'}`;
 }
 
+/** What a filtered table says when nothing matches; the portal's tables share it. */
+export const NO_FILTER_MATCH = 'Keine Treffer für diese Filter.';
+
 /**
  * What the table says when it has no rows. A filter that empties the list is a different
  * fact from a list that was never filled, and the first one invites a reset.
  */
 export function packagesEmptyMessage(filtered: boolean): string {
-    return filtered ? 'Keine Treffer für diese Filter.' : 'Noch keine Pakete verfügbar.';
+    return filtered ? NO_FILTER_MATCH : 'Noch keine Pakete verfügbar.';
 }
