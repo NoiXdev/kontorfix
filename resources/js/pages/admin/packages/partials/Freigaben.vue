@@ -1,24 +1,48 @@
 <script setup lang="ts">
-import InputError from '@/components/InputError.vue';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { SearchableSelect } from '@/components/ui/searchable-select';
-import { cn } from '@/lib/utils';
+import {
+    Badge,
+    Button,
+    Callout,
+    ConfirmDialog,
+    Dialog,
+    FormField,
+    Input,
+    RadioGroup,
+    SearchSelect,
+    SelectField,
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@noix-dev/brix-vue';
 import { router } from '@inertiajs/vue3';
 import { Pencil, Trash2 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
+import AvailableUntilField from './AvailableUntilField.vue';
 import {
+    ASSIGNMENT_DIALOG,
+    assignmentActionLabels,
+    assignmentDialogTitle,
     availableUntilLabel,
     boundsLabel,
+    boundsModeOptions,
     boundsPreview,
+    configuredLabel,
     detectMajorLine,
     effectiveBounds,
     excludesAllVersions,
+    FREIGABEN_COPY,
     groupByOrganization,
-    revokeAssignmentConfirmation,
+    licenceActionLabels,
+    licenceEditorTitle,
+    majorLineLabel,
+    REMOVAL_DIALOG_LABELS,
+    revokeAssignmentDialog,
+    revokeLicenceDialog,
     statusLabel,
+    unplacedErrors,
     type AssignableGroup,
     type AssignmentRow,
     type BoundsMode,
@@ -111,7 +135,12 @@ const licencePreview = ref<LicencePreview | null>(null);
  * ORGANISATION comes from the picker and the package is fixed. Server-side for the same
  * reason — see LizenzEditor's `preview` prop.
  */
-async function fetchLicencePreview(payload: { id: string | null; available_until: string | null; version_min: string | null; version_max: string | null }) {
+async function fetchLicencePreview(payload: {
+    id: string | null;
+    available_until: string | null;
+    version_min: string | null;
+    version_max: string | null;
+}) {
     const organizationId = licenceEditorMode.value === 'create' ? payload.id : (licenceEditorTarget.value?.organization_id ?? null);
 
     if (organizationId === null) {
@@ -175,18 +204,19 @@ function saveLicenceEditor(payload: { id: string | null; available_until: string
     }
 }
 
-function removeLicence(row: OrganizationLicenceRow) {
-    router.delete(route('admin.organizations.licences.destroy', [row.organization_id, props.packageId]), {
-        preserveScroll: true,
-        // Same confirm-then-cancel pattern removeAssignment() below already uses: a
-        // declined dialog cancels the request outright, via onBefore.
-        onBefore: () =>
-            confirm(
-                `Lizenz für „${row.organization_name}" wirklich entfernen?\n\n` +
-                    'Anders als ein Ablaufdatum entfernt dies nur die organisationsweite Obergrenze: bestehende ' +
-                    'Registry-Freigaben dieser Organisation bleiben unverändert bestehen.',
-            ),
-    });
+// --- Both removals ask first, in one brix danger dialog (V30). The dialog's words live in
+// their own ref, apart from `removalOpen`, so they stay while the dialog closes. ---
+
+const removalOpen = ref(false);
+const removalBusy = ref(false);
+const removal = ref(revokeAssignmentDialog(''));
+const removalUrl = ref<string | null>(null);
+
+function askRemoveLicence(row: OrganizationLicenceRow) {
+    // Removing a licence lifts only the org-wide ceiling; the dialog says so.
+    removal.value = revokeLicenceDialog(row.organization_name);
+    removalUrl.value = route('admin.organizations.licences.destroy', [row.organization_id, props.packageId]);
+    removalOpen.value = true;
 }
 
 // --- The editor dialog: shared between "Registry freigeben" (create) and editing a row. ---
@@ -211,7 +241,7 @@ const editorPreview = computed(() => boundsPreview(props.versions, editorBounds.
 
 // The one thing this feature must never let an operator save without seeing — styled as a
 // warning rather than the plain preview line once the bounds admit nothing at all.
-const editorPreviewIsWarning = computed(() => props.versions.length > 0 && editorPreview.value.includes('schließt alle Versionen aus'));
+const editorPreviewIsWarning = computed(() => props.versions.length > 0 && editorPreview.value.includes(FREIGABEN_COPY.excludesAll));
 
 function resetEditor() {
     editorGroupId.value = '';
@@ -289,264 +319,275 @@ function saveEditor() {
     }
 }
 
-function removeAssignment(row: AssignmentRow) {
-    router.delete(route('admin.packages.assignments.destroy', [props.packageId, row.group_id]), {
+function askRemoveAssignment(row: AssignmentRow) {
+    // Per spec §4 as amended, detaching, unlike letting an assignment lapse, is the one act
+    // that releases the package name back to the public index for this customer. That
+    // consequence is not obvious from a bare trash icon, so the dialog names it.
+    removal.value = revokeAssignmentDialog(row.group_name);
+    removalUrl.value = route('admin.packages.assignments.destroy', [props.packageId, row.group_id]);
+    removalOpen.value = true;
+}
+
+function onRemovalOpen(open: boolean) {
+    if (!open && !removalBusy.value) {
+        removalOpen.value = false;
+        removalUrl.value = null;
+    }
+}
+
+function confirmRemoval() {
+    if (removalUrl.value === null) {
+        return;
+    }
+
+    router.delete(removalUrl.value, {
         preserveScroll: true,
-        // Same pattern as the token revoke confirmations elsewhere in the console (e.g.
-        // groups/Show.vue's "Token wirklich widerrufen?"): a native confirm in `onBefore`,
-        // so a declined dialog cancels the request outright. Named explicitly here because
-        // — per spec §4 as amended — detaching, unlike letting an assignment lapse, is the
-        // one act that releases the package name back to the public index for this
-        // customer, and that consequence is not obvious from a bare trash icon.
-        onBefore: () => confirm(revokeAssignmentConfirmation(row.group_name)),
+        onStart: () => (removalBusy.value = true),
+        onFinish: () => {
+            removalBusy.value = false;
+            removalOpen.value = false;
+            removalUrl.value = null;
+        },
     });
 }
+
+// Every error the dialog has no field for, the writer's `package_ids` refusal among them.
+const editorUnplacedErrors = computed(() => unplacedErrors(editorErrors.value, ['group_id', 'available_until', 'version_min', 'version_max']));
+
+const editorBoundsError = computed(() => [editorErrors.value.version_min, editorErrors.value.version_max].filter(Boolean).join(' ') || undefined);
+
+const boundsOptions = computed(() => boundsModeOptions(props.majorLines.length > 0));
+
+const majorOptions = computed(() => props.majorLines.map((major) => ({ value: major, label: majorLineLabel(major) })));
 </script>
 
 <template>
-    <section class="flex flex-col gap-4">
-        <p v-if="!props.canManage" class="text-sm text-muted-foreground">
-            Dieses Paket wird geteilt und Ihnen zur Verfügung gestellt. Wer es sonst noch erhält und mit welcher Versionsgrenze, entscheidet die
-            Organisation, die es bereitstellt.
-        </p>
+    <section class="flex flex-col gap-6">
+        <p v-if="!props.canManage" class="text-sm text-muted-foreground">{{ FREIGABEN_COPY.notManaging }}</p>
 
         <template v-else>
-            <div class="flex items-center justify-between gap-2">
-                <h3 class="text-sm font-medium">Freigaben</h3>
-                <Button size="sm" :disabled="props.assignableGroups.length === 0" @click="openCreateEditor">Registry freigeben</Button>
-            </div>
-            <p v-if="props.assignableGroups.length === 0" class="text-xs text-muted-foreground">
-                Keine weiteren Registries verfügbar — dieses Paket ist bereits überall zugewiesen, wo Sie es zuweisen dürfen.
-            </p>
+            <!-- V30: „Registry freigeben“ stands above the list it adds to. -->
+            <div class="flex flex-col gap-3">
+                <div class="flex items-center justify-between gap-2">
+                    <h3 class="text-sm font-medium">{{ FREIGABEN_COPY.registriesHeading }}</h3>
+                    <Button size="sm" :disabled="props.assignableGroups.length === 0" @click="openCreateEditor">{{ FREIGABEN_COPY.assign }}</Button>
+                </div>
+                <p v-if="props.assignableGroups.length === 0" class="text-xs text-muted-foreground">{{ FREIGABEN_COPY.noAssignableGroups }}</p>
 
-            <div class="space-y-2">
-                <div class="flex items-center justify-between">
-                    <h3 class="text-sm font-medium">Organisationen</h3>
-                    <Button size="sm" :disabled="props.licensableOrganizations.length === 0" @click="openLicenceEditor()">
-                        Organisation freigeben
+                <p v-if="grouped.length === 0" class="rounded-xl border border-border px-4 py-8 text-center text-sm text-muted-foreground">
+                    {{ FREIGABEN_COPY.noAssignments }}
+                </p>
+
+                <Table v-for="org in grouped" :key="org.organization_id">
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead :colspan="offersBounds ? 5 : 4" class="text-sm font-medium tracking-normal text-foreground normal-case">
+                                {{ org.organization_name }}
+                            </TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        <TableRow v-for="row in org.rows" :key="row.group_id">
+                            <TableCell>{{ row.group_name }}</TableCell>
+                            <TableCell v-if="offersBounds" class="font-mono text-xs break-words whitespace-normal">
+                                <!-- The PRIMARY value is what this row actually SERVES — the configured
+                                     bounds narrowed (or emptied) by the organization's licence, computed
+                                     server-side (see freigaben.ts's AssignmentRow docblock). A licence that
+                                     empties the row entirely is stated in the danger tone rather than
+                                     rendered as an (impossible) bounds pair. -->
+                                <Callout v-if="row.emptied_by_licence" tone="danger" hide-icon class="font-sans text-xs">
+                                    {{ FREIGABEN_COPY.emptiedByLicence }}
+                                </Callout>
+                                <template v-else>
+                                    {{ boundsLabel(row.effective_version_min, row.effective_version_max) }}
+                                    <!-- A saved bounds pair that admits nothing stays visible here, not just
+                                         in the editor's live preview. Checked against the EFFECTIVE bounds,
+                                         since that is what would actually be served. -->
+                                    <Badge
+                                        v-if="excludesAllVersions(props.versions, row.effective_version_min, row.effective_version_max)"
+                                        tone="warning"
+                                        class="ml-1 font-sans"
+                                    >
+                                        {{ FREIGABEN_COPY.excludesAll }}
+                                    </Badge>
+                                </template>
+                                <!-- The row's OWN configured bounds, beneath the effective value only when
+                                     the licence changes what is served: the editor reads these, never the
+                                     effective ones. -->
+                                <span v-if="row.narrowed_by_licence" class="mt-0.5 block font-sans text-muted-foreground">
+                                    {{ configuredLabel(row.version_min, row.version_max) }}
+                                </span>
+                            </TableCell>
+                            <TableCell class="text-xs text-muted-foreground">{{ availableUntilLabel(row.available_until) }}</TableCell>
+                            <TableCell>
+                                <Badge :tone="row.in_force ? 'success' : 'danger'">{{ statusLabel(row.in_force) }}</Badge>
+                            </TableCell>
+                            <TableCell class="text-right">
+                                <!-- Hidden rather than disabled for a row outside the active console
+                                     scope: the writer would refuse both actions with a 403 (it asks
+                                     assertAdministersGroupInScope() per row), and an offered button
+                                     that only ever 403s is worse than none. -->
+                                <div v-if="row.can_edit" class="flex items-center justify-end gap-1">
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        :aria-label="assignmentActionLabels(row.group_name).edit"
+                                        @click="openEditEditor(row)"
+                                    >
+                                        <Pencil />
+                                    </Button>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        :aria-label="assignmentActionLabels(row.group_name).remove"
+                                        @click="askRemoveAssignment(row)"
+                                    >
+                                        <Trash2 />
+                                    </Button>
+                                </div>
+                                <span v-else class="text-xs text-muted-foreground">{{ FREIGABEN_COPY.otherScope }}</span>
+                            </TableCell>
+                        </TableRow>
+                    </TableBody>
+                </Table>
+            </div>
+
+            <div class="flex flex-col gap-3">
+                <div class="flex items-center justify-between gap-2">
+                    <h3 class="text-sm font-medium">{{ FREIGABEN_COPY.organizationsHeading }}</h3>
+                    <Button size="sm" variant="ghost" :disabled="props.licensableOrganizations.length === 0" @click="openLicenceEditor()">
+                        {{ FREIGABEN_COPY.license }}
                     </Button>
                 </div>
                 <p
                     v-if="!props.shared && props.licensableOrganizations.length === 0 && props.organizationLicences.length === 0"
                     class="text-xs text-muted-foreground"
                 >
-                    Dieses Paket ist nicht freigegeben. Aktivieren Sie zuerst „Für andere Organisationen freigeben".
+                    {{ FREIGABEN_COPY.notShared }}
                 </p>
                 <p
                     v-else-if="props.licensableOrganizations.length === 0 && props.organizationLicences.length === 0"
                     class="text-xs text-muted-foreground"
                 >
-                    Keine Organisation zum Lizenzieren verfügbar — entweder halten alle bereits eine Lizenz, oder keine liegt in Ihrem
-                    aktuellen Bereich.
+                    {{ FREIGABEN_COPY.nothingLicensable }}
                 </p>
-                <table v-else class="w-full text-sm">
-                    <tbody>
-                        <tr v-for="l in props.organizationLicences" :key="l.organization_id">
-                            <td class="py-2">{{ l.organization_name }}</td>
-                            <td class="font-mono text-xs text-muted-foreground">{{ l.version_min ?? '–' }} bis {{ l.version_max ?? '–' }}</td>
-                            <td class="px-4 py-2 text-xs text-muted-foreground">
-                                <span v-if="l.expired" class="text-destructive">abgelaufen</span>
-                                <span v-else>{{ availableUntilLabel(l.available_until) }}</span>
-                            </td>
-                            <td class="text-right">
-                                <Button size="sm" variant="ghost" @click="openLicenceEditor(l)">Bearbeiten</Button>
-                                <Button size="sm" variant="ghost" @click="removeLicence(l)">Entfernen</Button>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <div
-                v-if="grouped.length === 0"
-                class="rounded-xl border border-sidebar-border/70 px-4 py-8 text-center text-sm text-muted-foreground dark:border-sidebar-border"
-            >
-                Noch keiner Registry freigegeben.
-            </div>
-
-            <div v-for="org in grouped" :key="org.organization_id" class="rounded-xl border border-sidebar-border/70 dark:border-sidebar-border">
-                <div class="border-b border-sidebar-border/70 bg-muted/50 px-4 py-2 text-sm font-medium dark:border-sidebar-border">
-                    {{ org.organization_name }}
-                </div>
-                <table class="w-full text-left text-sm">
-                    <tbody>
-                        <tr
-                            v-for="row in org.rows"
-                            :key="row.group_id"
-                            class="border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border"
-                        >
-                            <td class="py-2 pr-4 pl-8">{{ row.group_name }}</td>
-                            <td v-if="offersBounds" class="px-4 py-2 font-mono text-xs text-muted-foreground">
-                                <!-- The PRIMARY value is what this row actually SERVES — the
-                                     configured bounds narrowed (or emptied) by the organization's
-                                     licence, computed server-side (see freigaben.ts's AssignmentRow
-                                     docblock). A licence that empties the row entirely is stated in
-                                     the destructive tone rather than rendered as an (impossible)
-                                     bounds pair. -->
-                                <span v-if="row.emptied_by_licence" class="font-sans text-destructive">
-                                    Durch die Lizenz dieser Organisation liefert diese Registry aktuell nichts.
-                                </span>
-                                <template v-else>
-                                    {{ boundsLabel(row.effective_version_min, row.effective_version_max) }}
-                                    <!-- The saved-typo case the spec's error table warns about: the live
-                                         preview in the editor only warns while the dialog is open, so a
-                                         bounds pair that admits nothing must stay visible here too, not
-                                         just at save time. Checked against the EFFECTIVE bounds, since
-                                         that is what is actually rendered above and what would actually
-                                         be served. -->
-                                    <span
-                                        v-if="excludesAllVersions(props.versions, row.effective_version_min, row.effective_version_max)"
-                                        class="ml-1 inline-flex items-center rounded-md border border-destructive/30 bg-destructive/10 px-1.5 py-0.5 text-xs font-medium text-destructive"
-                                    >
-                                        schließt alle Versionen aus
-                                    </span>
-                                </template>
-                                <!-- The row's OWN configured bounds, shown beneath the effective
-                                     value ONLY when the licence actually changes what is served —
-                                     an operator editing this row's bounds (openEditEditor() reads
-                                     row.version_min/version_max, never the effective ones) still
-                                     needs to see what they configured, but a row no licence touches
-                                     must not show the identical range twice. -->
-                                <span v-if="row.narrowed_by_licence" class="mt-0.5 block font-sans text-muted-foreground">
-                                    konfiguriert: {{ boundsLabel(row.version_min, row.version_max) }}
-                                </span>
-                            </td>
-                            <td class="px-4 py-2 text-xs text-muted-foreground">{{ availableUntilLabel(row.available_until) }}</td>
-                            <td class="px-4 py-2">
-                                <span
-                                    :class="
-                                        cn(
-                                            'inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium',
-                                            row.in_force
-                                                ? 'border-verdigris/30 bg-verdigris/15 text-verdigris'
-                                                : 'border-destructive/30 bg-destructive/10 text-destructive',
-                                        )
-                                    "
-                                >
-                                    {{ statusLabel(row.in_force) }}
-                                </span>
-                            </td>
-                            <td class="px-4 py-2">
-                                <!-- Hidden rather than disabled for a row outside the active console
-                                     scope: the writer would refuse both actions with a 403 (it asks
-                                     assertAdministersGroupInScope() per row), and an offered button
-                                     that only ever 403s is worse than none — the operator's fix is to
-                                     switch scope, not to retry. -->
-                                <div v-if="row.can_edit" class="flex items-center gap-1">
+                <Table v-else-if="props.organizationLicences.length > 0">
+                    <TableBody>
+                        <TableRow v-for="l in props.organizationLicences" :key="l.organization_id">
+                            <TableCell>{{ l.organization_name }}</TableCell>
+                            <TableCell class="font-mono text-xs">{{ boundsLabel(l.version_min, l.version_max) }}</TableCell>
+                            <TableCell class="text-xs text-muted-foreground">
+                                <Badge v-if="l.expired" tone="danger">{{ FREIGABEN_COPY.expired }}</Badge>
+                                <template v-else>{{ availableUntilLabel(l.available_until) }}</template>
+                            </TableCell>
+                            <TableCell class="text-right">
+                                <div class="flex items-center justify-end gap-1">
                                     <Button
                                         variant="ghost"
                                         size="icon"
-                                        :aria-label="`Freigabe für ${row.group_name} bearbeiten`"
-                                        @click="openEditEditor(row)"
+                                        :aria-label="licenceActionLabels(l.organization_name).edit"
+                                        @click="openLicenceEditor(l)"
                                     >
-                                        <Pencil class="size-4" />
+                                        <Pencil />
                                     </Button>
                                     <Button
                                         variant="ghost"
                                         size="icon"
-                                        :aria-label="`Freigabe für ${row.group_name} entfernen`"
-                                        @click="removeAssignment(row)"
+                                        :aria-label="licenceActionLabels(l.organization_name).remove"
+                                        @click="askRemoveLicence(l)"
                                     >
-                                        <Trash2 class="size-4 text-destructive" />
+                                        <Trash2 />
                                     </Button>
                                 </div>
-                                <span v-else class="text-xs text-muted-foreground">In anderem Bereich verwaltbar</span>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
+                            </TableCell>
+                        </TableRow>
+                    </TableBody>
+                </Table>
             </div>
         </template>
 
-        <Dialog v-model:open="editorOpen">
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>{{ editorMode === 'create' ? 'Registry freigeben' : `Freigabe bearbeiten: ${editorGroupLabel}` }}</DialogTitle>
-                </DialogHeader>
+        <Dialog v-model:open="editorOpen" :title="assignmentDialogTitle(editorMode, editorGroupLabel)" size="md">
+            <div class="flex flex-col gap-4">
+                <!-- What no field shows, at the top: a `package_ids` refusal used to leave the
+                     dialog open without a word. -->
+                <Callout v-if="editorUnplacedErrors.length > 0" tone="danger" hide-icon>
+                    <p v-for="message in editorUnplacedErrors" :key="message">{{ message }}</p>
+                </Callout>
 
-                <div class="flex flex-col gap-4">
-                    <div v-if="editorMode === 'create'" class="grid gap-2">
-                        <Label for="freigabe-group">Registry</Label>
-                        <SearchableSelect id="freigabe-group" v-model="editorGroupId" :options="groupPickerOptions" placeholder="Registry wählen…" />
-                        <InputError :message="editorErrors.group_id" />
-                    </div>
+                <FormField
+                    v-if="editorMode === 'create'"
+                    v-slot="{ attrs }"
+                    id="freigabe-group"
+                    :label="ASSIGNMENT_DIALOG.group"
+                    :error="editorErrors.group_id"
+                >
+                    <SearchSelect
+                        v-bind="attrs"
+                        :model-value="editorGroupId === '' ? null : editorGroupId"
+                        :options="groupPickerOptions"
+                        :placeholder="ASSIGNMENT_DIALOG.groupPlaceholder"
+                        @update:model-value="editorGroupId = $event === null ? '' : String($event)"
+                    />
+                </FormField>
 
-                    <div class="grid gap-2">
-                        <Label for="freigabe-until">Verfügbar bis (leer = unbegrenzt)</Label>
-                        <Input id="freigabe-until" v-model="editorAvailableUntil" type="date" class="max-w-xs" />
-                        <InputError :message="editorErrors.available_until" />
-                    </div>
+                <AvailableUntilField
+                    id="freigabe-until"
+                    v-model="editorAvailableUntil"
+                    :label="ASSIGNMENT_DIALOG.availableUntil"
+                    :error="editorErrors.available_until"
+                />
 
-                    <div v-if="offersBounds" class="grid gap-2">
-                        <Label>Versionen</Label>
-                        <div class="flex flex-col gap-2 text-sm">
-                            <label class="flex items-center gap-2">
-                                <input
-                                    type="radio"
-                                    name="freigabe-bounds-mode"
-                                    value="all"
-                                    :checked="editorBoundsMode === 'all'"
-                                    @change="editorBoundsMode = 'all'"
-                                />
-                                Alle Versionen
-                            </label>
-                            <label class="flex items-center gap-2">
-                                <input
-                                    type="radio"
-                                    name="freigabe-bounds-mode"
-                                    value="major"
-                                    :checked="editorBoundsMode === 'major'"
-                                    :disabled="props.majorLines.length === 0"
-                                    @change="editorBoundsMode = 'major'"
-                                />
-                                Nur eine Hauptversion
-                                <select
-                                    v-if="editorBoundsMode === 'major'"
-                                    v-model="editorMajor"
-                                    class="rounded-md border border-input bg-background px-2 py-1 text-sm"
-                                >
-                                    <option value="" disabled>Wählen…</option>
-                                    <option v-for="major in props.majorLines" :key="major" :value="major">{{ major }}.x</option>
-                                </select>
-                            </label>
-                            <label class="flex items-center gap-2">
-                                <input
-                                    type="radio"
-                                    name="freigabe-bounds-mode"
-                                    value="custom"
-                                    :checked="editorBoundsMode === 'custom'"
-                                    @change="editorBoundsMode = 'custom'"
-                                />
-                                Eigener Bereich
-                            </label>
-                            <div v-if="editorBoundsMode === 'custom'" class="ml-6 flex items-center gap-2">
-                                <Input v-model="editorCustomMin" placeholder="ab (inkl.)" class="max-w-32 font-mono" />
-                                <span class="text-muted-foreground">bis, ausschließlich</span>
-                                <Input v-model="editorCustomMax" placeholder="bis (exkl.)" class="max-w-32 font-mono" />
-                            </div>
+                <FormField v-if="offersBounds" v-slot="{ attrs }" id="freigabe-bounds" :label="ASSIGNMENT_DIALOG.versions" :error="editorBoundsError">
+                    <div class="flex flex-col gap-3">
+                        <RadioGroup
+                            v-bind="attrs"
+                            name="freigabe-bounds-mode"
+                            :model-value="editorBoundsMode"
+                            :options="boundsOptions"
+                            @update:model-value="editorBoundsMode = $event as BoundsMode"
+                        />
+                        <SelectField
+                            v-if="editorBoundsMode === 'major'"
+                            v-model="editorMajor"
+                            class="max-w-40"
+                            :aria-label="boundsOptions[1].label"
+                            :options="majorOptions"
+                            :placeholder="ASSIGNMENT_DIALOG.majorPlaceholder"
+                        />
+                        <div v-if="editorBoundsMode === 'custom'" class="flex flex-wrap items-center gap-2">
+                            <Input
+                                v-model="editorCustomMin"
+                                :aria-label="ASSIGNMENT_DIALOG.customMin"
+                                :placeholder="ASSIGNMENT_DIALOG.customMin"
+                                class="max-w-32 font-mono"
+                            />
+                            <span class="text-sm text-muted-foreground">{{ ASSIGNMENT_DIALOG.customBetween }}</span>
+                            <Input
+                                v-model="editorCustomMax"
+                                :aria-label="ASSIGNMENT_DIALOG.customMax"
+                                :placeholder="ASSIGNMENT_DIALOG.customMax"
+                                class="max-w-32 font-mono"
+                            />
                         </div>
-                        <p :class="cn('text-xs', editorPreviewIsWarning ? 'font-medium text-destructive' : 'text-muted-foreground')">
-                            {{ editorPreview }}
-                        </p>
-                        <InputError :message="editorErrors.version_min" />
-                        <InputError :message="editorErrors.version_max" />
+                        <Callout v-if="editorPreviewIsWarning" tone="danger" hide-icon class="text-xs">{{ editorPreview }}</Callout>
+                        <p v-else class="text-xs text-muted-foreground">{{ editorPreview }}</p>
                     </div>
-                </div>
+                </FormField>
+            </div>
 
-                <DialogFooter>
-                    <Button variant="outline" :disabled="editorSaving" @click="closeEditor">Abbrechen</Button>
-                    <Button :disabled="editorSaving || (editorMode === 'create' && editorGroupId === '')" @click="saveEditor">
-                        {{ editorSaving ? 'Speichert …' : 'Speichern' }}
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
+            <template #footer>
+                <Button variant="ghost" :disabled="editorSaving" @click="closeEditor">{{ ASSIGNMENT_DIALOG.cancel }}</Button>
+                <Button :disabled="editorSaving || (editorMode === 'create' && editorGroupId === '')" @click="saveEditor">
+                    {{ editorSaving ? ASSIGNMENT_DIALOG.saving : ASSIGNMENT_DIALOG.save }}
+                </Button>
+            </template>
         </Dialog>
 
         <LizenzEditor
             :open="licenceEditorOpen"
             :mode="licenceEditorMode"
-            :title="licenceEditorMode === 'create' ? 'Organisation freigeben' : `Lizenz bearbeiten: ${licenceEditorTarget?.organization_name}`"
-            picker-label="Organisation"
+            :title="licenceEditorTitle(licenceEditorMode, licenceEditorTarget?.organization_name ?? '')"
+            :picker-label="FREIGABEN_COPY.licencePicker"
             :options="licenceEditorOptions"
             :initial="licenceEditorInitial"
             :errors="licenceEditorErrors"
@@ -555,6 +596,19 @@ function removeAssignment(row: AssignmentRow) {
             @preview="fetchLicencePreview"
             @update:open="licenceEditorOpen = $event"
             @submit="saveLicenceEditor"
+        />
+
+        <ConfirmDialog
+            :open="removalOpen"
+            tone="danger"
+            :title="removal.title"
+            :subject="removal.subject"
+            :description="removal.description"
+            :confirm-label="REMOVAL_DIALOG_LABELS.confirm"
+            :cancel-label="REMOVAL_DIALOG_LABELS.cancel"
+            :busy="removalBusy"
+            @update:open="onRemovalOpen"
+            @confirm="confirmRemoval"
         />
     </section>
 </template>

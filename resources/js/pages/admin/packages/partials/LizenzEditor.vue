@@ -5,14 +5,25 @@
  * options are a prop and this component owns no routing and no request: the host decides
  * where a submit goes. That is what keeps "two entry points" from becoming two UIs that
  * drift.
+ *
+ * The words and the save gate live in `lizenzEditor.ts`.
  */
-import InputError from '@/components/InputError.vue';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { SearchableSelect } from '@/components/ui/searchable-select';
-import { ref, watch } from 'vue';
+import { Button, Callout, Dialog, FormField, Input, SearchSelect } from '@noix-dev/brix-vue';
+import { computed, ref, watch } from 'vue';
+import AvailableUntilField from './AvailableUntilField.vue';
+import {
+    canSaveLicence,
+    LICENCE_ACTIONS,
+    LICENCE_EXPLANATION,
+    LICENCE_FIELDS,
+    LICENCE_PLACEHOLDERS,
+    licencePreviewLines,
+    pickerErrorPlacement,
+    PICKER_PLACEHOLDER,
+    type LicencePreview as Preview,
+} from './lizenzEditor';
+
+export type LicencePreview = Preview;
 
 const props = defineProps<{
     open: boolean;
@@ -26,20 +37,13 @@ const props = defineProps<{
     /**
      * What the currently entered window would do to the registries that already carry the
      * package. Computed by the server and handed down — this component never compares
-     * versions itself, because an ecosystem-aware rule stated twice diverges, and the last
-     * client-side comparator rated `2.0.0-beta1` equal to `2.0.0`.
+     * versions itself (see `LicencePreview` in `lizenzEditor.ts`).
      *
      * `null` means "not asked yet, or in flight": the preview then says nothing at all
      * rather than showing a count that may be stale.
      */
     preview: LicencePreview | null;
 }>();
-
-export type LicencePreview = {
-    registries: Array<{ id: string; name: string; narrowed: boolean; emptied: boolean }>;
-    narrowed_count: number;
-    emptied_count: number;
-};
 
 const emit = defineEmits<{
     (e: 'update:open', value: boolean): void;
@@ -48,22 +52,29 @@ const emit = defineEmits<{
     (e: 'submit', payload: { id: string | null; available_until: string | null; version_min: string | null; version_max: string | null }): void;
 }>();
 
-// The picker's own model is a plain `string` (SearchableSelect's `T` is constrained to
-// `string | number`), not `string | null` — `props.initial.id` is `null` only for a
-// create-mode dialog with nothing pre-selected, which maps to the empty string here and
-// back to `null` on submit, exactly as the "leave blank" fields below already do.
-const id = ref(props.initial.id ?? '');
+// The fields hold strings; `''` is "nothing", which becomes `null` in the payload. The picker
+// holds `null` for nothing picked, as brix `SearchSelect` does.
+const id = ref<string | null>(props.initial.id);
 const availableUntil = ref(props.initial.availableUntil);
 const versionMin = ref(props.initial.versionMin);
 const versionMax = ref(props.initial.versionMax);
 
+function seed() {
+    id.value = props.initial.id;
+    availableUntil.value = props.initial.availableUntil;
+    versionMin.value = props.initial.versionMin;
+    versionMax.value = props.initial.versionMax;
+}
+
+// A host's `initial` is a computed over its target, so opening "create" twice in a row hands
+// the same object: seeding on every open as well clears what a cancelled dialog left behind.
+watch(() => props.initial, seed);
 watch(
-    () => props.initial,
-    (next) => {
-        id.value = next.id ?? '';
-        availableUntil.value = next.availableUntil;
-        versionMin.value = next.versionMin;
-        versionMax.value = next.versionMax;
+    () => props.open,
+    (open) => {
+        if (open) {
+            seed();
+        }
     },
 );
 
@@ -89,73 +100,61 @@ function payload() {
 function submit() {
     emit('submit', payload());
 }
+
+const pickerError = computed(() => props.errors.package_id ?? props.errors.organization_id);
+const pickerPlacement = computed(() => pickerErrorPlacement(props.mode));
+const canSave = computed(() => canSaveLicence(props.mode, id.value, props.saving));
+const previewLines = computed(() => (props.preview === null ? null : licencePreviewLines(props.preview)));
+
+function onPick(value: string | number | null) {
+    id.value = value === null ? null : String(value);
+}
 </script>
 
 <template>
-    <Dialog :open="props.open" @update:open="emit('update:open', $event)">
-        <DialogContent>
-            <DialogHeader><DialogTitle>{{ props.title }}</DialogTitle></DialogHeader>
+    <Dialog :open="props.open" :title="props.title" size="md" @update:open="emit('update:open', $event)">
+        <div class="grid gap-4">
+            <Callout v-if="pickerPlacement === 'callout' && pickerError" tone="danger" hide-icon>{{ pickerError }}</Callout>
 
-            <div class="grid gap-4">
-                <div v-if="props.mode === 'create'" class="grid gap-2">
-                    <Label for="lizenz-ziel">{{ props.pickerLabel }}</Label>
-                    <SearchableSelect id="lizenz-ziel" v-model="id" :options="props.options" placeholder="Auswählen…" />
-                    <InputError :message="props.errors.package_id ?? props.errors.organization_id" />
-                </div>
+            <FormField v-if="props.mode === 'create'" v-slot="{ attrs }" id="lizenz-ziel" :label="props.pickerLabel" :error="pickerError">
+                <SearchSelect
+                    v-bind="attrs"
+                    :model-value="id"
+                    :options="props.options"
+                    :placeholder="PICKER_PLACEHOLDER"
+                    @update:model-value="onPick"
+                />
+            </FormField>
 
-                <div class="grid gap-2">
-                    <Label for="lizenz-bis">Verfügbar bis (leer = unbegrenzt)</Label>
-                    <Input id="lizenz-bis" v-model="availableUntil" type="date" />
-                    <InputError :message="props.errors.available_until" />
-                </div>
+            <AvailableUntilField
+                id="lizenz-bis"
+                v-model="availableUntil"
+                :label="LICENCE_FIELDS.availableUntil"
+                :error="props.errors.available_until"
+            />
 
-                <div class="grid grid-cols-2 gap-2">
-                    <div class="grid gap-2">
-                        <Label for="lizenz-min">Version ab</Label>
-                        <Input id="lizenz-min" v-model="versionMin" placeholder="z. B. 1.0.0" />
-                        <InputError :message="props.errors.version_min" />
-                    </div>
-                    <div class="grid gap-2">
-                        <Label for="lizenz-max">Version bis</Label>
-                        <Input id="lizenz-max" v-model="versionMax" placeholder="z. B. 2.9.9" />
-                        <InputError :message="props.errors.version_max" />
-                    </div>
-                </div>
-
-                <div v-if="props.preview" class="rounded-md border border-sidebar-border/70 p-3 text-xs dark:border-sidebar-border">
-                    <p v-if="props.preview.registries.length === 0" class="text-muted-foreground">
-                        Keine Registry dieser Organisation führt dieses Paket — diese Lizenz ändert an
-                        bestehenden Zuordnungen nichts.
-                    </p>
-                    <template v-else>
-                        <p :class="props.preview.emptied_count > 0 ? 'text-destructive' : 'text-muted-foreground'">
-                            Wirkung auf bestehende Zuordnungen:
-                            {{ props.preview.narrowed_count }} eingegrenzt,
-                            {{ props.preview.emptied_count }} ohne verbleibende Version.
-                        </p>
-                        <ul class="mt-1 space-y-0.5">
-                            <li
-                                v-for="registry in props.preview.registries"
-                                :key="registry.id"
-                                :class="registry.emptied ? 'text-destructive' : 'text-muted-foreground'"
-                            >
-                                {{ registry.name }}
-                                <span v-if="registry.emptied">— liefert dann nichts mehr</span>
-                                <span v-else-if="registry.narrowed">— wird eingegrenzt</span>
-                                <span v-else>— unverändert</span>
-                            </li>
-                        </ul>
-                    </template>
-                </div>
-
-                <p class="text-xs text-muted-foreground">
-                    Die Lizenz wird über die organisationsweite Quelle ausgeliefert und ist zugleich die Obergrenze für
-                    jede Registry dieser Organisation. Eine Lizenz zu entfernen ist nicht dasselbe, wie sie ablaufen zu
-                    lassen: Entfernen hebt nur die Obergrenze auf, Ablaufen entzieht das Paket überall.
-                </p>
-
-                <div><Button :disabled="props.saving" @click="submit">Speichern</Button></div>
+            <div class="grid grid-cols-2 gap-2">
+                <FormField v-slot="{ attrs }" id="lizenz-min" :label="LICENCE_FIELDS.versionMin" :error="props.errors.version_min">
+                    <Input v-bind="attrs" v-model="versionMin" class="font-mono" :placeholder="LICENCE_PLACEHOLDERS.versionMin" />
+                </FormField>
+                <FormField v-slot="{ attrs }" id="lizenz-max" :label="LICENCE_FIELDS.versionMax" :error="props.errors.version_max">
+                    <Input v-bind="attrs" v-model="versionMax" class="font-mono" :placeholder="LICENCE_PLACEHOLDERS.versionMax" />
+                </FormField>
             </div>
-        </DialogContent>
+
+            <Callout v-if="previewLines" :tone="previewLines.danger ? 'danger' : 'neutral'" hide-icon class="text-xs">
+                <p>{{ previewLines.summary }}</p>
+                <ul v-if="previewLines.rows.length > 0" class="mt-1 space-y-0.5">
+                    <li v-for="(line, index) in previewLines.rows" :key="props.preview?.registries[index]?.id ?? index">{{ line }}</li>
+                </ul>
+            </Callout>
+
+            <p class="text-xs text-muted-foreground">{{ LICENCE_EXPLANATION }}</p>
+        </div>
+
+        <template #footer>
+            <Button variant="ghost" :disabled="props.saving" @click="emit('update:open', false)">{{ LICENCE_ACTIONS.cancel }}</Button>
+            <Button :disabled="!canSave" :loading="props.saving" @click="submit">{{ LICENCE_ACTIONS.save }}</Button>
+        </template>
     </Dialog>
 </template>

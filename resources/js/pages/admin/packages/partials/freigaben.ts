@@ -9,6 +9,8 @@
  * version at all, and getting that silently wrong ships a licence nobody can use.
  */
 
+import { formatDay } from '@/lib/dates';
+
 /** One row of the "Freigaben" tab, as `Admin\PackageController::show()` sends it. */
 export interface AssignmentRow {
     organization_id: string;
@@ -91,12 +93,8 @@ export interface LicensableOrganization {
     name: string;
 }
 
-/** `2026-12-31` → `31.12.2026`. String surgery, so no timezone can shift the day. */
-export function formatDay(day: string): string {
-    const parts = day.slice(0, 10).split('-');
-
-    return parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}` : day;
-}
+// `formatDay` moved to `lib/dates.ts`; re-exported so this module's callers and tests stay.
+export { formatDay };
 
 /** The "verfügbar bis" cell: a formatted day, or "unbegrenzt" for an open-ended assignment. */
 export function availableUntilLabel(availableUntil: string | null): string {
@@ -123,13 +121,58 @@ export function statusLabel(inForce: boolean): 'aktiv' | 'abgelaufen' {
  * revoke confirmations elsewhere in the console follow.
  */
 export function revokeAssignmentConfirmation(groupName: string): string {
-    return (
-        `Freigabe für „${groupName}" wirklich entfernen?\n\n` +
-        'Anders als ein Ablaufdatum beendet das Entfernen die Sperrung dieses Paketnamens ' +
-        'für diese Registry sofort: der Name wird wieder an den öffentlichen Index ' +
-        'freigegeben, und künftige Installationen dieser Registry können ihn von dort ' +
-        'beziehen.'
-    );
+    return `Freigabe für „${groupName}" wirklich entfernen?\n\n` + ASSIGNMENT_REMOVAL_CONSEQUENCE;
+}
+
+/** What detaching an assignment does, which a lapse does not: the confirmation's second paragraph. */
+export const ASSIGNMENT_REMOVAL_CONSEQUENCE =
+    'Anders als ein Ablaufdatum beendet das Entfernen die Sperrung dieses Paketnamens ' +
+    'für diese Registry sofort: der Name wird wieder an den öffentlichen Index ' +
+    'freigegeben, und künftige Installationen dieser Registry können ihn von dort ' +
+    'beziehen.';
+
+/** What removing an org-wide licence does, which letting it expire does not. */
+export const LICENCE_REMOVAL_CONSEQUENCE =
+    'Anders als ein Ablaufdatum entfernt dies nur die organisationsweite Obergrenze: bestehende ' +
+    'Registry-Freigaben dieser Organisation bleiben unverändert bestehen.';
+
+/** The contents of a brix `ConfirmDialog`: the question, what it is about, and what follows. */
+export interface RemovalDialog {
+    title: string;
+    subject: string;
+    description: string;
+}
+
+/** The danger dialog in front of the trash icon of a registry row (V30). */
+export function revokeAssignmentDialog(groupName: string): RemovalDialog {
+    return { title: 'Freigabe wirklich entfernen?', subject: groupName, description: ASSIGNMENT_REMOVAL_CONSEQUENCE };
+}
+
+/** The danger dialog in front of the trash icon of a licence row (V30). */
+export function revokeLicenceDialog(organizationName: string): RemovalDialog {
+    return { title: 'Lizenz wirklich entfernen?', subject: organizationName, description: LICENCE_REMOVAL_CONSEQUENCE };
+}
+
+/** The two answers of both removal dialogs. */
+export const REMOVAL_DIALOG_LABELS = { confirm: 'Entfernen', cancel: 'Abbrechen' } as const;
+
+/** The accessible names of a licence row's two icon buttons. */
+export function licenceActionLabels(organizationName: string): { edit: string; remove: string } {
+    return {
+        edit: `Lizenz für „${organizationName}“ bearbeiten`,
+        remove: `Lizenz für „${organizationName}“ entfernen`,
+    };
+}
+
+/**
+ * The validation messages no field of a dialog shows, in the order they arrived. The assignment
+ * writer refuses a same-name shadowing under `package_ids`, a key the dialog has no field for:
+ * before V30 the dialog just stayed open and said nothing.
+ */
+export function unplacedErrors(errors: Record<string, string>, placed: readonly string[]): string[] {
+    return Object.entries(errors)
+        .filter(([key]) => !placed.includes(key))
+        .map(([, message]) => message);
 }
 
 /** The bounds cell: "ab 2.0 < 3.0", "ab 2.0", "< 3.0", or "alle" for no bounds at all. */
@@ -310,4 +353,77 @@ export function boundsPreview(versions: string[], min: string | null, max: strin
     const highest = highestAdmittedForPreview(versions, min, max);
 
     return highest === null ? 'Diese Eingrenzung schließt alle Versionen aus.' : `Höchste zulässige Version: ${highest}`;
+}
+
+/**
+ * The tab's own words, moved out of `Freigaben.vue` unchanged, except „Registries“, the heading
+ * V30 gives the list „Registry freigeben“ now stands above.
+ */
+export const FREIGABEN_COPY = {
+    notManaging:
+        'Dieses Paket wird geteilt und Ihnen zur Verfügung gestellt. Wer es sonst noch erhält und mit welcher ' +
+        'Versionsgrenze, entscheidet die Organisation, die es bereitstellt.',
+    registriesHeading: 'Registries',
+    assign: 'Registry freigeben',
+    noAssignableGroups: 'Keine weiteren Registries verfügbar — dieses Paket ist bereits überall zugewiesen, wo Sie es zuweisen dürfen.',
+    noAssignments: 'Noch keiner Registry freigegeben.',
+    emptiedByLicence: 'Durch die Lizenz dieser Organisation liefert diese Registry aktuell nichts.',
+    excludesAll: 'schließt alle Versionen aus',
+    otherScope: 'In anderem Bereich verwaltbar',
+    organizationsHeading: 'Organisationen',
+    license: 'Organisation freigeben',
+    notShared: 'Dieses Paket ist nicht freigegeben. Aktivieren Sie zuerst „Für andere Organisationen freigeben".',
+    nothingLicensable:
+        'Keine Organisation zum Lizenzieren verfügbar — entweder halten alle bereits eine Lizenz, oder keine liegt in Ihrem ' + 'aktuellen Bereich.',
+    expired: 'abgelaufen',
+    licencePicker: 'Organisation',
+} as const;
+
+/** The „konfiguriert: …“ line under a row whose licence narrows what it serves. */
+export function configuredLabel(min: string | null, max: string | null): string {
+    return `konfiguriert: ${boundsLabel(min, max)}`;
+}
+
+/** The accessible names of a registry row's two icon buttons. */
+export function assignmentActionLabels(groupName: string): { edit: string; remove: string } {
+    return { edit: `Freigabe für ${groupName} bearbeiten`, remove: `Freigabe für ${groupName} entfernen` };
+}
+
+/** The licence editor's title on this tab. */
+export function licenceEditorTitle(mode: 'create' | 'edit', organizationName: string): string {
+    return mode === 'create' ? 'Organisation freigeben' : `Lizenz bearbeiten: ${organizationName}`;
+}
+
+/** The words of the assignment dialog, moved out of `Freigaben.vue` unchanged. */
+export const ASSIGNMENT_DIALOG = {
+    group: 'Registry',
+    groupPlaceholder: 'Registry wählen…',
+    availableUntil: 'Verfügbar bis (leer = unbegrenzt)',
+    versions: 'Versionen',
+    majorPlaceholder: 'Wählen…',
+    customMin: 'ab (inkl.)',
+    customBetween: 'bis, ausschließlich',
+    customMax: 'bis (exkl.)',
+    cancel: 'Abbrechen',
+    save: 'Speichern',
+    saving: 'Speichert …',
+} as const;
+
+/** The dialog's title: a new assignment, or the registry being edited. */
+export function assignmentDialogTitle(mode: 'create' | 'edit', groupLabel: string): string {
+    return mode === 'create' ? 'Registry freigeben' : `Freigabe bearbeiten: ${groupLabel}`;
+}
+
+/** The three bounds modes as radio options; „Nur eine Hauptversion“ needs a major line to pick. */
+export function boundsModeOptions(hasMajorLines: boolean): Array<{ value: BoundsMode; label: string; disabled?: boolean }> {
+    return [
+        { value: 'all', label: 'Alle Versionen' },
+        { value: 'major', label: 'Nur eine Hauptversion', disabled: !hasMajorLines },
+        { value: 'custom', label: 'Eigener Bereich' },
+    ];
+}
+
+/** `'2'` → `2.x`, the major-line select's option. */
+export function majorLineLabel(major: string): string {
+    return `${major}.x`;
 }

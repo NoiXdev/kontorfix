@@ -1,18 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import {
     admitsForPreview,
+    ASSIGNMENT_REMOVAL_CONSEQUENCE,
+    assignmentActionLabels,
+    assignmentDialogTitle,
     availableUntilLabel,
     boundsLabel,
+    boundsModeOptions,
     boundsPreview,
+    configuredLabel,
     detectMajorLine,
     effectiveBounds,
-    formatDay,
-    groupByOrganization,
     excludesAllVersions,
+    formatDay,
+    FREIGABEN_COPY,
+    groupByOrganization,
     highestAdmittedForPreview,
+    LICENCE_REMOVAL_CONSEQUENCE,
+    licenceActionLabels,
+    licenceEditorTitle,
     majorLineBounds,
+    majorLineLabel,
+    REMOVAL_DIALOG_LABELS,
     revokeAssignmentConfirmation,
+    revokeAssignmentDialog,
+    revokeLicenceDialog,
     statusLabel,
+    unplacedErrors,
     type AssignmentRow,
 } from './freigaben';
 
@@ -212,6 +226,68 @@ describe('revokeAssignmentConfirmation', () => {
     });
 });
 
+describe('revokeAssignmentConfirmation, unchanged', () => {
+    it('composes the question and the consequence into the same text as before', () => {
+        expect(revokeAssignmentConfirmation('Kunden-Releases')).toBe(
+            'Freigabe für „Kunden-Releases" wirklich entfernen?\n\n' +
+                'Anders als ein Ablaufdatum beendet das Entfernen die Sperrung dieses Paketnamens für diese Registry ' +
+                'sofort: der Name wird wieder an den öffentlichen Index freigegeben, und künftige Installationen ' +
+                'dieser Registry können ihn von dort beziehen.',
+        );
+        expect(revokeAssignmentConfirmation('Kunden-Releases').endsWith(ASSIGNMENT_REMOVAL_CONSEQUENCE)).toBe(true);
+    });
+});
+
+describe('boundsLabel for licences', () => {
+    it('writes a licence in the same notation as a registry row', () => {
+        expect(boundsLabel('1.0', '2.0')).toBe('ab 1.0 < 2.0');
+    });
+});
+
+describe('the removal dialogs', () => {
+    it('asks about an assignment with the registry as the subject and the consequence below', () => {
+        expect(revokeAssignmentDialog('Kunden-Releases')).toEqual({
+            title: 'Freigabe wirklich entfernen?',
+            subject: 'Kunden-Releases',
+            description: ASSIGNMENT_REMOVAL_CONSEQUENCE,
+        });
+    });
+
+    it('asks about a licence with the organisation as the subject', () => {
+        expect(revokeLicenceDialog('Beta AG')).toEqual({
+            title: 'Lizenz wirklich entfernen?',
+            subject: 'Beta AG',
+            description:
+                'Anders als ein Ablaufdatum entfernt dies nur die organisationsweite Obergrenze: bestehende ' +
+                'Registry-Freigaben dieser Organisation bleiben unverändert bestehen.',
+        });
+        expect(revokeLicenceDialog('Beta AG').description).toBe(LICENCE_REMOVAL_CONSEQUENCE);
+    });
+
+    it('answers both with Entfernen or Abbrechen', () => {
+        expect(REMOVAL_DIALOG_LABELS).toEqual({ confirm: 'Entfernen', cancel: 'Abbrechen' });
+    });
+});
+
+describe('licenceActionLabels', () => {
+    it('names the organisation in both icon buttons', () => {
+        expect(licenceActionLabels('Beta AG')).toEqual({
+            edit: 'Lizenz für „Beta AG“ bearbeiten',
+            remove: 'Lizenz für „Beta AG“ entfernen',
+        });
+    });
+});
+
+describe('unplacedErrors', () => {
+    it('keeps only the errors no field shows, so a package_ids refusal is not swallowed', () => {
+        expect(unplacedErrors({ package_ids: 'x', version_min: 'y' }, ['version_min'])).toEqual(['x']);
+    });
+
+    it('is empty when every error has its field', () => {
+        expect(unplacedErrors({ group_id: 'a' }, ['group_id', 'available_until'])).toEqual([]);
+    });
+});
+
 describe('boundsPreview', () => {
     it('names the highest admitted version', () => {
         expect(boundsPreview(['3.0.0', '2.5.0', '2.0.0'], '2.0.0', '3.0.0')).toBe('Höchste zulässige Version: 2.5.0');
@@ -223,5 +299,43 @@ describe('boundsPreview', () => {
 
     it('says so when the package has no versions to preview against at all', () => {
         expect(boundsPreview([], null, null)).toBe('Für dieses Paket liegen keine Versionen vor.');
+    });
+});
+
+describe('the tab copy', () => {
+    it('heads the registry list „Registries“, per V30', () => {
+        expect(FREIGABEN_COPY.registriesHeading).toBe('Registries');
+        expect(FREIGABEN_COPY.assign).toBe('Registry freigeben');
+    });
+
+    it('keeps the template sentences as they were', () => {
+        expect(FREIGABEN_COPY.noAssignments).toBe('Noch keiner Registry freigegeben.');
+        expect(FREIGABEN_COPY.emptiedByLicence).toBe('Durch die Lizenz dieser Organisation liefert diese Registry aktuell nichts.');
+        expect(FREIGABEN_COPY.notShared).toBe('Dieses Paket ist nicht freigegeben. Aktivieren Sie zuerst „Für andere Organisationen freigeben".');
+    });
+
+    it('writes the configured line in the bounds notation', () => {
+        expect(configuredLabel(null, null)).toBe('konfiguriert: alle');
+        expect(configuredLabel('2.0', '3.0')).toBe('konfiguriert: ab 2.0 < 3.0');
+    });
+
+    it('keeps the registry rows’ accessible names', () => {
+        expect(assignmentActionLabels('Registry A')).toEqual({
+            edit: 'Freigabe für Registry A bearbeiten',
+            remove: 'Freigabe für Registry A entfernen',
+        });
+    });
+
+    it('titles both dialogs', () => {
+        expect(assignmentDialogTitle('create', '')).toBe('Registry freigeben');
+        expect(assignmentDialogTitle('edit', 'Kunde A – Produktion')).toBe('Freigabe bearbeiten: Kunde A – Produktion');
+        expect(licenceEditorTitle('create', '')).toBe('Organisation freigeben');
+        expect(licenceEditorTitle('edit', 'Beta AG')).toBe('Lizenz bearbeiten: Beta AG');
+    });
+
+    it('offers the major line only when the package has one', () => {
+        expect(boundsModeOptions(false)[1]).toEqual({ value: 'major', label: 'Nur eine Hauptversion', disabled: true });
+        expect(boundsModeOptions(true).map((o) => o.label)).toEqual(['Alle Versionen', 'Nur eine Hauptversion', 'Eigener Bereich']);
+        expect(majorLineLabel('2')).toBe('2.x');
     });
 });
