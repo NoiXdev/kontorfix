@@ -10,9 +10,10 @@ import { postPreviewJson, xsrfToken } from './previewTransport';
  * behaves correctly on its own.
  */
 
-function jsonResponse(body: unknown, ok: boolean): Response {
+function jsonResponse(body: unknown, ok: boolean, status = ok ? 200 : 422): Response {
     return {
         ok,
+        status,
         json: () => Promise.resolve(body),
     } as Response;
 }
@@ -38,22 +39,25 @@ describe('xsrfToken', () => {
 describe('postPreviewJson', () => {
     it('returns the parsed body on a successful response', async () => {
         vi.stubGlobal('document', { cookie: '' });
-        vi.stubGlobal(
-            'fetch',
-            vi.fn().mockResolvedValue(jsonResponse({ summary: ['kept 5'] }, true)),
-        );
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ summary: ['kept 5'] }, true)));
 
         await expect(postPreviewJson('/preview', {}, new AbortController().signal)).resolves.toEqual({ summary: ['kept 5'] });
     });
 
     it("throws the body's `message` as the error on a non-ok response", async () => {
         vi.stubGlobal('document', { cookie: '' });
-        vi.stubGlobal(
-            'fetch',
-            vi.fn().mockResolvedValue(jsonResponse({ message: 'Mindestens eine Regel ist nötig.' }, false)),
-        );
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ message: 'Mindestens eine Regel ist nötig.' }, false, 422)));
 
         await expect(postPreviewJson('/preview', {}, new AbortController().signal)).rejects.toThrow('Mindestens eine Regel ist nötig.');
+    });
+
+    it('answers a 429 with a German sentence instead of the body\'s "Too Many Attempts."', async () => {
+        vi.stubGlobal('document', { cookie: '' });
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ message: 'Too Many Attempts.' }, false, 429)));
+
+        await expect(postPreviewJson('/preview', {}, new AbortController().signal)).rejects.toThrow(
+            'Zu viele Vorschau-Anfragen. Bitte einen Moment warten und erneut versuchen.',
+        );
     });
 
     it('falls back to the caller-supplied message when the body carries no `message`', async () => {
@@ -68,10 +72,7 @@ describe('postPreviewJson', () => {
     it('falls back to its own default message when the caller supplies none', async () => {
         vi.stubGlobal('document', { cookie: '' });
         // A body that fails to parse as JSON at all — the `.catch(() => null)` path.
-        vi.stubGlobal(
-            'fetch',
-            vi.fn().mockResolvedValue({ ok: false, json: () => Promise.reject(new Error('not json')) } as unknown as Response),
-        );
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, json: () => Promise.reject(new Error('not json')) } as unknown as Response));
 
         await expect(postPreviewJson('/preview', {}, new AbortController().signal)).rejects.toThrow('Die Vorschau ist fehlgeschlagen.');
     });

@@ -13,6 +13,9 @@ export function xsrfToken(): string {
     return match ? decodeURIComponent(match[1]) : '';
 }
 
+/** What a throttled preview request (HTTP 429) says, whatever the body's `message` is. */
+export const RATE_LIMITED_MESSAGE = 'Zu viele Vorschau-Anfragen. Bitte einen Moment warten und erneut versuchen.';
+
 export async function postPreviewJson(
     url: string,
     body: Record<string, unknown>,
@@ -33,6 +36,11 @@ export async function postPreviewJson(
 
     const data: unknown = await response.json().catch(() => null);
     const record = data !== null && typeof data === 'object' ? (data as Record<string, unknown>) : {};
+
+    if (response.status === 429) {
+        // The framework's own body is "Too Many Attempts." in English, with no German override.
+        throw new Error(RATE_LIMITED_MESSAGE);
+    }
 
     if (!response.ok) {
         throw new Error(typeof record.message === 'string' ? record.message : fallbackMessage);

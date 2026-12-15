@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hiddenArtifacts, parseScanPreview, scanBlockingPayload } from './scanBlocking';
+import { hiddenArtifacts, instanceOffHint, parseScanPreview, SCAN_COPY, scanBlockingPayload } from './scanBlocking';
 
 describe('parseScanPreview', () => {
     it('parses a well-formed preview response', () => {
@@ -78,5 +78,44 @@ describe('scanBlockingPayload', () => {
 
     it('carries a null severity through unchanged — "do not block" is a real value', () => {
         expect(scanBlockingPayload(null, 7)).toEqual({ scan_block_severity: null, scan_block_grace_days: 7 });
+    });
+});
+
+describe('instanceOffHint', () => {
+    it('keeps the base sentence in the copy', () => {
+        expect(SCAN_COPY.instanceOff).toBe('Für diese Instanz ist keine Schwachstellenprüfung eingerichtet. Es werden keine neuen Scans ausgeführt.');
+    });
+
+    it('adds the still-blocking clause when the registry has a stored threshold', () => {
+        expect(instanceOffHint('high')).toBe(
+            'Für diese Instanz ist keine Schwachstellenprüfung eingerichtet. Es werden keine neuen Scans ausgeführt — bereits gefundene Schwachstellen blockieren die Auslieferung aber weiterhin.',
+        );
+        expect(instanceOffHint('unknown')).toBe(instanceOffHint('critical'));
+    });
+
+    it('leaves the clause out when nothing is stored, so it claims no findings that cannot exist', () => {
+        expect(instanceOffHint(null)).toBe('Für diese Instanz ist keine Schwachstellenprüfung eingerichtet. Es werden keine neuen Scans ausgeführt.');
+    });
+});
+
+describe('SCAN_COPY', () => {
+    it("keeps today's words", () => {
+        expect(SCAN_COPY.heading).toBe('Auslieferung bei Schwachstellen blockieren');
+        expect(SCAN_COPY.lead).toBe(
+            'Ab welchem Schweregrad diese Registry ein Image nicht mehr ausliefert — und wie lange ein neuer Fund vorher nur gemeldet wird.',
+        );
+        expect(SCAN_COPY.severity).toBe('Ab Schweregrad');
+        expect(SCAN_COPY.noBlock).toBe('Nicht blockieren (nur melden)');
+        expect(SCAN_COPY.andAbove('Hoch')).toBe('Hoch und darüber');
+        expect(SCAN_COPY.grace).toBe('Schonfrist in Tagen');
+        expect(SCAN_COPY.graceHint).toBe('Ein neuer Fund wird so lange nur angezeigt, bevor er die Auslieferung stoppt.');
+        expect(SCAN_COPY.loading).toBe('Vorschau wird berechnet …');
+        expect(SCAN_COPY.failed).toBe('Die Vorschau ist fehlgeschlagen.');
+        expect(SCAN_COPY.summary).toEqual(['', ' Image(s) würden ab dem Speichern sofort nicht mehr ausgeliefert, ', ' später.']);
+        expect(SCAN_COPY.blockedNow).toBe('blockiert sofort');
+        expect(SCAN_COPY.blockedFrom('22.12.2026')).toBe('blockiert ab 22.12.2026');
+        expect(SCAN_COPY.more(3)).toBe('… und 3 weitere.');
+        expect(SCAN_COPY.none).toBe('Mit dieser Einstellung würde derzeit kein Image blockiert.');
+        expect(SCAN_COPY.save).toBe('Blockierung speichern');
     });
 });

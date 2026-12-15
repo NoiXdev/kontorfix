@@ -119,7 +119,6 @@ function onConfirmOpen(value: boolean) {
             </CardContent>
         </Card>
 
-        <!-- Today's ScanBlocking; Task 9 rebuilds it on brix (V40). -->
         <ScanBlocking :group-id="props.group.id" :blocking="props.scanBlocking" />
 
         <ConfirmDialog

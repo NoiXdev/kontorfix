@@ -6,6 +6,43 @@
 
 import type { Severity } from '@/lib/severity';
 
+/**
+ * Every word of the scan-blocking section that is not a server value, moved out of
+ * `ScanBlocking.vue` unchanged. Pieces with a value in the middle are functions or, where the
+ * value is drawn in its own element (the bold counts), a list of the text around it.
+ */
+export const SCAN_COPY = {
+    heading: 'Auslieferung bei Schwachstellen blockieren',
+    lead: 'Ab welchem Schweregrad diese Registry ein Image nicht mehr ausliefert — und wie lange ein neuer Fund vorher nur gemeldet wird.',
+    severity: 'Ab Schweregrad',
+    noBlock: 'Nicht blockieren (nur melden)',
+    andAbove: (label: string): string => `${label} und darüber`,
+    grace: 'Schonfrist in Tagen',
+    graceHint: 'Ein neuer Fund wird so lange nur angezeigt, bevor er die Auslieferung stoppt.',
+    instanceOff: 'Für diese Instanz ist keine Schwachstellenprüfung eingerichtet. Es werden keine neuen Scans ausgeführt.',
+    instanceOffStillBlocking: ' — bereits gefundene Schwachstellen blockieren die Auslieferung aber weiterhin.',
+    loading: 'Vorschau wird berechnet …',
+    failed: 'Die Vorschau ist fehlgeschlagen.',
+    /** The text around the two counts, which the page draws in bold: now, then later. */
+    summary: ['', ' Image(s) würden ab dem Speichern sofort nicht mehr ausgeliefert, ', ' später.'] as const,
+    blockedNow: 'blockiert sofort',
+    blockedFrom: (day: string): string => `blockiert ab ${day}`,
+    more: (count: number): string => `… und ${count} weitere.`,
+    none: 'Mit dieser Einstellung würde derzeit kein Image blockiert.',
+    save: 'Blockierung speichern',
+};
+
+/**
+ * The hint for an instance whose scanner is off, honest about two independent facts: nothing
+ * runs new scans, and (only when this registry has a STORED threshold, not a drafted one)
+ * findings already recorded keep blocking. A registry with no stored threshold blocks nothing
+ * whatever the instance switch says, so it gets no claim about findings that cannot exist.
+ */
+export function instanceOffHint(storedSeverity: Severity | null): string {
+    // The base sentence ends in a full stop; the clause replaces it with a dash.
+    return storedSeverity !== null ? SCAN_COPY.instanceOff.replace(/\.$/, '') + SCAN_COPY.instanceOffStillBlocking : SCAN_COPY.instanceOff;
+}
+
 /** One artifact `ScanBlockGuard::preview()` names — see that class for the shape's origin. */
 export interface PreviewArtifact {
     package: string | null;

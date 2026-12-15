@@ -1,15 +1,12 @@
 <script setup lang="ts">
-import InputError from '@/components/InputError.vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { createPreviewEngine, type PreviewRequest } from '@/composables/previewEngine';
 import { postPreviewJson } from '@/composables/previewTransport';
 import { formatDay } from '@/lib/dates';
 import { SEVERITY_OPTIONS, severityBadge, type Severity } from '@/lib/severity';
-import { Badge, Callout } from '@noix-dev/brix-vue';
+import { Badge, Button, Callout, FormField, Input, SelectField } from '@noix-dev/brix-vue';
 import { useForm } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { hiddenArtifacts, parseScanPreview, scanBlockingPayload, type ScanPreview } from '../scanBlocking';
+import { hiddenArtifacts, instanceOffHint, parseScanPreview, SCAN_COPY, scanBlockingPayload, type ScanPreview } from '../scanBlocking';
 
 const props = defineProps<{
     groupId: string;
@@ -47,7 +44,7 @@ const previewEngine = createPreviewEngine<ScanPreview>(
             previewLoading.value = value;
         },
     },
-    { fallbackMessage: 'Die Vorschau ist fehlgeschlagen.' },
+    { fallbackMessage: SCAN_COPY.failed },
 );
 onBeforeUnmount(previewEngine.cancel);
 
@@ -61,12 +58,9 @@ function previewRequest(): PreviewRequest<ScanPreview> {
     const graceDays = form.scan_block_grace_days;
 
     return (signal) =>
-        postPreviewJson(
-            route('admin.groups.scan-preview', props.groupId),
-            scanBlockingPayload(severity, graceDays),
-            signal,
-            'Die Vorschau ist fehlgeschlagen.',
-        ).then(parseScanPreview);
+        postPreviewJson(route('admin.groups.scan-preview', props.groupId), scanBlockingPayload(severity, graceDays), signal, SCAN_COPY.failed).then(
+            parseScanPreview,
+        );
 }
 
 /**
@@ -105,31 +99,24 @@ if (form.scan_block_severity !== null) {
 }
 
 /**
- * The instance-wide-disabled hint's text, which has to be honest about TWO independent
- * facts and must not conflate them:
- *
- *  - `blocking.enabled` says whether anything on this instance still evaluates the rule at
- *    all (see GroupController::show()'s docblock on the field of the same name).
- *  - `blocking.severity` — the STORED setting, not whatever the operator is currently
- *    drafting in the form — says whether THIS registry already has a threshold that
- *    `ScanBlockGuard::blockingFinding()` is enforcing (or would be, were scanning on).
- *
- * A registry with no stored threshold blocks nothing regardless of the instance-wide switch,
- * so telling its operator that "previously found vulnerabilities keep blocking" would be a
- * claim about vulnerabilities that cannot exist here — this control cannot express one
- * without a severity, and `ScanBlockGuard::blockingFinding()` returns immediately for a null
- * threshold. Read against the STORED value rather than the form's, because a threshold the
- * operator has only drafted, not saved, is not yet doing anything for this sentence to be
- * honest about either.
+ * The instance-wide-disabled hint. `blocking.enabled` says whether anything on this instance
+ * still evaluates the rule; the STORED severity (not the draft in the form) decides whether the
+ * sentence may say that earlier findings keep blocking. See `instanceOffHint()`.
  */
-const scannerDisabledHint = computed<string | null>(() => {
-    if (props.blocking.enabled) {
-        return null;
-    }
+const scannerDisabledHint = computed<string | null>(() => (props.blocking.enabled ? null : instanceOffHint(props.blocking.severity)));
 
-    return props.blocking.severity !== null
-        ? 'Für diese Instanz ist keine Schwachstellenprüfung eingerichtet. Es werden keine neuen Scans ausgeführt — bereits gefundene Schwachstellen blockieren die Auslieferung aber weiterhin.'
-        : 'Für diese Instanz ist keine Schwachstellenprüfung eingerichtet. Es werden keine neuen Scans ausgeführt.';
+// `SelectField` draws no option whose value is `''`, so "do not block" (a real `null`) needs a
+// word of its own in the control. The form keeps `null`.
+const NO_BLOCK = 'none';
+const severityOptions = [
+    { value: NO_BLOCK, label: SCAN_COPY.noBlock },
+    ...SEVERITY_OPTIONS.map((option) => ({ value: option.value, label: SCAN_COPY.andAbove(option.label) })),
+];
+const severityChoice = computed<string>({
+    get: () => form.scan_block_severity ?? NO_BLOCK,
+    set: (value) => {
+        form.scan_block_severity = value === NO_BLOCK ? null : (value as Severity);
+    },
 });
 
 /**
@@ -148,71 +135,55 @@ function save(): void {
 </script>
 
 <template>
-    <section class="space-y-4 rounded-xl border border-border p-4">
+    <section class="flex max-w-2xl flex-col gap-4">
         <header>
-            <h3 class="font-medium">Auslieferung bei Schwachstellen blockieren</h3>
-            <p class="text-sm text-muted-foreground">
-                Ab welchem Schweregrad diese Registry ein Image nicht mehr ausliefert — und wie lange ein neuer Fund
-                vorher nur gemeldet wird.
-            </p>
+            <h3 class="text-base font-semibold">{{ SCAN_COPY.heading }}</h3>
+            <p class="text-sm text-muted-foreground">{{ SCAN_COPY.lead }}</p>
         </header>
 
         <Callout v-if="scannerDisabledHint" tone="warning">{{ scannerDisabledHint }}</Callout>
 
         <form class="flex flex-col gap-4" @submit.prevent="save">
             <div class="grid gap-4 sm:grid-cols-2">
-                <label class="space-y-1 text-sm">
-                    <span>Ab Schweregrad</span>
-                    <select
-                        v-model="form.scan_block_severity"
-                        class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs focus:border-ring focus:ring-1 focus:ring-ring focus:outline-hidden"
-                    >
-                        <option :value="null">Nicht blockieren (nur melden)</option>
-                        <option v-for="option in SEVERITY_OPTIONS" :key="option.value" :value="option.value">
-                            {{ option.label }} und darüber
-                        </option>
-                    </select>
-                    <InputError :message="form.errors.scan_block_severity" />
-                </label>
+                <FormField v-slot="{ attrs }" :label="SCAN_COPY.severity" :error="form.errors.scan_block_severity">
+                    <SelectField v-bind="attrs" v-model="severityChoice" :options="severityOptions" />
+                </FormField>
 
-                <label class="space-y-1 text-sm">
-                    <span>Schonfrist in Tagen</span>
-                    <Input v-model="form.scan_block_grace_days" type="number" min="0" max="365" />
-                    <span class="block text-xs text-muted-foreground">
-                        Ein neuer Fund wird so lange nur angezeigt, bevor er die Auslieferung stoppt.
-                    </span>
-                    <InputError :message="form.errors.scan_block_grace_days" />
-                </label>
+                <FormField v-slot="{ attrs }" :label="SCAN_COPY.grace" :hint="SCAN_COPY.graceHint" :error="form.errors.scan_block_grace_days">
+                    <Input v-bind="attrs" v-model="form.scan_block_grace_days" type="number" min="0" max="365" />
+                </FormField>
             </div>
 
-            <div v-if="form.scan_block_severity !== null" class="space-y-2 rounded-md bg-muted/40 p-3 text-sm">
-                <p v-if="previewLoading">Vorschau wird berechnet …</p>
-                <p v-else-if="previewError" class="text-destructive">{{ previewError }}</p>
-                <template v-else-if="preview">
-                    <p>
-                        <strong>{{ preview.blocking_now }}</strong> Image(s) würden ab dem Speichern sofort nicht mehr
-                        ausgeliefert, <strong>{{ preview.blocking_later }}</strong> später.
-                    </p>
-                    <ul class="space-y-1">
-                        <li v-for="artifact in preview.artifacts" :key="artifact.digest" class="flex flex-wrap items-center gap-2">
-                            <Badge v-bind="severityBadge(artifact.severity)">{{ artifact.severity_label }}</Badge>
-                            <span class="font-mono">{{ artifact.package }}</span>
-                            <span class="text-muted-foreground">{{ artifact.tags.join(', ') || artifact.digest.slice(7, 19) }}</span>
-                            <span>{{ artifact.vulnerability_id }}</span>
-                            <span class="text-muted-foreground">
-                                {{ artifact.blocked ? 'blockiert sofort' : `blockiert ab ${formatDay(artifact.blocks_at)}` }}
-                            </span>
-                        </li>
-                    </ul>
-                    <p v-if="hiddenCount > 0" class="text-muted-foreground">… und {{ hiddenCount }} weitere.</p>
-                    <p v-if="preview.artifacts.length === 0" class="text-muted-foreground">
-                        Mit dieser Einstellung würde derzeit kein Image blockiert.
-                    </p>
-                </template>
+            <!-- Always in the page, so a preview that arrives is announced into a region already there. -->
+            <div role="status">
+                <div v-if="form.scan_block_severity !== null" class="flex flex-col gap-2 rounded-md bg-muted/40 p-3 text-sm">
+                    <p v-if="previewLoading">{{ SCAN_COPY.loading }}</p>
+                    <Callout v-else-if="previewError" tone="danger">{{ previewError }}</Callout>
+                    <template v-else-if="preview">
+                        <p>
+                            <strong>{{ preview.blocking_now }}</strong
+                            >{{ SCAN_COPY.summary[1] }}<strong>{{ preview.blocking_later }}</strong
+                            >{{ SCAN_COPY.summary[2] }}
+                        </p>
+                        <ul class="flex flex-col gap-1">
+                            <li v-for="artifact in preview.artifacts" :key="artifact.digest" class="flex flex-wrap items-center gap-2">
+                                <Badge v-bind="severityBadge(artifact.severity)">{{ artifact.severity_label }}</Badge>
+                                <span class="font-mono break-words">{{ artifact.package }}</span>
+                                <span class="text-muted-foreground">{{ artifact.tags.join(', ') || artifact.digest.slice(7, 19) }}</span>
+                                <span>{{ artifact.vulnerability_id }}</span>
+                                <span class="text-muted-foreground">
+                                    {{ artifact.blocked ? SCAN_COPY.blockedNow : SCAN_COPY.blockedFrom(formatDay(artifact.blocks_at)) }}
+                                </span>
+                            </li>
+                        </ul>
+                        <p v-if="hiddenCount > 0" class="text-muted-foreground">{{ SCAN_COPY.more(hiddenCount) }}</p>
+                        <p v-if="preview.artifacts.length === 0" class="text-muted-foreground">{{ SCAN_COPY.none }}</p>
+                    </template>
+                </div>
             </div>
 
             <div>
-                <Button type="submit" :disabled="form.processing">Blockierung speichern</Button>
+                <Button type="submit" :loading="form.processing">{{ SCAN_COPY.save }}</Button>
             </div>
         </form>
     </section>
