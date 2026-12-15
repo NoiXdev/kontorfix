@@ -86,16 +86,25 @@ export function dockerSetupSnippet(host: string, repositoryPrefix: string, examp
  * It is a note and not a warning: the commands above it work as they stand. The two
  * audiences differ only in the last sentence, and only because they have different ways
  * out — see SetupAudience.
+ *
+ * `canAttachDomain` splits the operator's half once more (V43): attaching a hostname is for
+ * the instance operator only (an instance-wide claim), so a console reader without that right
+ * has no Domains form to go to and reads the Domains tab's own sentence instead. The customer's
+ * text ignores it.
  */
-export function dockerDomainNote(audience: SetupAudience): string {
+export function dockerDomainNote(audience: SetupAudience, canAttachDomain = true): string {
     const shared =
         'Diese Registry hat noch keinen eigenen Hostnamen. Die Befehle oben funktionieren unverändert — ' +
         'ein eigener Hostname verkürzt die Adresse lediglich, weil Organisation und Registry dann nicht mehr ' +
         'im Repository-Namen stehen.';
 
-    return audience === 'operator'
+    if (audience === 'customer') {
+        return `${shared} Einen eigenen Hostnamen richtet Ihr Ansprechpartner ein.`;
+    }
+
+    return canAttachDomain
         ? `${shared} Hostnamen unter Registry → Domains hinzufügen.`
-        : `${shared} Einen eigenen Hostnamen richtet Ihr Ansprechpartner ein.`;
+        : `${shared} Neue Hostnamen werden vom Betreiber der Instanz eingetragen — ein Hostname gilt instanzweit.`;
 }
 
 /**
@@ -145,9 +154,7 @@ export function dockerOrgGroupLabel(group: Pick<OrgDockerGroup, 'name' | 'portal
  * registry with none yet.
  */
 export function dockerOrgSetupSnippet(groups: OrgDockerGroup[]): string {
-    return groups
-        .map((g) => `# ${dockerOrgGroupLabel(g)}\n${dockerSetupSnippet(g.dockerHost, g.dockerRepositoryPrefix)}`)
-        .join('\n\n');
+    return groups.map((g) => `# ${dockerOrgGroupLabel(g)}\n${dockerSetupSnippet(g.dockerHost, g.dockerRepositoryPrefix)}`).join('\n\n');
 }
 
 /**

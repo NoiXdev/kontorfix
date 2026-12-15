@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { dockerDomainNote, dockerNoRegistryMessage, dockerOrgGroupLabel, dockerOrgSetupSnippet, dockerSetupSnippet, dockerStepTitle } from './dockerSetup';
+import {
+    dockerDomainNote,
+    dockerNoRegistryMessage,
+    dockerOrgGroupLabel,
+    dockerOrgSetupSnippet,
+    dockerSetupSnippet,
+    dockerStepTitle,
+} from './dockerSetup';
 
 describe('dockerStepTitle', () => {
     it('names the step', () => {
@@ -114,6 +121,25 @@ describe('dockerDomainNote', () => {
                 'ein eigener Hostname verkürzt die Adresse lediglich, weil Organisation und Registry dann nicht mehr ' +
                 'im Repository-Namen stehen. Hostnamen unter Registry → Domains hinzufügen.',
         );
+    });
+
+    it('keeps the operator text unchanged for an operator who may attach a hostname', () => {
+        expect(dockerDomainNote('operator', true)).toBe(dockerDomainNote('operator'));
+    });
+
+    it('tells an operator who may not attach a hostname that the instance operator enters it (V43)', () => {
+        expect(dockerDomainNote('operator', false)).toBe(
+            'Diese Registry hat noch keinen eigenen Hostnamen. Die Befehle oben funktionieren unverändert — ' +
+                'ein eigener Hostname verkürzt die Adresse lediglich, weil Organisation und Registry dann nicht mehr ' +
+                'im Repository-Namen stehen. Neue Hostnamen werden vom Betreiber der Instanz eingetragen — ein ' +
+                'Hostname gilt instanzweit.',
+        );
+        expect(dockerDomainNote('operator', false)).not.toContain('Registry → Domains');
+    });
+
+    it('leaves the customer text alone whatever the flag says', () => {
+        expect(dockerDomainNote('customer', false)).toBe(dockerDomainNote('customer'));
+        expect(dockerDomainNote('customer', true)).toBe(dockerDomainNote('customer'));
     });
 
     it('sends the customer to their contact instead, and names no page they cannot open', () => {

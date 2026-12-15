@@ -17,8 +17,11 @@ import { Copy, Plus, Trash2 } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
 import { type AssignedPackage } from './packageAssignment';
 import RegistryEdit from './partials/RegistryEdit.vue';
+import RegistryDomains from './partials/RegistryDomains.vue';
 import RegistryPackages from './partials/RegistryPackages.vue';
+import RegistryUpstreams from './partials/RegistryUpstreams.vue';
 import { INDEX_COPY } from './registries';
+import { type UpstreamPolicy } from './registryLinks';
 import {
     DEFAULT_TAB,
     HEADER_COPY,
@@ -67,7 +70,7 @@ interface UpstreamRow {
     id: string;
     type: string;
     url: string;
-    policy: string;
+    policy: UpstreamPolicy;
 }
 
 interface TokenRow {
@@ -144,57 +147,6 @@ const breadcrumbs: BreadcrumbItem[] = [
 // --- Tabs, in the URL (V38) ---
 const tab = useUrlTab<RegistryTab>(() => REGISTRY_TABS, DEFAULT_TAB);
 const tabItems = REGISTRY_TABS.map((value) => ({ value, label: TAB_LABELS[value] }));
-
-const newDomain = ref('');
-
-function addDomain() {
-    router.post(
-        route('admin.domains.store'),
-        { group_id: props.group.id, hostname: newDomain.value },
-        {
-            preserveScroll: true,
-            onSuccess: () => {
-                newDomain.value = '';
-            },
-        },
-    );
-}
-
-function removeDomain(id: string) {
-    router.delete(route('admin.domains.destroy', id), { preserveScroll: true });
-}
-
-const newUpstream = ref({
-    type: 'composer' as 'composer' | 'npm' | 'python',
-    url: '',
-    policy: 'proxy' as 'proxy' | 'strict',
-    auth_token: '',
-    priority: 0,
-});
-
-function addUpstream() {
-    router.post(
-        route('admin.upstreams.store'),
-        {
-            group_id: props.group.id,
-            type: newUpstream.value.type,
-            url: newUpstream.value.url,
-            policy: newUpstream.value.policy,
-            auth_token: newUpstream.value.auth_token || null,
-            priority: newUpstream.value.priority,
-        },
-        {
-            preserveScroll: true,
-            onSuccess: () => {
-                newUpstream.value = { type: 'composer', url: '', policy: 'proxy', auth_token: '', priority: 0 };
-            },
-        },
-    );
-}
-
-function removeUpstream(id: string) {
-    router.delete(route('admin.upstreams.destroy', id), { preserveScroll: true });
-}
 
 const pageProps = usePage();
 // Attaching a hostname is operator-only server-side (routes/web.php) — a hostname is an
@@ -310,138 +262,14 @@ async function copyToken() {
                 <template #domains>
                     <div class="flex flex-col gap-4 pt-4">
                         <h2 class="text-lg font-semibold">{{ TAB_HEADINGS.domains }}</h2>
-                        <section class="flex flex-col gap-3">
-                            <div class="overflow-x-auto rounded-xl border border-sidebar-border/70 dark:border-sidebar-border">
-                                <ul v-if="props.domains.length > 0" class="divide-y divide-sidebar-border/70 dark:divide-sidebar-border">
-                                    <li v-for="domain in props.domains" :key="domain.id" class="flex items-center justify-between gap-4 px-4 py-3">
-                                        <span class="font-mono text-sm">{{ domain.hostname }}</span>
-                                        <Button variant="ghost" size="icon" aria-label="Domain entfernen" @click="removeDomain(domain.id)">
-                                            <Trash2 class="size-4 text-destructive" />
-                                        </Button>
-                                    </li>
-                                </ul>
-                                <p v-else class="px-4 py-8 text-center text-sm text-muted-foreground">Keine Domains hinterlegt.</p>
-                            </div>
-                            <form v-if="canAttachDomain" class="flex flex-wrap items-end gap-3" @submit.prevent="addDomain">
-                                <div class="flex flex-col gap-1.5">
-                                    <label for="new-domain" class="text-sm font-medium">Hostname</label>
-                                    <input
-                                        id="new-domain"
-                                        v-model="newDomain"
-                                        type="text"
-                                        placeholder="packages.example.test"
-                                        class="w-full max-w-md rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs focus:border-ring focus:ring-1 focus:ring-ring focus:outline-hidden"
-                                    />
-                                </div>
-                                <Button type="submit">Hinzufügen</Button>
-                            </form>
-                            <p v-else class="text-sm text-muted-foreground">
-                                Neue Hostnamen werden vom Betreiber der Instanz eingetragen — ein Hostname gilt instanzweit.
-                            </p>
-                        </section>
+                        <RegistryDomains :group-id="props.group.id" :domains="props.domains" :can-attach-domain="canAttachDomain" />
                     </div>
                 </template>
 
                 <template #upstreams>
                     <div class="flex flex-col gap-4 pt-4">
                         <h2 class="text-lg font-semibold">{{ TAB_HEADINGS.upstreams }}</h2>
-                        <section class="flex flex-col gap-3">
-                            <div class="overflow-x-auto rounded-xl border border-sidebar-border/70 dark:border-sidebar-border">
-                                <table class="w-full text-left text-sm">
-                                    <thead class="border-b border-sidebar-border/70 bg-muted/50 dark:border-sidebar-border">
-                                        <tr>
-                                            <th class="px-4 py-3 font-medium">Typ</th>
-                                            <th class="px-4 py-3 font-medium">URL</th>
-                                            <th class="px-4 py-3 font-medium">Policy</th>
-                                            <th class="px-4 py-3 font-medium">Aktionen</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr
-                                            v-for="upstream in props.upstreams"
-                                            :key="upstream.id"
-                                            class="border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border"
-                                        >
-                                            <td class="px-4 py-3">{{ upstream.type }}</td>
-                                            <td class="px-4 py-3 font-mono text-muted-foreground">{{ upstream.url }}</td>
-                                            <td class="px-4 py-3">{{ upstream.policy }}</td>
-                                            <td class="px-4 py-3">
-                                                <Button
-                                                    variant="ghost"
-                                                    size="icon"
-                                                    aria-label="Upstream entfernen"
-                                                    @click="removeUpstream(upstream.id)"
-                                                >
-                                                    <Trash2 class="size-4 text-destructive" />
-                                                </Button>
-                                            </td>
-                                        </tr>
-                                        <tr v-if="props.upstreams.length === 0">
-                                            <td colspan="4" class="px-4 py-8 text-center text-muted-foreground">Keine Upstreams konfiguriert.</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                            <form class="flex flex-wrap items-end gap-3" @submit.prevent="addUpstream">
-                                <div class="flex flex-col gap-1.5">
-                                    <label for="new-upstream-type" class="text-sm font-medium">Typ</label>
-                                    <SearchableSelect
-                                        id="new-upstream-type"
-                                        v-model="newUpstream.type"
-                                        class="min-w-40"
-                                        :options="[
-                                            { value: 'composer', label: 'composer' },
-                                            { value: 'npm', label: 'npm' },
-                                            { value: 'python', label: 'python' },
-                                        ]"
-                                    />
-                                </div>
-                                <div class="flex flex-col gap-1.5">
-                                    <label for="new-upstream-url" class="text-sm font-medium">URL</label>
-                                    <input
-                                        id="new-upstream-url"
-                                        v-model="newUpstream.url"
-                                        type="text"
-                                        placeholder="https://repo.packagist.org"
-                                        class="w-full min-w-64 rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs focus:border-ring focus:ring-1 focus:ring-ring focus:outline-hidden"
-                                    />
-                                </div>
-                                <div class="flex flex-col gap-1.5">
-                                    <label for="new-upstream-policy" class="text-sm font-medium">Policy</label>
-                                    <SearchableSelect
-                                        id="new-upstream-policy"
-                                        v-model="newUpstream.policy"
-                                        class="min-w-40"
-                                        :options="[
-                                            { value: 'proxy', label: 'proxy' },
-                                            { value: 'strict', label: 'strict' },
-                                        ]"
-                                    />
-                                </div>
-                                <div class="flex flex-col gap-1.5">
-                                    <label for="new-upstream-priority" class="text-sm font-medium">Priorität</label>
-                                    <input
-                                        id="new-upstream-priority"
-                                        v-model.number="newUpstream.priority"
-                                        type="number"
-                                        min="0"
-                                        class="w-24 rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs focus:border-ring focus:ring-1 focus:ring-ring focus:outline-hidden"
-                                    />
-                                </div>
-                                <div class="flex flex-col gap-1.5">
-                                    <label for="new-upstream-token" class="text-sm font-medium">Auth-Token (optional)</label>
-                                    <input
-                                        id="new-upstream-token"
-                                        v-model="newUpstream.auth_token"
-                                        type="password"
-                                        autocomplete="off"
-                                        placeholder="für private Upstreams"
-                                        class="w-full min-w-56 rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs focus:border-ring focus:ring-1 focus:ring-ring focus:outline-hidden"
-                                    />
-                                </div>
-                                <Button type="submit">Hinzufügen</Button>
-                            </form>
-                        </section>
+                        <RegistryUpstreams :group-id="props.group.id" :upstreams="props.upstreams" />
                     </div>
                 </template>
 
@@ -544,6 +372,7 @@ async function copyToken() {
                             store-route="admin.tokens.store"
                             :store-payload="{ organization_id: props.group.organization_id, group_id: props.group.id }"
                             :personal-tokens="props.tokens"
+                            :can-attach-domain="canAttachDomain"
                         />
                     </div>
                 </template>

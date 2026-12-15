@@ -71,50 +71,58 @@ interface PersonalToken {
     ability: string;
 }
 
-const props = defineProps<{
-    snippets: Snippets;
-    storeRoute: keyof RouteList;
-    // Route parameters for `storeRoute`, for a store route that is addressed rather than
-    // global — the portal's token route carries the organization slug in its path.
-    storeRouteParams?: ParameterValue;
-    storePayload?: Record<string, unknown>;
-    personalTokens?: PersonalToken[];
-    // Which ecosystems to show setup steps for — the types the organization MAY serve
-    // (RegistryTypeService::effectiveFor()), never the types of the packages already in the
-    // registry. Both callers used to derive it from the package list, which meant an empty
-    // registry showed no instructions at all; for images that is the normal first state,
-    // because nobody pushes a first image into a registry whose address is written nowhere.
-    //
-    // REQUIRED, for the same reason `audience` below is: with the prop meaning "permitted"
-    // rather than "present", `[]` is a definite answer — this organization may serve
-    // nothing — and any default substituted for it prints instructions against endpoints
-    // that answer 404. See stepsForEcosystems() in registrySetup.ts.
-    types: string[];
-    // Who is reading. It changes exactly one sentence — the note under the Docker snippet
-    // on a registry with no custom domain — and it is REQUIRED rather than defaulted,
-    // because the wrong default is not a cosmetic miss: the operator's version names
-    // Registry → Domains, a console page a portal account cannot open at all.
-    audience: SetupAudience;
-    // Whether to offer minting at all. Omitted → yes, which is the console's case: every
-    // caller there is already an admin or maintainer of the organization. The portal passes
-    // the shared `portal.may_mint_tokens`, so an operator standing in a customer's portal is
-    // not offered a form the server would then refuse — the same reason portal/Registry.vue
-    // hides its own token form, and this is the portal's SECOND way to the same POST.
-    mayMint?: boolean;
-    // Whether to offer the publish ability. Omitted → yes, the console's case again: an
-    // admin or maintainer of the organization, which is exactly whom
-    // RegistryTokenPolicy::create() allows Publish. The portal passes
-    // `portal.may_publish_tokens`, so a plain member is offered "Lesen" alone rather than a
-    // choice the server answers 403 to — the refusal PublishTokenEscalationTest already
-    // pins.
-    mayPublish?: boolean;
-    // A sentence shown beside the mint form, or omitted for none — the console and the
-    // per-registry portal tab both omit it, since a token minted THERE carries the one
-    // group's id and reaches nowhere else. Task 7's organization-wide tab passes
-    // `orgTokenScopeWarning()`: a token minted there carries no group at all and resolves
-    // against every registry of the organization, including one this portal never lists.
-    tokenScopeNote?: string;
-}>();
+const props = withDefaults(
+    defineProps<{
+        snippets: Snippets;
+        storeRoute: keyof RouteList;
+        // Route parameters for `storeRoute`, for a store route that is addressed rather than
+        // global — the portal's token route carries the organization slug in its path.
+        storeRouteParams?: ParameterValue;
+        storePayload?: Record<string, unknown>;
+        personalTokens?: PersonalToken[];
+        // Which ecosystems to show setup steps for — the types the organization MAY serve
+        // (RegistryTypeService::effectiveFor()), never the types of the packages already in the
+        // registry. Both callers used to derive it from the package list, which meant an empty
+        // registry showed no instructions at all; for images that is the normal first state,
+        // because nobody pushes a first image into a registry whose address is written nowhere.
+        //
+        // REQUIRED, for the same reason `audience` below is: with the prop meaning "permitted"
+        // rather than "present", `[]` is a definite answer — this organization may serve
+        // nothing — and any default substituted for it prints instructions against endpoints
+        // that answer 404. See stepsForEcosystems() in registrySetup.ts.
+        types: string[];
+        // Who is reading. It changes exactly one sentence — the note under the Docker snippet
+        // on a registry with no custom domain — and it is REQUIRED rather than defaulted,
+        // because the wrong default is not a cosmetic miss: the operator's version names
+        // Registry → Domains, a console page a portal account cannot open at all.
+        audience: SetupAudience;
+        // Whether to offer minting at all. Omitted → yes, which is the console's case: every
+        // caller there is already an admin or maintainer of the organization. The portal passes
+        // the shared `portal.may_mint_tokens`, so an operator standing in a customer's portal is
+        // not offered a form the server would then refuse — the same reason portal/Registry.vue
+        // hides its own token form, and this is the portal's SECOND way to the same POST.
+        mayMint?: boolean;
+        // Whether to offer the publish ability. Omitted → yes, the console's case again: an
+        // admin or maintainer of the organization, which is exactly whom
+        // RegistryTokenPolicy::create() allows Publish. The portal passes
+        // `portal.may_publish_tokens`, so a plain member is offered "Lesen" alone rather than a
+        // choice the server answers 403 to — the refusal PublishTokenEscalationTest already
+        // pins.
+        mayPublish?: boolean;
+        // A sentence shown beside the mint form, or omitted for none — the console and the
+        // per-registry portal tab both omit it, since a token minted THERE carries the one
+        // group's id and reaches nowhere else. Task 7's organization-wide tab passes
+        // `orgTokenScopeWarning()`: a token minted there carries no group at all and resolves
+        // against every registry of the organization, including one this portal never lists.
+        tokenScopeNote?: string;
+        // Whether this reader may attach a hostname (V43), which is the instance operator's alone.
+        // It only changes the operator's Docker note: without the right, it no longer points at
+        // the Domains form. Omitted → yes; the portal never passes it (its note ignores it).
+        canAttachDomain?: boolean;
+    }>(),
+    // A Boolean prop left out would otherwise arrive as `false`.
+    { canAttachDomain: true },
+);
 
 const mayMint = computed(() => offersMinting(props.mayMint));
 
@@ -302,7 +310,7 @@ function dockerStep(): Step | null {
         // carries no <token> to replace at all — `docker login` prompts for the password
         // instead of taking it on a command line that lands in the shell history.
         content: dockerSetupSnippet(props.snippets.dockerHost, props.snippets.dockerRepositoryPrefix ?? '', props.snippets.dockerExample),
-        note: props.snippets.dockerHasDomain ? '' : dockerDomainNote(props.audience),
+        note: props.snippets.dockerHasDomain ? '' : dockerDomainNote(props.audience, props.canAttachDomain),
     };
 }
 
