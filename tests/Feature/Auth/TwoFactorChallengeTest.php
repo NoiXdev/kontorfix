@@ -74,7 +74,7 @@ it('logs a normal user in directly without a challenge', function () {
     $this->assertAuthenticatedAs($user);
 });
 
-it('renders the challenge page without page props while a login is pending', function () {
+it('renders the challenge page while a login is pending', function () {
     $user = enrolledUser();
     $this->post('/login', ['email' => $user->email, 'password' => 'password']);
 

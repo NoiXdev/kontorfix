@@ -66,7 +66,7 @@ class RegistrationTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_register_page_contract_has_no_page_props(): void
+    public function test_register_page_renders_with_its_registration_flag(): void
     {
         $this->instanceAlreadySetUp();
         $this->enableRegistration();

@@ -91,6 +91,11 @@ describe('missingRequired', () => {
         expect(missingRequired(0, { admin_name: '  ', admin_email: 'a@b.de', admin_password: 'x' })).toEqual(['admin_name']);
     });
 
+    it('treats null as empty and the number 0 as a value', () => {
+        expect(missingRequired(0, { admin_name: null, admin_email: 'a@b.de', admin_password: 'x' })).toEqual(['admin_name']);
+        expect(missingRequired(0, { admin_name: 0, admin_email: 'a@b.de', admin_password: 'x' })).toEqual([]);
+    });
+
     it('lists the empty organization fields', () => {
         expect(missingRequired(1, {})).toEqual(['organization_name', 'registry_name', 'registry_slug']);
         expect(missingRequired(1, { organization_name: 'O', registry_name: 'R', registry_slug: 'r' })).toEqual([]);
