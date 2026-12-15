@@ -889,6 +889,128 @@ class PackageController extends Controller
         $blobStore = app(BlobStore::class);
         $organizationId = (string) $package->organization_id;
 
+        // The size and platform composition reads BlobStore once per distinct digest, so it
+        // runs only for the props that show it (`tags`, `stats`), and once for both. The
+        // page's scan polling reloads `scans` alone and skips it entirely.
+        $composition = null;
+        $compose = function () use (&$composition, $uniqueManifests, $tagsPerManifest, $blobStore, $organizationId, $package): array {
+            return $composition ??= $this->dockerComposition($uniqueManifests, $tagsPerManifest, $blobStore, $organizationId, $package);
+        };
+
+        // A Docker repository can be assigned to more than one registry, and since
+        // ResolveOciContext every one of them is a working `docker pull` address — so this
+        // is a choice between addresses, not between an address and nothing. A registry with
+        // a custom domain is preferred because its reference is the shorter one; failing
+        // that, the first visible registry, addressed on the instance host. Deterministic
+        // either way (Collection::first() preserves the `groups` query's own order); a
+        // repository shared across several domained registries is a real but rare shape this
+        // page does not need to disambiguate further.
+        //
+        // Null only when the repository is in NO registry this viewer can see — the one
+        // remaining case with no address at all, which dockerSetup.ts's
+        // dockerNoRegistryMessage() states.
+        //
+        // Computed here, ahead of the scan card below, because the scan block preview it
+        // feeds ScanCardPresenter is REGISTRY-scoped: whether this artifact is refused is a
+        // question about the registry a `docker pull` would actually go through, and that
+        // is $dockerGroup, not just any visible one.
+        $dockerGroup = $visibleGroups->first(fn (Group $g): bool => $g->domains->isNotEmpty())
+            ?? $visibleGroups->first();
+
+        // Batched over the manifests this page already deduplicated, for the reason
+        // ScanCardPresenter documents: two tags on one image must not cost two reads.
+        $scanByManifest = app(ScanCardPresenter::class)->forManifests($uniqueManifests, $dockerGroup);
+
+        $tagRows = function () use ($tags, $tagsPerManifest, $compose): array {
+            ['platform' => $platformByManifest, 'bytes' => $bytesByManifest] = $compose();
+
+            return $tags->map(function (OciTag $tag) use ($tagsPerManifest, $platformByManifest, $bytesByManifest): array {
+                $manifest = $tag->manifest;
+                $shared = $manifest !== null && ($tagsPerManifest->get($tag->manifest_id) ?? 0) > 1;
+
+                return [
+                    'name' => $tag->name,
+                    'digest' => $manifest?->digest,
+                    'platform' => $manifest !== null ? ($platformByManifest[$manifest->id] ?? null) : null,
+                    // Null exactly when the manifest is shared — never the manifest's full size
+                    // repeated for every tag that names it, and never a fabricated fraction of
+                    // it either (see this method's doc comment).
+                    'size_bytes' => $shared || $manifest === null ? null : ($bytesByManifest[$manifest->id] ?? null),
+                    'shared' => $shared,
+                    'pushed_at' => $tag->updated_at?->diffForHumans(),
+                    // The KEY into `scans` below, never the card itself. Two tags on one image
+                    // share one verdict, and embedding the card per TAG serialised that verdict
+                    // — findings and all — once per name pointing at it: twenty tags over
+                    // fifteen manifests turned into twenty copies of a payload the page renders
+                    // at most once. The card is sent once per manifest instead and looked up
+                    // here; null (no manifest row) still means NOT CHECKED, the same statement
+                    // a missing entry in `scans` makes.
+                    'manifest_id' => $tag->manifest_id,
+                ];
+            })->values()->all();
+        };
+
+        return Inertia::render('admin/packages/DockerTags', [
+            'package' => [
+                'id' => $package->id,
+                'type' => $package->type->value,
+                'name' => $package->name,
+                'description' => $package->description,
+                'abandoned_at' => $package->abandoned_at?->toDateString(),
+                'replacement_package' => $package->replacement_package,
+                'abandonment_reason' => $package->abandonment_reason,
+                'shared' => $package->shared,
+            ],
+            'canSharePackages' => (bool) $request->user()?->can('share-packages'),
+            'groups' => $visibleGroups->map(fn (Group $g) => ['id' => $g->id, 'name' => $g->name, 'slug' => $g->slug, 'url_path' => $registryUrl->path($g)])->values(),
+            'sharedElsewhere' => $package->groups->count() - $visibleGroups->count(),
+            // Plate 1's access panel, package-scoped: where a Docker client reaches THIS
+            // repository. The same three facts SetupSnippetBuilder states for the
+            // registry-level tab, from the same two RegistryUrl methods, so the two surfaces
+            // cannot disagree about one registry's address.
+            //
+            // `host` used to be null for a registry without a domain, and the page rendered
+            // an empty state saying images were impossible there. Both were made false by
+            // path addressing. Null now means only "this repository is in no registry this
+            // viewer can see", which is the one case with genuinely nothing to print.
+            'access' => [
+                'host' => $dockerGroup !== null ? $registryUrl->dockerHost($dockerGroup) : null,
+                'repository_prefix' => $dockerGroup !== null ? $registryUrl->dockerRepositoryPrefix($dockerGroup) : null,
+                'has_domain' => $dockerGroup !== null && $dockerGroup->domains->isNotEmpty(),
+            ],
+            // Closures from here on are resolved only when the response includes them: a full
+            // visit gets every prop, a partial reload of `scans` none of these.
+            'tags' => $tagRows,
+            // Keyed by manifest id, once per manifest — see the tag row's `manifest_id`.
+            // Cast to an object so an instance with no verdicts at all sends `{}` rather
+            // than PHP's empty-array `[]`, which the page would have to type as a union.
+            'scans' => (object) $scanByManifest,
+            'stats' => fn (): array => [
+                'tag_count' => $tags->count(),
+                'occupied_bytes' => $compose()['occupied'],
+                'shared_bytes' => $compose()['shared'],
+            ],
+            'activities' => fn (): array => ActivityPresenter::recentFor($package),
+            // RetentionRunner::dryRun() evaluates the whole policy against every tag.
+            'retention' => fn (): array => $this->retentionCard($request, $package),
+            // Whether the "Jetzt prüfen" button and the scan column have anything to show
+            // at all — the same switch ScanCardPresenter itself reads, so the page cannot
+            // offer a trigger that ScanController::store() would refuse with a 409.
+            'scan_enabled' => (bool) config('kontorfix.scanner.enabled', false),
+        ]);
+    }
+
+    /**
+     * A Docker repository's size and platform composition, from BlobStore: the bytes each
+     * manifest reaches, the repository-wide occupied and shared totals, and each manifest's
+     * platform. Split out of showDocker() so that page can defer it to the props showing it.
+     *
+     * @param  Collection<int, OciManifest>  $uniqueManifests
+     * @param  Collection<array-key, int<0, max>>  $tagsPerManifest
+     * @return array{bytes: array<array-key, int>, occupied: int, shared: int, platform: array<array-key, string|null>}
+     */
+    private function dockerComposition(Collection $uniqueManifests, Collection $tagsPerManifest, BlobStore $blobStore, string $organizationId, Package $package): array
+    {
         // One BlobStore lookup per DISTINCT digest referenced by any tagged manifest,
         // memoized so a base layer shared across many tags/manifests costs one query, not
         // one per reference — the same read-count discipline platformFor() below already
@@ -932,100 +1054,12 @@ class PackageController extends Controller
             fn (OciManifest $m): array => [$m->id => $this->platformFor($m, $organizationId, $blobStore)]
         );
 
-        // A Docker repository can be assigned to more than one registry, and since
-        // ResolveOciContext every one of them is a working `docker pull` address — so this
-        // is a choice between addresses, not between an address and nothing. A registry with
-        // a custom domain is preferred because its reference is the shorter one; failing
-        // that, the first visible registry, addressed on the instance host. Deterministic
-        // either way (Collection::first() preserves the `groups` query's own order); a
-        // repository shared across several domained registries is a real but rare shape this
-        // page does not need to disambiguate further.
-        //
-        // Null only when the repository is in NO registry this viewer can see — the one
-        // remaining case with no address at all, which dockerSetup.ts's
-        // dockerNoRegistryMessage() states.
-        //
-        // Computed here, ahead of the scan card below, because the scan block preview it
-        // feeds ScanCardPresenter is REGISTRY-scoped: whether this artifact is refused is a
-        // question about the registry a `docker pull` would actually go through, and that
-        // is $dockerGroup, not just any visible one.
-        $dockerGroup = $visibleGroups->first(fn (Group $g): bool => $g->domains->isNotEmpty())
-            ?? $visibleGroups->first();
-
-        // Batched over the manifests this page already deduplicated, for the reason
-        // ScanCardPresenter documents: two tags on one image must not cost two reads.
-        $scanByManifest = app(ScanCardPresenter::class)->forManifests($uniqueManifests, $dockerGroup);
-
-        $tagRows = $tags->map(function (OciTag $tag) use ($tagsPerManifest, $platformByManifest, $bytesByManifest): array {
-            $manifest = $tag->manifest;
-            $shared = $manifest !== null && ($tagsPerManifest->get($tag->manifest_id) ?? 0) > 1;
-
-            return [
-                'name' => $tag->name,
-                'digest' => $manifest?->digest,
-                'platform' => $manifest !== null ? $platformByManifest->get($manifest->id) : null,
-                // Null exactly when the manifest is shared — never the manifest's full size
-                // repeated for every tag that names it, and never a fabricated fraction of
-                // it either (see this method's doc comment).
-                'size_bytes' => $shared || $manifest === null ? null : $bytesByManifest->get($manifest->id),
-                'shared' => $shared,
-                'pushed_at' => $tag->updated_at?->diffForHumans(),
-                // The KEY into `scans` below, never the card itself. Two tags on one image
-                // share one verdict, and embedding the card per TAG serialised that verdict
-                // — findings and all — once per name pointing at it: twenty tags over
-                // fifteen manifests turned into twenty copies of a payload the page renders
-                // at most once. The card is sent once per manifest instead and looked up
-                // here; null (no manifest row) still means NOT CHECKED, the same statement
-                // a missing entry in `scans` makes.
-                'manifest_id' => $tag->manifest_id,
-            ];
-        });
-
-        return Inertia::render('admin/packages/DockerTags', [
-            'package' => [
-                'id' => $package->id,
-                'type' => $package->type->value,
-                'name' => $package->name,
-                'description' => $package->description,
-                'abandoned_at' => $package->abandoned_at?->toDateString(),
-                'replacement_package' => $package->replacement_package,
-                'abandonment_reason' => $package->abandonment_reason,
-                'shared' => $package->shared,
-            ],
-            'canSharePackages' => (bool) $request->user()?->can('share-packages'),
-            'groups' => $visibleGroups->map(fn (Group $g) => ['id' => $g->id, 'name' => $g->name, 'slug' => $g->slug, 'url_path' => $registryUrl->path($g)])->values(),
-            'sharedElsewhere' => $package->groups->count() - $visibleGroups->count(),
-            // Plate 1's access panel, package-scoped: where a Docker client reaches THIS
-            // repository. The same three facts SetupSnippetBuilder states for the
-            // registry-level tab, from the same two RegistryUrl methods, so the two surfaces
-            // cannot disagree about one registry's address.
-            //
-            // `host` used to be null for a registry without a domain, and the page rendered
-            // an empty state saying images were impossible there. Both were made false by
-            // path addressing. Null now means only "this repository is in no registry this
-            // viewer can see", which is the one case with genuinely nothing to print.
-            'access' => [
-                'host' => $dockerGroup !== null ? $registryUrl->dockerHost($dockerGroup) : null,
-                'repository_prefix' => $dockerGroup !== null ? $registryUrl->dockerRepositoryPrefix($dockerGroup) : null,
-                'has_domain' => $dockerGroup !== null && $dockerGroup->domains->isNotEmpty(),
-            ],
-            'tags' => $tagRows->values(),
-            // Keyed by manifest id, once per manifest — see the tag row's `manifest_id`.
-            // Cast to an object so an instance with no verdicts at all sends `{}` rather
-            // than PHP's empty-array `[]`, which the page would have to type as a union.
-            'scans' => (object) $scanByManifest,
-            'stats' => [
-                'tag_count' => $tags->count(),
-                'occupied_bytes' => $occupiedBytes,
-                'shared_bytes' => $sharedBytes,
-            ],
-            'activities' => ActivityPresenter::recentFor($package),
-            'retention' => $this->retentionCard($request, $package),
-            // Whether the "Jetzt prüfen" button and the scan column have anything to show
-            // at all — the same switch ScanCardPresenter itself reads, so the page cannot
-            // offer a trigger that ScanController::store() would refuse with a 409.
-            'scan_enabled' => (bool) config('kontorfix.scanner.enabled', false),
-        ]);
+        return [
+            'bytes' => $bytesByManifest->all(),
+            'occupied' => $occupiedBytes,
+            'shared' => $sharedBytes,
+            'platform' => $platformByManifest->all(),
+        ];
     }
 
     /**

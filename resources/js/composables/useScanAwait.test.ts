@@ -215,4 +215,23 @@ describe('createScanAwait', () => {
         awaiter.start('m1', card());
         expect(awaiter.state('m1')).toBe('awaiting');
     });
+
+    it('returns to idle when a later response brings the verdict of a manifest it gave up on', async () => {
+        const { cards, awaiter } = harness([], [1000]);
+        cards.m1 = card();
+
+        awaiter.start('m1', card());
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(awaiter.state('m1')).toBe('gave_up');
+
+        // Still pending or unchanged: the reload sentence stays.
+        cards.m1 = card({ status: 'pending' });
+        expect(awaiter.state('m1')).toBe('gave_up');
+        cards.m1 = card();
+        expect(awaiter.state('m1')).toBe('gave_up');
+
+        // Another write's full response carries the new verdict.
+        cards.m1 = card({ scanned_at_exact: '2026-12-15 09:30:00' });
+        expect(awaiter.state('m1')).toBe('idle');
+    });
 });

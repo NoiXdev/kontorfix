@@ -9,6 +9,7 @@ use App\Models\Package;
 use App\Models\RetentionPolicy;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Services\Oci\Retention\RetentionRunner;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Activitylog\Models\Activity;
 
@@ -326,4 +327,28 @@ it('lets the OWNING org admin apply retention for their repository', function ()
         ->assertRedirect();
 
     expect($package->ociTags()->pluck('name')->all())->toBe(['latest']);
+});
+
+it('runs no retention dry run when the page reloads only its scan verdicts', function () {
+    // The Docker page polls `only: ['scans']` while it waits for a verdict, up to about 25
+    // times per scan. The dry run evaluates the policy against every tag and is not in that
+    // answer, so it must not be computed for it either.
+    $package = retentionCardPackage();
+    $runner = $this->spy(RetentionRunner::class);
+
+    $this->actingAs(superAdmin())
+        ->get(route('admin.packages.show', $package))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('retention')
+            ->has('tags')
+            ->has('activities')
+            ->reloadOnly('scans', fn (Assert $reload) => $reload
+                ->missing('retention')
+                ->missing('tags')
+                ->missing('stats')
+                ->missing('activities')));
+
+    // Once, for the full visit. None for the partial reload.
+    $runner->shouldHaveReceived('dryRun')->once();
 });

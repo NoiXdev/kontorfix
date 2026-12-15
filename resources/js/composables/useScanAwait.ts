@@ -66,9 +66,11 @@ export function createScanAwait(o: {
     const delays = o.delays ?? SCAN_POLL_DELAYS_MS;
     const budget = delays.reduce((a, b) => a + b, 0);
 
-    // Reactive, so the page re-renders when a manifest settles or gives up.
+    // Reactive, so the page re-renders when a manifest settles or gives up. A manifest that
+    // gave up keeps its baseline: a later full response (another tag's write, say) may still
+    // bring its verdict, and the reload sentence must not outlive it.
     const awaiting = reactive(new Map<string, { baseline: ScanCard | null; waited: number }>());
-    const gaveUp = reactive(new Set<string>());
+    const gaveUp = reactive(new Map<string, ScanCard | null>());
 
     let step = 0;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -104,7 +106,7 @@ export function createScanAwait(o: {
                 awaiting.delete(id);
             } else if (entry.waited >= budget) {
                 awaiting.delete(id);
-                gaveUp.add(id);
+                gaveUp.set(id, entry.baseline);
             }
         }
 
@@ -135,7 +137,9 @@ export function createScanAwait(o: {
                 return 'awaiting';
             }
 
-            return gaveUp.has(manifestId) ? 'gave_up' : 'idle';
+            // Read, not written: this runs while the page renders, and `read` is reactive, so
+            // the cell follows the card without any bookkeeping here.
+            return gaveUp.has(manifestId) && !scanSettled(gaveUp.get(manifestId) ?? null, o.read(manifestId)) ? 'gave_up' : 'idle';
         },
         stop() {
             stopped = true;

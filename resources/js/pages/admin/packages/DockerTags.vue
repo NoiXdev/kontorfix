@@ -5,15 +5,13 @@ import RetentionRulesEditor from '@/components/kontorfix/RetentionRulesEditor.vu
 import ScanFindings, { type ScanCard } from '@/components/kontorfix/ScanFindings.vue';
 import SharedBadge from '@/components/kontorfix/SharedBadge.vue';
 import TypeBadge from '@/components/kontorfix/TypeBadge.vue';
-import { Button as LegacyButton } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { SearchableSelect } from '@/components/ui/searchable-select';
 import { postRetentionPreview, useRetentionPreview, type RetentionPreviewRequest } from '@/composables/useRetentionPreview';
 import { createScanAwait } from '@/composables/useScanAwait';
 import { useUrlTab } from '@/composables/useUrlTab';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { formatBytes } from '@/lib/bytes';
-import { NO_SPACE_FREED_YET } from '@/pages/admin/retention/policies';
+import { hasRequiredRule, type RetentionRule } from '@/lib/retentionRules';
+import { RULES_REQUIRED } from '@/pages/admin/retention/policies';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import {
@@ -21,7 +19,12 @@ import {
     Callout,
     Card,
     CardContent,
+    CardHeader,
+    CardTitle,
     CodeSnippet,
+    ConfirmDialog,
+    FormField,
+    SelectField,
     StatSummary,
     StatTile,
     Table,
@@ -51,8 +54,34 @@ import {
     TAG_TABLE_LABEL,
     type DockerTab,
 } from './adminPackages';
+import {
+    APPLY_LABEL,
+    applyDialog,
+    ASSIGN_LABEL,
+    DRY_RUN_TABLE_LABEL,
+    DRY_RUN_TITLE,
+    dryRunLine,
+    INLINE_RULES_NOTE,
+    inlineToggleLabel,
+    INSTANCE_DEFAULT_CHOICE,
+    NO_POLICY_RESOLVED,
+    POLICY_LABEL,
+    policyChoices,
+    policyFromChoice,
+    PREVIEW_LOADING,
+    PREVIEW_TABLE_LABEL,
+    PREVIEW_TITLE,
+    REMOVE_FAILED,
+    REMOVE_INLINE_LABEL,
+    removeInlineDialog,
+    SAVE_FAILED,
+    SAVE_INLINE_LABEL,
+    tierLabel,
+    type RetentionDialogWords,
+} from './dockerRetention';
 import PackageAdministration from './partials/PackageAdministration.vue';
 import PackageRegistries from './partials/PackageRegistries.vue';
+import RetentionDecisions from './partials/RetentionDecisions.vue';
 
 interface DockerPackage {
     id: string;
@@ -134,7 +163,7 @@ const props = defineProps<{
         } | null;
         can_assign: boolean;
         selected_policy_id: string | null;
-        inline_rules: { type: string; count?: number | string; days?: number | string; pattern?: string }[] | null;
+        inline_rules: RetentionRule[] | null;
         rule_types: { value: string; label: string; shield: boolean; untagged: boolean }[];
         policies: { id: string; name: string }[];
     };
@@ -220,14 +249,10 @@ function scanNow(tag: TagRow) {
     );
 }
 
-// --- Retention card state (Task 10 rebuilds it) ---
+// --- Aufbewahrung: the resolved policy, its assignment, own rules, preview and dry run. ---
 
-const retentionOptions = computed(() => [
-    { value: '', label: 'Instanz-Vorgabe (keine eigene Richtlinie)' },
-    ...props.retention.policies.map((p) => ({ value: p.id, label: p.name })),
-]);
-
-const selectedPolicy = ref<string>(props.retention.selected_policy_id ?? '');
+const policyOptions = computed(() => policyChoices(props.retention.policies));
+const policyChoice = ref<string>(props.retention.selected_policy_id ?? INSTANCE_DEFAULT_CHOICE);
 const savingPolicy = ref(false);
 
 function saveRetentionPolicy() {
@@ -235,7 +260,7 @@ function saveRetentionPolicy() {
 
     router.put(
         route('admin.packages.retention.update', props.package.id),
-        { retention_policy_id: selectedPolicy.value || null },
+        { retention_policy_id: policyFromChoice(policyChoice.value) },
         { preserveScroll: true, onFinish: () => (savingPolicy.value = false) },
     );
 }
@@ -243,7 +268,7 @@ function saveRetentionPolicy() {
 // --- Inline rules: anonymous, valid only for this repository, tier 0 of the chain. ---
 
 const editingInline = ref(false);
-const inlineRules = ref<{ type: string; count?: number | string; days?: number | string; pattern?: string }[]>(props.retention.inline_rules ?? []);
+const inlineRules = ref<RetentionRule[]>(props.retention.inline_rules ?? []);
 const savingInline = ref(false);
 // Populated from the 422's `retention_rules` message (e.g. a `keep_matching` rule with an
 // empty pattern, which the client guard below does not catch) and cleared on the next
@@ -251,8 +276,8 @@ const savingInline = ref(false);
 // that explains why it wasn't saved.
 const inlineRulesError = ref<string | null>(null);
 
-// A keep-rule OR the untagged window — the same reading the server enforces.
-const inlineSavable = computed(() => inlineRules.value.some((r) => r.type !== 'never_delete'));
+// A keep rule OR the untagged window — the same reading the server enforces.
+const inlineSavable = computed(() => hasRequiredRule(inlineRules.value, props.retention.rule_types));
 
 // --- Live preview of the UNSAVED inline rules, while the editor is open. ---
 //
@@ -309,11 +334,9 @@ function saveInlineRules() {
                 inlineRules.value = props.retention.inline_rules ?? [];
             },
             // A 422 (e.g. the server refusing an empty pattern the client guard let through)
-            // must not close the editor or discard what the operator typed — both would
-            // happen silently under the old onFinish-only handling, losing the input with no
-            // explanation on screen.
+            // must not close the editor or discard what the operator typed.
             onError: (errors) => {
-                inlineRulesError.value = errors.retention_rules ?? 'Speichern fehlgeschlagen.';
+                inlineRulesError.value = errors.retention_rules ?? SAVE_FAILED;
             },
             onFinish: () => {
                 savingInline.value = false;
@@ -322,9 +345,32 @@ function saveInlineRules() {
     );
 }
 
+// „Eigene Regeln entfernen …“ asks first (V31). The words name only the repository, which
+// does not change while the dialog closes, so they can be derived.
+const removeInlineOpen = ref(false);
+const removeInlineWords = computed(() => removeInlineDialog(props.package.name));
+const removeInlineError = ref<string | null>(null);
+
+function openRemoveInline() {
+    removeInlineError.value = null;
+    removeInlineOpen.value = true;
+}
+
+function onRemoveInlineOpen(value: boolean) {
+    // A dismissal while the request runs would hide a dialog whose answer is still coming.
+    if (!value && savingInline.value) {
+        return;
+    }
+    removeInlineOpen.value = value;
+}
+
 function clearInlineRules() {
+    if (savingInline.value) {
+        return;
+    }
     savingInline.value = true;
     inlineRulesError.value = null;
+    removeInlineError.value = null;
 
     router.put(
         route('admin.packages.retention.update', props.package.id),
@@ -332,15 +378,15 @@ function clearInlineRules() {
         {
             preserveScroll: true,
             // Same reasoning as saveInlineRules(): only a successful clear closes the editor
-            // and empties the local ref. Without this, a failed clear would still show the
-            // just-deleted rules gone from the screen while the server kept them — reopening
-            // the editor to save again would silently resurrect them from stale local state.
+            // and empties the local ref. A failed clear keeps the rules on screen, and the
+            // dialog stays open with the refusal in it.
             onSuccess: () => {
+                removeInlineOpen.value = false;
                 editingInline.value = false;
                 inlineRules.value = [];
             },
             onError: (errors) => {
-                inlineRulesError.value = errors.retention_rules ?? 'Entfernen fehlgeschlagen.';
+                removeInlineError.value = errors.retention_rules ?? REMOVE_FAILED;
             },
             onFinish: () => {
                 savingInline.value = false;
@@ -349,10 +395,30 @@ function clearInlineRules() {
     );
 }
 
-const retentionConfirmOpen = ref(false);
+// --- Applying the saved policy now. ---
+//
+// The words live in their own ref, set when the dialog opens: the apply's answer brings a new
+// dry run, and the count must not change under the reader while the dialog closes.
+const applyOpen = ref(false);
+const applyWords = ref<RetentionDialogWords>(applyDialog(props.package.name, 0));
 const applyingRetention = ref(false);
 
+function openApply() {
+    applyWords.value = applyDialog(props.package.name, props.retention.dry_run?.removed_count ?? 0);
+    applyOpen.value = true;
+}
+
+function onApplyOpen(value: boolean) {
+    if (!value && applyingRetention.value) {
+        return;
+    }
+    applyOpen.value = value;
+}
+
 function applyRetention() {
+    if (applyingRetention.value) {
+        return;
+    }
     applyingRetention.value = true;
 
     router.post(
@@ -362,7 +428,7 @@ function applyRetention() {
             preserveScroll: true,
             onFinish: () => {
                 applyingRetention.value = false;
-                retentionConfirmOpen.value = false;
+                applyOpen.value = false;
             },
         },
     );
@@ -494,188 +560,149 @@ const accessMissingMessage = computed(() => (props.access.host ? null : dockerNo
                 </template>
 
                 <template #aufbewahrung>
-                    <div class="pt-4">
-                        <div class="flex max-w-3xl flex-col gap-4 rounded-xl border border-sidebar-border/70 p-4 dark:border-sidebar-border">
-                            <div v-if="props.retention.label" class="text-sm">
-                                <span class="font-medium">{{ props.retention.label }}</span>
-                                <span class="ml-2 text-xs text-muted-foreground">
-                                    {{
-                                        props.retention.tier === 'inline'
-                                            ? 'eigene Regeln, nur dieses Repository'
-                                            : props.retention.tier === 'package'
-                                              ? 'diesem Repository zugewiesen'
-                                              : 'geerbt von der Instanz-Vorgabe'
-                                    }}
-                                </span>
-                                <ul class="mt-2 list-inside list-disc text-muted-foreground">
+                    <div class="grid items-start gap-6 pt-4 lg:grid-cols-[1.1fr_1fr]">
+                        <Card class="min-w-0">
+                            <CardHeader v-if="props.retention.label">
+                                <CardTitle as="h3">
+                                    {{ props.retention.label }}
+                                    <span v-if="props.retention.tier" class="text-sm font-normal text-muted-foreground">
+                                        · {{ tierLabel(props.retention.tier) }}
+                                    </span>
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent class="flex flex-col gap-4">
+                                <ul v-if="props.retention.label" class="list-inside list-disc text-sm text-muted-foreground">
                                     <li v-for="rule in props.retention.rules" :key="rule">{{ rule }}</li>
                                 </ul>
-                            </div>
-                            <p v-else class="text-sm text-muted-foreground">
-                                Keine Richtlinie aufgelöst — es wird nichts entfernt. Alle Tags bleiben, bis eine Richtlinie zugewiesen oder eine
-                                Instanz-Vorgabe gesetzt wird.
-                            </p>
+                                <p v-else class="text-sm text-muted-foreground">{{ NO_POLICY_RESOLVED }}</p>
 
-                            <div
-                                v-if="props.retention.can_assign"
-                                class="space-y-4 border-t border-sidebar-border/70 pt-4 dark:border-sidebar-border"
-                            >
-                                <div class="flex items-end gap-3">
-                                    <div class="grid w-72 gap-1">
-                                        <label class="text-xs font-medium" for="retention-policy">Richtlinie</label>
-                                        <SearchableSelect id="retention-policy" v-model="selectedPolicy" :options="retentionOptions" />
-                                    </div>
-                                    <LegacyButton variant="outline" :disabled="savingPolicy" @click="saveRetentionPolicy">Zuweisen</LegacyButton>
-                                </div>
-
-                                <!-- Inline rules win over everything (tier 0): stated where they are edited. -->
-                                <div class="space-y-3">
-                                    <div class="flex items-center gap-3">
-                                        <LegacyButton variant="outline" size="sm" @click="editingInline = !editingInline">
-                                            {{
-                                                editingInline
-                                                    ? 'Eigene Regeln ausblenden'
-                                                    : props.retention.inline_rules
-                                                      ? 'Eigene Regeln bearbeiten'
-                                                      : 'Eigene Regeln anlegen'
-                                            }}
-                                        </LegacyButton>
-                                        <p class="text-xs text-muted-foreground">
-                                            Eigene Regeln gelten nur für dieses Repository und gehen jeder Richtlinie vor.
-                                        </p>
+                                <template v-if="props.retention.can_assign">
+                                    <div class="flex flex-wrap items-end gap-3 border-t border-border pt-4">
+                                        <FormField v-slot="{ attrs }" id="retention-policy" :label="POLICY_LABEL" class="w-72 max-w-full">
+                                            <SelectField v-bind="attrs" v-model="policyChoice" :options="policyOptions" />
+                                        </FormField>
+                                        <Button type="button" variant="outline" :loading="savingPolicy" @click="saveRetentionPolicy">
+                                            {{ ASSIGN_LABEL }}
+                                        </Button>
                                     </div>
 
-                                    <template v-if="editingInline">
-                                        <RetentionRulesEditor v-model="inlineRules" :rule-types="props.retention.rule_types" compact />
-                                        <div class="flex items-center gap-3">
-                                            <LegacyButton :disabled="savingInline || !inlineSavable" @click="saveInlineRules"
-                                                >Eigene Regeln speichern</LegacyButton
-                                            >
-                                            <LegacyButton
-                                                v-if="props.retention.inline_rules"
+                                    <!-- Inline rules win over everything (tier 0): stated where they are edited. -->
+                                    <div class="flex flex-col gap-3 border-t border-border pt-4">
+                                        <div class="flex flex-wrap items-center gap-3">
+                                            <Button
+                                                type="button"
                                                 variant="outline"
-                                                :disabled="savingInline"
-                                                @click="clearInlineRules"
+                                                size="sm"
+                                                :aria-expanded="editingInline"
+                                                @click="editingInline = !editingInline"
                                             >
-                                                Eigene Regeln entfernen
-                                            </LegacyButton>
-                                            <p v-if="!inlineSavable" class="text-xs text-muted-foreground">
-                                                Mindestens eine Behalte-Regel oder die Ungetaggt-Regel ist nötig.
-                                            </p>
+                                                {{ inlineToggleLabel(editingInline, props.retention.inline_rules !== null) }}
+                                            </Button>
+                                            <p class="text-xs text-muted-foreground">{{ INLINE_RULES_NOTE }}</p>
                                         </div>
-                                        <p v-if="inlineRulesError" class="text-sm text-destructive">{{ inlineRulesError }}</p>
 
-                                        <!-- The unsaved rules above, evaluated live against this repository — visually apart
-                                             from the saved-state dry run further down, which still reflects what is stored. -->
-                                        <div class="space-y-2 rounded-lg border border-dashed border-copper/50 bg-copper/5 p-3">
-                                            <p class="text-xs font-medium text-muted-foreground">
-                                                Vorschau (ungespeichert) {{ inlinePreviewLoading ? '— läuft …' : '' }}
-                                            </p>
+                                        <template v-if="editingInline">
+                                            <RetentionRulesEditor
+                                                v-model="inlineRules"
+                                                :rule-types="props.retention.rule_types"
+                                                compact
+                                                id-prefix="inline"
+                                            />
+                                            <div class="flex flex-wrap items-center gap-3">
+                                                <Button type="button" :disabled="savingInline || !inlineSavable" @click="saveInlineRules">
+                                                    {{ SAVE_INLINE_LABEL }}
+                                                </Button>
+                                                <Button
+                                                    v-if="props.retention.inline_rules"
+                                                    type="button"
+                                                    variant="ghost"
+                                                    :disabled="savingInline"
+                                                    @click="openRemoveInline"
+                                                >
+                                                    {{ REMOVE_INLINE_LABEL }}
+                                                </Button>
+                                                <p v-if="!inlineSavable" class="text-xs text-muted-foreground">{{ RULES_REQUIRED }}</p>
+                                            </div>
+                                            <p v-if="inlineRulesError" role="alert" class="text-sm text-destructive">{{ inlineRulesError }}</p>
+                                        </template>
+                                    </div>
+                                </template>
+                            </CardContent>
+                        </Card>
 
-                                            <ul v-if="inlinePreviewSummary.length > 0" class="list-inside list-disc text-sm text-muted-foreground">
-                                                <li v-for="line in inlinePreviewSummary" :key="line">{{ line }}</li>
-                                            </ul>
+                        <div class="flex min-w-0 flex-col gap-6">
+                            <!-- The unsaved rules, evaluated live against this repository: dashed on the
+                                 primary wash, apart from the saved dry run below, which still reflects
+                                 what is stored. -->
+                            <section
+                                v-if="editingInline"
+                                aria-labelledby="inline-preview-title"
+                                :aria-busy="inlinePreviewLoading"
+                                class="flex flex-col gap-3 rounded-xl border border-dashed border-primary bg-primary/10 p-4 text-foreground"
+                            >
+                                <h3 id="inline-preview-title" class="text-sm font-medium">
+                                    {{ PREVIEW_TITLE }}
+                                    <span v-if="inlinePreviewLoading" class="font-normal"> — {{ PREVIEW_LOADING }}</span>
+                                </h3>
+                                <ul v-if="inlinePreviewSummary.length > 0" class="list-inside list-disc text-sm">
+                                    <li v-for="line in inlinePreviewSummary" :key="line">{{ line }}</li>
+                                </ul>
+                                <p v-if="inlinePreviewError" class="text-sm text-destructive">{{ inlinePreviewError }}</p>
+                                <RetentionDecisions v-if="inlinePreviewTags" :tags="inlinePreviewTags" :label="PREVIEW_TABLE_LABEL" on-wash />
+                            </section>
 
-                                            <p v-if="inlinePreviewError" class="text-sm text-destructive">{{ inlinePreviewError }}</p>
-
-                                            <table v-if="inlinePreviewTags" class="w-full text-sm">
-                                                <thead>
-                                                    <tr class="border-b border-sidebar-border/70 text-left dark:border-sidebar-border">
-                                                        <th class="py-2 pr-4 font-medium">Tag</th>
-                                                        <th class="py-2 pr-4 font-medium">Gepusht</th>
-                                                        <th class="py-2 pr-4 font-medium">Entscheidung</th>
-                                                        <th class="py-2 font-medium">Begründung</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    <tr
-                                                        v-for="tag in inlinePreviewTags"
-                                                        :key="tag.name"
-                                                        class="border-b border-sidebar-border/40 last:border-b-0 dark:border-sidebar-border/40"
-                                                    >
-                                                        <td class="py-2 pr-4 font-mono">{{ tag.name }}</td>
-                                                        <td class="py-2 pr-4 text-muted-foreground">{{ tag.pushed_at ?? '—' }}</td>
-                                                        <td class="py-2 pr-4">
-                                                            <span v-if="tag.keep" class="text-emerald-600 dark:text-emerald-400">bleibt</span>
-                                                            <span v-else class="text-destructive">wird entfernt</span>
-                                                        </td>
-                                                        <td class="py-2 text-muted-foreground">{{ tag.reason ?? '—' }}</td>
-                                                    </tr>
-                                                    <tr v-if="inlinePreviewTags.length === 0">
-                                                        <td colspan="4" class="py-2 text-muted-foreground">Dieses Repository hat keine Tags.</td>
-                                                    </tr>
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    </template>
-                                </div>
-                            </div>
-
-                            <div v-if="props.retention.dry_run" class="border-t border-sidebar-border/70 pt-4 dark:border-sidebar-border">
-                                <div class="mb-2 flex items-center justify-between">
-                                    <p class="text-sm">
-                                        Nächster Lauf:
-                                        <span class="font-medium text-destructive">{{ props.retention.dry_run.removed_count }}</span> Tag(s) würden
-                                        entfernt, {{ props.retention.dry_run.kept_count }} bleiben.
-                                    </p>
-                                    <LegacyButton
-                                        v-if="props.retention.can_assign"
-                                        variant="destructive"
-                                        size="sm"
-                                        :disabled="props.retention.dry_run.removed_count === 0"
-                                        @click="retentionConfirmOpen = true"
-                                    >
-                                        Jetzt anwenden
-                                    </LegacyButton>
-                                </div>
-                                <table class="w-full text-sm">
-                                    <thead>
-                                        <tr class="border-b border-sidebar-border/70 text-left dark:border-sidebar-border">
-                                            <th class="py-2 pr-4 font-medium">Tag</th>
-                                            <th class="py-2 pr-4 font-medium">Gepusht</th>
-                                            <th class="py-2 pr-4 font-medium">Entscheidung</th>
-                                            <th class="py-2 font-medium">Begründung</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr
-                                            v-for="tag in props.retention.dry_run.tags"
-                                            :key="tag.name"
-                                            class="border-b border-sidebar-border/40 last:border-b-0 dark:border-sidebar-border/40"
+                            <Card v-if="props.retention.dry_run" class="min-w-0">
+                                <CardHeader>
+                                    <CardTitle as="h3">{{ DRY_RUN_TITLE }}</CardTitle>
+                                </CardHeader>
+                                <CardContent class="flex flex-col gap-3">
+                                    <div class="flex flex-wrap items-center justify-between gap-3">
+                                        <p class="text-sm">
+                                            {{ dryRunLine(props.retention.dry_run.removed_count, props.retention.dry_run.kept_count) }}
+                                        </p>
+                                        <Button
+                                            v-if="props.retention.can_assign"
+                                            type="button"
+                                            variant="destructive"
+                                            size="sm"
+                                            :disabled="props.retention.dry_run.removed_count === 0"
+                                            @click="openApply"
                                         >
-                                            <td class="py-2 pr-4 font-mono">{{ tag.name }}</td>
-                                            <td class="py-2 pr-4 text-muted-foreground">{{ tag.pushed_at ?? '—' }}</td>
-                                            <td class="py-2 pr-4">
-                                                <span v-if="tag.keep" class="text-emerald-600 dark:text-emerald-400">bleibt</span>
-                                                <span v-else class="text-destructive">wird entfernt</span>
-                                            </td>
-                                            <td class="py-2 text-muted-foreground">{{ tag.reason ?? '—' }}</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
+                                            {{ APPLY_LABEL }}
+                                        </Button>
+                                    </div>
+                                    <RetentionDecisions :tags="props.retention.dry_run.tags" :label="DRY_RUN_TABLE_LABEL" />
+                                </CardContent>
+                            </Card>
                         </div>
-
-                        <Dialog v-model:open="retentionConfirmOpen">
-                            <DialogContent>
-                                <DialogHeader>
-                                    <DialogTitle>Retention auf „{{ props.package.name }}“ anwenden?</DialogTitle>
-                                </DialogHeader>
-                                <p class="text-sm">
-                                    {{ props.retention.dry_run?.removed_count ?? 0 }} Tag(s) werden entfernt. Beim Anwenden wird neu ausgewertet.
-                                </p>
-                                <p class="text-sm text-muted-foreground">{{ NO_SPACE_FREED_YET }}</p>
-                                <DialogFooter>
-                                    <LegacyButton variant="outline" :disabled="applyingRetention" @click="retentionConfirmOpen = false"
-                                        >Abbrechen</LegacyButton
-                                    >
-                                    <LegacyButton variant="destructive" :disabled="applyingRetention" @click="applyRetention">
-                                        {{ applyingRetention ? 'Läuft …' : 'Anwenden' }}
-                                    </LegacyButton>
-                                </DialogFooter>
-                            </DialogContent>
-                        </Dialog>
                     </div>
+
+                    <ConfirmDialog
+                        :open="removeInlineOpen"
+                        tone="danger"
+                        :title="removeInlineWords.title"
+                        :subject="removeInlineWords.subject"
+                        :description="removeInlineWords.description"
+                        :confirm-label="removeInlineWords.confirmLabel"
+                        :cancel-label="removeInlineWords.cancelLabel"
+                        :busy="savingInline"
+                        :error="removeInlineError"
+                        @update:open="onRemoveInlineOpen"
+                        @confirm="clearInlineRules"
+                    />
+
+                    <ConfirmDialog
+                        :open="applyOpen"
+                        tone="danger"
+                        :title="applyWords.title"
+                        :description="applyWords.description"
+                        :warning="applyWords.warning"
+                        :confirm-label="applyWords.confirmLabel"
+                        :cancel-label="applyWords.cancelLabel"
+                        :busy="applyingRetention"
+                        @update:open="onApplyOpen"
+                        @confirm="applyRetention"
+                    />
                 </template>
 
                 <template #aktivitaet>
