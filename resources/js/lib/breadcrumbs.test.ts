@@ -18,4 +18,34 @@ describe('toBreadcrumbs', () => {
     it('gives nothing for nothing', () => {
         expect(toBreadcrumbs([])).toEqual([]);
     });
+
+    it('cuts our own origin off an absolute link, so it stays an Inertia visit', () => {
+        expect(
+            toBreadcrumbs(
+                [
+                    { title: 'Kunden', href: 'https://kontorfix.test/admin/organizations?sort=name' },
+                    { title: 'Start', href: 'https://kontorfix.test' },
+                    { title: 'Acme', href: 'https://kontorfix.test/admin/organizations/1' },
+                ],
+                'https://kontorfix.test',
+            ),
+        ).toEqual([{ label: 'Kunden', to: '/admin/organizations?sort=name' }, { label: 'Start', to: '/' }, { label: 'Acme' }]);
+    });
+
+    it('leaves another origin, and a host that only starts like ours, as they are', () => {
+        expect(
+            toBreadcrumbs(
+                [
+                    { title: 'Docs', href: 'https://docs.example.org/x' },
+                    { title: 'Look-alike', href: 'https://kontorfix.test.evil.org/x' },
+                    { title: 'Here', href: '/here' },
+                ],
+                'https://kontorfix.test',
+            ),
+        ).toEqual([
+            { label: 'Docs', to: 'https://docs.example.org/x' },
+            { label: 'Look-alike', to: 'https://kontorfix.test.evil.org/x' },
+            { label: 'Here' },
+        ]);
+    });
 });

@@ -197,6 +197,11 @@ describe('isSearchShortcut', () => {
         expect(isSearchShortcut(key({ metaKey: true, key: 'j' }))).toBe(false);
         expect(isSearchShortcut(key({ metaKey: true, repeat: true }))).toBe(false);
     });
+
+    it('ignores a keydown without a key, as Chrome autofill sends', () => {
+        expect(isSearchShortcut({ metaKey: true, ctrlKey: false, repeat: false })).toBe(false);
+        expect(isSearchShortcut({ key: undefined, metaKey: false, ctrlKey: true, repeat: false })).toBe(false);
+    });
 });
 
 describe('searchShortcutKeys', () => {

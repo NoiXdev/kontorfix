@@ -194,9 +194,10 @@ export function createSearchRunner(fetcher: SearchFetcher, state: SearchState): 
     };
 }
 
-// ⌘K on macOS, Ctrl+K elsewhere; a held key does not toggle the window again and again.
-export function isSearchShortcut(event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'repeat'>): boolean {
-    return event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey) && !event.repeat;
+// ⌘K on macOS, Ctrl+K elsewhere; a held key does not toggle the window again and again. `key` is
+// optional because Chrome's autofill dispatches a keydown without one.
+export function isSearchShortcut(event: { key?: string; metaKey: boolean; ctrlKey: boolean; repeat: boolean }): boolean {
+    return event.key?.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey) && !event.repeat;
 }
 
 // The keycaps the search trigger shows for the platform's modifier.
