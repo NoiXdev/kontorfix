@@ -14,6 +14,7 @@ import {
     installCardTitle,
     installCell,
     installCellLapsedNote,
+    installCopyLabel,
     installHeading,
     NO_DEPENDENCIES,
     prerequisiteNote,
@@ -206,5 +207,12 @@ describe('package page labels', () => {
         expect(dependenciesHeading('runtime', 2)).toBe('Abhängigkeiten (2)');
         expect(dependenciesHeading('dev', 0)).toBe('Dev-Abhängigkeiten (0)');
         expect(NO_DEPENDENCIES).toBe('Keine');
+    });
+});
+
+describe('installCopyLabel', () => {
+    it('names what the copy button copies', () => {
+        expect(installCopyLabel('docker')).toBe('Image beziehen kopieren');
+        expect(installCopyLabel('composer')).toBe('Paket installieren kopieren');
     });
 });

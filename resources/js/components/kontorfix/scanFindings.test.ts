@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     FINDINGS_COLUMNS,
+    FINDINGS_TABLE_LABEL,
     findingsHiddenNote,
     findingsToggleLabel,
     hiddenFindings,
@@ -30,9 +31,11 @@ describe('scan findings copy', () => {
         );
     });
 
-    it('labels the toggle with the verdict total', () => {
-        expect(findingsToggleLabel(false, 11)).toBe('11 Fund(e) anzeigen');
+    it('labels the toggle with the verdict total, the noun agreeing', () => {
+        expect(findingsToggleLabel(false, 11)).toBe('11 Funde anzeigen');
+        expect(findingsToggleLabel(false, 1)).toBe('1 Fund anzeigen');
         expect(findingsToggleLabel(true, 11)).toBe('Funde ausblenden');
+        expect(findingsToggleLabel(true, 1)).toBe('Fund ausblenden');
     });
 
     it('counts what a capped list leaves out, never below zero', () => {
@@ -45,5 +48,6 @@ describe('scan findings copy', () => {
     it('heads the table in the established order', () => {
         expect(FINDINGS_COLUMNS).toEqual(['Schweregrad', 'Kennung', 'Paket', 'Installiert', 'Behoben in', 'Bekannt seit']);
         expect(NO_FIX_AVAILABLE).toBe('kein Fix verfügbar');
+        expect(FINDINGS_TABLE_LABEL).toBe('Funde');
     });
 });

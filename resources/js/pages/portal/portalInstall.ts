@@ -46,6 +46,11 @@ export function installCardTitle(type: PortalPackageType): string {
     return type === 'docker' ? 'Image beziehen' : 'Paket installieren';
 }
 
+/** The name of the command's copy button: what it copies, from the card's own title. */
+export function installCopyLabel(type: PortalPackageType): string {
+    return `${installCardTitle(type)} kopieren`;
+}
+
 /**
  * The one line above the command, naming what it assumes (plate 4).
  *

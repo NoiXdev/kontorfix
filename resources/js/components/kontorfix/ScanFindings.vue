@@ -5,6 +5,7 @@ import { Badge, Disclosure, Table, TableBody, TableCell, TableHead, TableHeader,
 import { computed, ref } from 'vue';
 import {
     FINDINGS_COLUMNS,
+    FINDINGS_TABLE_LABEL,
     findingsHiddenNote,
     findingsToggleLabel,
     hiddenFindings,
@@ -89,9 +90,15 @@ const hidden = computed(() => (props.scan ? hiddenFindings(props.scan.findings_t
         <p v-if="scan.stale" class="text-warning-on-wash">{{ scanStaleNote(scan.scanned_at, scan.error) }}</p>
 
         <!-- The panel exists only while open. Its own padding indents the table under the
-             caret; the negative margin pulls the row flush with the chips above. -->
+             caret; the negative margin pulls the row flush with the chips above.
+
+             `w-0 min-w-full` on the table's scroll box: a zero intrinsic width, so the six
+             columns never count towards the width of whatever holds this card (the admin
+             Docker page's table cell would otherwise grow to fit them and push its own
+             columns out of view), while `min-w-full` still fills the space it is given.
+             The box then scrolls the findings sideways inside itself. -->
         <Disclosure v-if="scan.findings.length > 0" v-model:open="open" :summary="findingsToggleLabel(open, scan.findings_total)" class="-mx-2.5">
-            <Table aria-label="Funde" class="text-foreground">
+            <Table :aria-label="FINDINGS_TABLE_LABEL" class="text-foreground" container-class="w-0 min-w-full">
                 <TableHeader>
                     <TableRow>
                         <TableHead v-for="column in FINDINGS_COLUMNS" :key="column">{{ column }}</TableHead>
@@ -105,7 +112,7 @@ const hidden = computed(() => (props.scan ? hiddenFindings(props.scan.findings_t
                         <TableCell class="font-mono">{{ finding.vulnerability_id }}</TableCell>
                         <TableCell class="font-mono">{{ finding.package_name }}</TableCell>
                         <TableCell class="font-mono">{{ finding.installed_version ?? '—' }}</TableCell>
-                        <TableCell :class="finding.fixed_version ? 'font-mono' : 'text-muted-foreground'">
+                        <TableCell :class="finding.fixed_version ? 'font-mono whitespace-normal' : 'whitespace-normal text-muted-foreground'">
                             {{ finding.fixed_version ?? NO_FIX_AVAILABLE }}
                         </TableCell>
                         <TableCell>{{ formatDay(finding.first_seen_at) }}</TableCell>

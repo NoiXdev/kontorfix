@@ -30,10 +30,20 @@ export function scanStaleNote(scannedAt: string | null, error: string | null): s
     return `Letzte erfolgreiche Prüfung: ${scannedAt ?? '—'} — seither ist keine Prüfung mehr gelungen${error ? `: ${error}` : ''}.`;
 }
 
-/** The row that opens and shuts the findings table. `total` is the verdict's, not the list's. */
+/**
+ * The row that opens and shuts the findings table. `total` is the verdict's, not the list's;
+ * the noun agrees with it, as `versionCountLabel` does.
+ */
 export function findingsToggleLabel(open: boolean, total: number): string {
-    return open ? 'Funde ausblenden' : `${total} Fund(e) anzeigen`;
+    if (open) {
+        return total === 1 ? 'Fund ausblenden' : 'Funde ausblenden';
+    }
+
+    return `${total} ${total === 1 ? 'Fund' : 'Funde'} anzeigen`;
 }
+
+/** The findings table's accessible name. */
+export const FINDINGS_TABLE_LABEL = 'Funde';
 
 /** Under a capped list: how many findings it leaves out. */
 export function findingsHiddenNote(hidden: number): string {

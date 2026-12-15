@@ -24,6 +24,7 @@ import {
     abandonedNotice,
     dependenciesHeading,
     installCardTitle,
+    installCopyLabel,
     installHeading,
     NO_DEPENDENCIES,
     prerequisiteNote,
@@ -283,7 +284,7 @@ const dependencyColumns = computed(() =>
                          refuses. -->
                     <div class="grid gap-2">
                         <h3 class="text-sm font-semibold">{{ installCardTitle(props.package.type) }}</h3>
-                        <CodeSnippet :code="props.install" :label="`${installCardTitle(props.package.type)} kopieren`" />
+                        <CodeSnippet :code="props.install" :label="installCopyLabel(props.package.type)" />
                     </div>
                 </template>
                 <!-- The command REPLACES nothing else on the page: the readme, and the list

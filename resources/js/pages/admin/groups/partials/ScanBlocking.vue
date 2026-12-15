@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { createPreviewEngine, type PreviewRequest } from '@/composables/previewEngine';
 import { postPreviewJson } from '@/composables/previewTransport';
+import { formatDay } from '@/lib/dates';
 import { SEVERITY_OPTIONS, severityBadge, type Severity } from '@/lib/severity';
 import { Badge, Callout } from '@noix-dev/brix-vue';
 import { useForm } from '@inertiajs/vue3';
@@ -199,7 +200,7 @@ function save(): void {
                             <span class="text-muted-foreground">{{ artifact.tags.join(', ') || artifact.digest.slice(7, 19) }}</span>
                             <span>{{ artifact.vulnerability_id }}</span>
                             <span class="text-muted-foreground">
-                                {{ artifact.blocked ? 'blockiert sofort' : `blockiert ab ${artifact.blocks_at}` }}
+                                {{ artifact.blocked ? 'blockiert sofort' : `blockiert ab ${formatDay(artifact.blocks_at)}` }}
                             </span>
                         </li>
                     </ul>
