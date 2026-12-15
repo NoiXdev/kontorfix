@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
     abandonedSentence,
     ABANDONMENT_FORM,
+    abbreviateDigest,
     DANGER_ZONE,
     deletePackageDialog,
     dependenciesHeading,
     DIST_TABLE_LABEL,
     distKind,
+    DOCKER_SNIPPET_LABEL,
+    DOCKER_STAT_LABELS,
+    dockerTabs,
     elsewhereNote,
     hasActiveFilters,
     INDEX_COLUMNS,
@@ -21,11 +25,18 @@ import {
     readmeFallback,
     REGISTRY_TABLE_LABEL,
     replacementPlaceholder,
+    SCAN_AWAITING,
+    SCAN_COLUMN,
+    SCAN_GAVE_UP,
+    scanButtonLabel,
     SHARE_FORM,
+    SHARED_SIZE,
     SOURCE_FORM,
     statFigures,
     syncedToast,
     syncFailedToast,
+    TAG_COLUMNS,
+    TAG_TABLE_LABEL,
     tokenLabel,
     tokenState,
     versionCountLabel,
@@ -330,5 +341,42 @@ describe('Verwaltung tab words', () => {
             text: 'Entfernt alle Versionen und Dateien. Builds, die es beziehen, erhalten danach einen 404.',
             action: 'Paket löschen …',
         });
+    });
+});
+
+describe('the Docker repository page', () => {
+    it('names the tabs, with the tag count and "Aufbewahrung" (V29)', () => {
+        expect(dockerTabs(12)[0].label).toBe('Tags (12)');
+        expect(dockerTabs(0)).toEqual([
+            { value: 'tags', label: 'Tags (0)' },
+            { value: 'zugang', label: 'Zugang' },
+            { value: 'registries', label: 'Registries' },
+            { value: 'aufbewahrung', label: 'Aufbewahrung' },
+            { value: 'aktivitaet', label: 'Aktivität' },
+            { value: 'verwaltung', label: 'Verwaltung' },
+        ]);
+    });
+
+    it('abbreviates a digest to its ends, and leaves a short or missing one alone', () => {
+        expect(abbreviateDigest(`sha256:b434${'0'.repeat(56)}b291`)).toBe('sha256:b43400…b291');
+        expect(abbreviateDigest('sha256:abc')).toBe('sha256:abc');
+        expect(abbreviateDigest(null)).toBe('—');
+        expect(abbreviateDigest('')).toBe('—');
+    });
+
+    it("keeps today's tag table words", () => {
+        expect(DOCKER_STAT_LABELS).toEqual({ occupied: 'Belegt', shared: 'Davon geteilt', tags: 'Tags' });
+        expect(TAG_COLUMNS).toEqual(['Tag', 'Digest', 'Plattform', 'Größe', 'Gepusht']);
+        expect(SCAN_COLUMN).toBe('Schwachstellen');
+        expect(TAG_TABLE_LABEL).toBe('Tags');
+        expect(SHARED_SIZE).toBe('— geteilt');
+        expect(DOCKER_SNIPPET_LABEL).toBe('Docker einrichten');
+    });
+
+    it('words the scan trigger and the wait for its answer (V33)', () => {
+        expect(scanButtonLabel(false)).toBe('Jetzt prüfen');
+        expect(scanButtonLabel(true)).toBe('Wird eingereiht …');
+        expect(SCAN_AWAITING).toBe('Wird geprüft … Ergebnis erscheint automatisch.');
+        expect(SCAN_GAVE_UP).toBe('Ergebnis erscheint nach dem Neuladen.');
     });
 });

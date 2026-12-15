@@ -38,6 +38,12 @@ export interface ScanCard {
     // renders (e.g. `pushed_at`) — never the raw `Y-m-d H:i:s` a customer would have to
     // parse themselves.
     scanned_at: string | null;
+    // The exact stamps of the last verdict and of the last failed attempt, never rendered.
+    // The admin Docker page tells a finished rescan from an unchanged card by them: the
+    // relative `scanned_at` moves with the clock, and a rescan writes no `pending` row once
+    // a verdict exists. Null on the portal card, which never polls.
+    scanned_at_exact: string | null;
+    failed_at_exact: string | null;
     stale: boolean;
     error: string | null;
     counts: { critical: number; high: number; medium: number; low: number; unknown: number };

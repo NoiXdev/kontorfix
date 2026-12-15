@@ -1,22 +1,58 @@
 <script setup lang="ts">
 import ActivityTimeline from '@/components/kontorfix/ActivityTimeline.vue';
 import { dockerDomainNote, dockerNoRegistryMessage, dockerSetupSnippet } from '@/components/kontorfix/dockerSetup';
+import RetentionRulesEditor from '@/components/kontorfix/RetentionRulesEditor.vue';
 import ScanFindings, { type ScanCard } from '@/components/kontorfix/ScanFindings.vue';
 import SharedBadge from '@/components/kontorfix/SharedBadge.vue';
 import TypeBadge from '@/components/kontorfix/TypeBadge.vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
+import { Button as LegacyButton } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { SearchableSelect } from '@/components/ui/searchable-select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import AppLayout from '@/layouts/AppLayout.vue';
-import { type BreadcrumbItem } from '@/types';
-import RetentionRulesEditor from '@/components/kontorfix/RetentionRulesEditor.vue';
 import { postRetentionPreview, useRetentionPreview, type RetentionPreviewRequest } from '@/composables/useRetentionPreview';
+import { createScanAwait } from '@/composables/useScanAwait';
+import { useUrlTab } from '@/composables/useUrlTab';
+import AppLayout from '@/layouts/AppLayout.vue';
+import { formatBytes } from '@/lib/bytes';
 import { NO_SPACE_FREED_YET } from '@/pages/admin/retention/policies';
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { computed, ref, watch } from 'vue';
+import { type BreadcrumbItem } from '@/types';
+import { Head, router, usePage } from '@inertiajs/vue3';
+import {
+    Button,
+    Callout,
+    Card,
+    CardContent,
+    CodeSnippet,
+    StatSummary,
+    StatTile,
+    Table,
+    TableBody,
+    TableCell,
+    TableEmpty,
+    TableHead,
+    TableHeader,
+    TableRow,
+    Tabs,
+} from '@noix-dev/brix-vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
+import {
+    abandonedSentence,
+    abbreviateDigest,
+    DOCKER_SNIPPET_LABEL,
+    DOCKER_STAT_LABELS,
+    dockerTabs,
+    PACKAGE_TABS_LABEL,
+    REPLACEMENT_LEAD,
+    SCAN_AWAITING,
+    SCAN_COLUMN,
+    SCAN_GAVE_UP,
+    scanButtonLabel,
+    SHARED_SIZE,
+    TAG_COLUMNS,
+    TAG_TABLE_LABEL,
+    type DockerTab,
+} from './adminPackages';
+import PackageAdministration from './partials/PackageAdministration.vue';
+import PackageRegistries from './partials/PackageRegistries.vue';
 
 interface DockerPackage {
     id: string;
@@ -128,24 +164,63 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: props.package.name, href: route('admin.packages.show', props.package.id) },
 ];
 
-// --- Scanning: one manifest at a time, addressed by digest (see Admin\ScanController::store()). ---
-const scanningDigest = ref<string | null>(null);
+// --- Tabs, in the URL (V25). Every viewer of this page manages the repository. ---
+const tabs = computed(() => dockerTabs(props.tags.length));
 
-function scanNow(digest: string | null) {
-    if (digest === null) {
+const tab = useUrlTab<DockerTab>(() => tabs.value.map((t) => t.value), 'tags');
+
+// --- Scanning: one manifest at a time, addressed by digest (see Admin\ScanController::store()). ---
+const queueingDigest = ref<string | null>(null);
+
+// After „Jetzt prüfen“ the cell waits for the verdict without a reload (V33): a partial reload
+// of `scans` only, with backoff. It reads the page's props rather than this component's, which
+// follow only on the next render. A partial reload carries no flash, so it never toasts.
+const page = usePage<{ scans: Record<string, ScanCard> }>();
+
+const scanAwait = createScanAwait({
+    reload: () =>
+        new Promise<void>((resolve) => {
+            router.reload({ only: ['scans'], onFinish: () => resolve(), onCancel: () => resolve() });
+        }),
+    read: (manifestId) => page.props.scans[manifestId] ?? null,
+});
+
+onUnmounted(() => scanAwait.stop());
+
+function scanState(tag: TagRow) {
+    return tag.manifest_id === null ? 'idle' : scanAwait.state(tag.manifest_id);
+}
+
+function scanNow(tag: TagRow) {
+    if (tag.digest === null) {
         return;
     }
 
-    scanningDigest.value = digest;
+    // The card before the trigger: a fast scanner may have answered by the time the POST
+    // returns, and the wait then ends at once.
+    const manifestId = tag.manifest_id;
+    const baseline = scanFor(tag);
+
+    queueingDigest.value = tag.digest;
 
     router.post(
         route('admin.packages.scan', props.package.id),
-        { digest },
-        { preserveScroll: true, onFinish: () => (scanningDigest.value = null) },
+        { digest: tag.digest },
+        {
+            preserveScroll: true,
+            // Only an accepted trigger waits: a refused one (422 `digest`, 409 scanner off)
+            // starts no polling.
+            onSuccess: () => {
+                if (manifestId !== null) {
+                    scanAwait.start(manifestId, baseline);
+                }
+            },
+            onFinish: () => (queueingDigest.value = null),
+        },
     );
 }
 
-// --- Retention card state ---
+// --- Retention card state (Task 10 rebuilds it) ---
 
 const retentionOptions = computed(() => [
     { value: '', label: 'Instanz-Vorgabe (keine eigene Richtlinie)' },
@@ -293,34 +368,6 @@ function applyRetention() {
     );
 }
 
-// Binary units, spelled correctly (MiB, not MB for a division by 1024) — the mockups this
-// page implements use them throughout, and this page has no legacy formatBytes() to stay
-// consistent with the way Show.vue does.
-function formatBytes(bytes: number | null | undefined): string {
-    if (bytes === null || bytes === undefined) {
-        return '—';
-    }
-    const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
-    let value = bytes;
-    let i = 0;
-    while (value >= 1024 && i < units.length - 1) {
-        value /= 1024;
-        i++;
-    }
-    return `${value.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
-}
-
-function abbreviateDigest(digest: string | null): string {
-    if (!digest) {
-        return '—';
-    }
-    const [algorithm, hex] = digest.split(':');
-    if (!hex || hex.length <= 12) {
-        return digest;
-    }
-    return `${algorithm}:${hex.slice(0, 6)}…${hex.slice(-4)}`;
-}
-
 // The same commands and the same note RegistrySetup.vue renders for the registry-level
 // Einrichtung tab, out of the same module — so the wording cannot drift between the two
 // surfaces that both describe one registry's address.
@@ -333,41 +380,6 @@ const accessSnippet = computed(() =>
 const accessNote = computed(() => (props.access.host && !props.access.has_domain ? dockerDomainNote('operator') : null));
 // The one case with no address at all.
 const accessMissingMessage = computed(() => (props.access.host ? null : dockerNoRegistryMessage()));
-
-// --- Abandonment ---
-const isAbandoned = computed(() => props.package.abandoned_at !== null);
-
-const abandonmentForm = useForm({
-    abandoned: isAbandoned.value,
-    replacement_package: props.package.replacement_package ?? '',
-    abandonment_reason: props.package.abandonment_reason ?? '',
-});
-
-function onAbandonedToggle() {
-    if (!abandonmentForm.abandoned) {
-        abandonmentForm.replacement_package = '';
-        abandonmentForm.abandonment_reason = '';
-    }
-}
-
-watch(() => abandonmentForm.abandoned, onAbandonedToggle);
-
-function saveAbandonment() {
-    abandonmentForm
-        .transform((d) => ({
-            abandoned: d.abandoned,
-            replacement_package: d.abandoned ? d.replacement_package || null : null,
-            abandonment_reason: d.abandoned ? d.abandonment_reason || null : null,
-        }))
-        .put(route('admin.packages.abandonment', props.package.id), { preserveScroll: true });
-}
-
-// --- Shared ---
-const sharedForm = useForm({ shared: props.package.shared });
-
-function saveShared() {
-    sharedForm.put(route('admin.packages.shared', props.package.id), { preserveScroll: true });
-}
 </script>
 
 <template>
@@ -375,417 +387,312 @@ function saveShared() {
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-6 p-4">
-            <div class="flex flex-col gap-3">
+            <header class="flex flex-col gap-3">
                 <div class="flex flex-wrap items-center gap-3">
-                    <h1 class="font-mono text-2xl font-semibold">{{ props.package.name }}</h1>
+                    <h1 class="font-mono text-2xl font-semibold break-words">{{ props.package.name }}</h1>
                     <TypeBadge type="docker" />
                     <SharedBadge v-if="props.package.shared" />
                 </div>
                 <p v-if="props.package.description" class="max-w-2xl text-sm text-muted-foreground">
                     {{ props.package.description }}
                 </p>
-            </div>
+            </header>
 
-            <div
-                v-if="isAbandoned"
-                class="flex flex-col gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400"
-            >
-                <span>
-                    Dieses Paket ist seit {{ props.package.abandoned_at }} als verwaist markiert.
+            <Callout v-if="props.package.abandoned_at" tone="warning">
+                <p>
+                    {{ abandonedSentence(props.package.abandoned_at) }}
                     <template v-if="props.package.replacement_package">
-                        Empfohlener Ersatz: <strong>{{ props.package.replacement_package }}</strong
+                        {{ REPLACEMENT_LEAD }} <strong class="font-mono">{{ props.package.replacement_package }}</strong
                         >.
                     </template>
-                </span>
-                <span v-if="props.package.abandonment_reason">{{ props.package.abandonment_reason }}</span>
-            </div>
+                </p>
+                <p v-if="props.package.abandonment_reason">{{ props.package.abandonment_reason }}</p>
+            </Callout>
 
-            <Tabs default-value="tags">
-                <TabsList>
-                    <TabsTrigger value="tags">Tags ({{ props.tags.length }})</TabsTrigger>
-                    <TabsTrigger value="zugang">Zugang</TabsTrigger>
-                    <TabsTrigger value="registries">Registries</TabsTrigger>
-                    <TabsTrigger value="retention">Retention</TabsTrigger>
-                    <TabsTrigger value="aktivitaet">Aktivität</TabsTrigger>
-                    <TabsTrigger value="verwaltung">Verwaltung</TabsTrigger>
-                </TabsList>
+            <Tabs :items="tabs" :model-value="tab" kind="tabs" :list-label="PACKAGE_TABS_LABEL" @update:model-value="tab = $event as DockerTab">
+                <template #tags>
+                    <section class="flex flex-col gap-4 pt-4">
+                        <StatSummary class="w-fit">
+                            <StatTile size="summary" :label="DOCKER_STAT_LABELS.occupied" :value="formatBytes(props.stats.occupied_bytes)" />
+                            <StatTile size="summary" :label="DOCKER_STAT_LABELS.shared" :value="formatBytes(props.stats.shared_bytes)" />
+                            <StatTile size="summary" :label="DOCKER_STAT_LABELS.tags" :value="String(props.stats.tag_count)" />
+                        </StatSummary>
 
-                <TabsContent value="tags">
-                    <section class="flex flex-col gap-3">
-                        <!-- Two figures, because two questions (plate 2's note): "belegt" is
-                             every manifest this repository holds, each counted once. "davon
-                             geteilt" is the part of that total belonging to a manifest more
-                             than one tag names — never invented from a per-tag share. -->
-                        <div class="flex flex-wrap gap-6 rounded-xl border border-sidebar-border/70 p-4 dark:border-sidebar-border">
-                            <div>
-                                <div class="text-xs text-muted-foreground">Belegt</div>
-                                <div class="text-lg font-semibold">{{ formatBytes(props.stats.occupied_bytes) }}</div>
-                            </div>
-                            <div>
-                                <div class="text-xs text-muted-foreground">Davon geteilt</div>
-                                <div class="text-lg font-semibold">{{ formatBytes(props.stats.shared_bytes) }}</div>
-                            </div>
-                            <div>
-                                <div class="text-xs text-muted-foreground">Tags</div>
-                                <div class="text-lg font-semibold">{{ props.stats.tag_count }}</div>
-                            </div>
-                        </div>
-
-                        <div class="overflow-x-auto rounded-xl border border-sidebar-border/70 dark:border-sidebar-border">
-                            <table class="w-full text-left text-sm">
-                                <thead class="border-b border-sidebar-border/70 bg-muted/50 dark:border-sidebar-border">
-                                    <tr>
-                                        <th class="px-4 py-3 font-medium">Tag</th>
-                                        <th class="px-4 py-3 font-medium">Digest</th>
-                                        <th class="px-4 py-3 font-medium">Plattform</th>
-                                        <th class="px-4 py-3 text-right font-medium">Größe</th>
-                                        <th class="px-4 py-3 font-medium">Gepusht</th>
-                                        <th v-if="props.scan_enabled" class="px-4 py-3 font-medium">Schwachstellen</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr
-                                        v-for="tag in props.tags"
-                                        :key="tag.name"
-                                        class="border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border"
-                                    >
-                                        <td class="px-4 py-3 font-mono">{{ tag.name }}</td>
-                                        <td class="px-4 py-3 font-mono text-xs text-muted-foreground">{{ abbreviateDigest(tag.digest) }}</td>
-                                        <td class="px-4 py-3 font-mono text-xs text-muted-foreground">{{ tag.platform ?? '—' }}</td>
-                                        <td class="px-4 py-3 text-right font-mono">
-                                            <template v-if="tag.shared">
-                                                <span class="text-muted-foreground">— geteilt</span>
-                                            </template>
+                        <div class="rounded-xl border border-border bg-card px-2">
+                            <Table :aria-label="TAG_TABLE_LABEL">
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead v-for="(column, i) in TAG_COLUMNS" :key="column" :class="i === 3 ? 'text-right' : undefined">
+                                            {{ column }}
+                                        </TableHead>
+                                        <TableHead v-if="props.scan_enabled">{{ SCAN_COLUMN }}</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    <TableRow v-for="tag in props.tags" :key="tag.name" class="align-top">
+                                        <TableCell class="font-mono break-words whitespace-normal">{{ tag.name }}</TableCell>
+                                        <TableCell class="font-mono text-xs text-muted-foreground">{{ abbreviateDigest(tag.digest) }}</TableCell>
+                                        <TableCell class="font-mono text-xs text-muted-foreground">{{ tag.platform ?? '—' }}</TableCell>
+                                        <TableCell class="text-right font-mono">
+                                            <span v-if="tag.shared" class="text-muted-foreground">{{ SHARED_SIZE }}</span>
                                             <template v-else>{{ formatBytes(tag.size_bytes) }}</template>
-                                        </td>
-                                        <td class="px-4 py-3 text-muted-foreground">{{ tag.pushed_at ?? '—' }}</td>
-                                        <td v-if="props.scan_enabled" class="px-4 py-3">
-                                            <div class="flex flex-col gap-2">
-                                                <ScanFindings :scan="scanFor(tag)" />
+                                        </TableCell>
+                                        <TableCell class="text-muted-foreground">{{ tag.pushed_at ?? '—' }}</TableCell>
+                                        <TableCell v-if="props.scan_enabled" class="min-w-64 break-words whitespace-normal">
+                                            <div class="flex flex-col">
+                                                <!-- While the page waits, the old verdict would read as the new one. -->
+                                                <ScanFindings v-if="scanState(tag) !== 'awaiting'" :scan="scanFor(tag)" />
+                                                <!-- Always in the tree, so the sentence is announced when it appears. -->
+                                                <p role="status" class="text-sm text-muted-foreground">
+                                                    <span v-if="scanState(tag) === 'awaiting'" class="block">{{ SCAN_AWAITING }}</span>
+                                                    <span v-else-if="scanState(tag) === 'gave_up'" class="mt-2 block">{{ SCAN_GAVE_UP }}</span>
+                                                </p>
                                                 <Button
+                                                    type="button"
                                                     variant="outline"
                                                     size="sm"
-                                                    class="w-fit"
-                                                    :disabled="tag.digest === null || scanningDigest === tag.digest"
-                                                    @click="scanNow(tag.digest)"
+                                                    class="mt-2 w-fit"
+                                                    :loading="queueingDigest === tag.digest"
+                                                    :disabled="tag.digest === null || scanState(tag) === 'awaiting'"
+                                                    @click="scanNow(tag)"
                                                 >
-                                                    {{ scanningDigest === tag.digest ? 'Wird eingereiht …' : 'Jetzt prüfen' }}
+                                                    {{ scanButtonLabel(queueingDigest === tag.digest) }}
                                                 </Button>
                                             </div>
-                                        </td>
-                                    </tr>
-                                    <tr v-if="props.tags.length === 0">
-                                        <td :colspan="props.scan_enabled ? 6 : 5" class="px-4 py-8 text-center text-muted-foreground">
-                                            Noch keine Tags gepusht (via <code>docker push</code>).
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
+                                        </TableCell>
+                                    </TableRow>
+                                    <TableEmpty
+                                        v-if="props.tags.length === 0"
+                                        :colspan="TAG_COLUMNS.length + (props.scan_enabled ? 1 : 0)"
+                                        class="text-muted-foreground"
+                                    >
+                                        Noch keine Tags gepusht (via <code>docker push</code>).
+                                    </TableEmpty>
+                                </TableBody>
+                            </Table>
                         </div>
                     </section>
-                </TabsContent>
+                </template>
 
-                <TabsContent value="zugang">
-                    <div class="rounded-xl border border-sidebar-border/70 dark:border-sidebar-border">
-                        <div class="border-b border-sidebar-border/70 px-4 py-3 font-medium dark:border-sidebar-border">Docker einrichten</div>
-                        <pre v-if="accessSnippet" class="overflow-x-auto px-4 py-3 font-mono text-sm">{{ accessSnippet }}</pre>
+                <template #zugang>
+                    <div class="flex flex-col gap-3 pt-4">
+                        <CodeSnippet v-if="accessSnippet" :code="accessSnippet" :label="DOCKER_SNIPPET_LABEL" />
+                        <p v-if="accessNote" class="max-w-2xl text-sm text-muted-foreground">{{ accessNote }}</p>
                         <p
-                            v-if="accessNote"
-                            class="border-t border-sidebar-border/70 px-4 py-3 text-sm text-muted-foreground dark:border-sidebar-border"
+                            v-if="accessMissingMessage"
+                            class="rounded-xl border border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground"
                         >
-                            {{ accessNote }}
+                            {{ accessMissingMessage }}
                         </p>
-                        <p v-if="accessMissingMessage" class="px-4 py-3 text-sm text-muted-foreground">{{ accessMissingMessage }}</p>
                     </div>
-                </TabsContent>
+                </template>
 
-                <TabsContent value="registries">
-                    <section class="flex flex-col gap-3">
-                        <div class="overflow-x-auto rounded-xl border border-sidebar-border/70 dark:border-sidebar-border">
-                            <table class="w-full text-left text-sm">
-                                <thead class="border-b border-sidebar-border/70 bg-muted/50 dark:border-sidebar-border">
-                                    <tr>
-                                        <th class="px-4 py-3 font-medium">Name</th>
-                                        <th class="px-4 py-3 font-medium">Pfad</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr
-                                        v-for="group in props.groups"
-                                        :key="group.id"
-                                        class="border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border"
-                                    >
-                                        <td class="px-4 py-3">
-                                            <Link :href="route('admin.groups.index')" class="hover:underline">{{ group.name }}</Link>
-                                        </td>
-                                        <td class="px-4 py-3 font-mono text-xs text-muted-foreground">{{ group.url_path }}</td>
-                                    </tr>
-                                    <tr
-                                        v-if="props.sharedElsewhere > 0"
-                                        class="border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border"
-                                    >
-                                        <td colspan="2" class="px-4 py-3 text-muted-foreground">
-                                            Zusätzlich in {{ props.sharedElsewhere }} Registry(s) außerhalb Ihres Bereichs.
-                                        </td>
-                                    </tr>
-                                    <tr v-if="props.groups.length === 0 && props.sharedElsewhere === 0">
-                                        <td colspan="2" class="px-4 py-8 text-center text-muted-foreground">Keiner Registry zugeordnet.</td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </section>
-                </TabsContent>
-
-                <TabsContent value="retention">
-                    <div class="flex max-w-3xl flex-col gap-4 rounded-xl border border-sidebar-border/70 p-4 dark:border-sidebar-border">
-                        <div v-if="props.retention.label" class="text-sm">
-                            <span class="font-medium">{{ props.retention.label }}</span>
-                            <span class="ml-2 text-xs text-muted-foreground">
-                                {{
-                                    props.retention.tier === 'inline'
-                                        ? 'eigene Regeln, nur dieses Repository'
-                                        : props.retention.tier === 'package'
-                                          ? 'diesem Repository zugewiesen'
-                                          : 'geerbt von der Instanz-Vorgabe'
-                                }}
-                            </span>
-                            <ul class="mt-2 list-inside list-disc text-muted-foreground">
-                                <li v-for="rule in props.retention.rules" :key="rule">{{ rule }}</li>
-                            </ul>
-                        </div>
-                        <p v-else class="text-sm text-muted-foreground">
-                            Keine Richtlinie aufgelöst — es wird nichts entfernt. Alle Tags bleiben, bis eine Richtlinie zugewiesen oder eine
-                            Instanz-Vorgabe gesetzt wird.
-                        </p>
-
-                        <div v-if="props.retention.can_assign" class="space-y-4 border-t border-sidebar-border/70 pt-4 dark:border-sidebar-border">
-                            <div class="flex items-end gap-3">
-                                <div class="grid w-72 gap-1">
-                                    <label class="text-xs font-medium" for="retention-policy">Richtlinie</label>
-                                    <SearchableSelect id="retention-policy" v-model="selectedPolicy" :options="retentionOptions" />
-                                </div>
-                                <Button variant="outline" :disabled="savingPolicy" @click="saveRetentionPolicy">Zuweisen</Button>
-                            </div>
-
-                            <!-- Inline rules win over everything (tier 0): stated where they are edited. -->
-                            <div class="space-y-3">
-                                <div class="flex items-center gap-3">
-                                    <Button variant="outline" size="sm" @click="editingInline = !editingInline">
-                                        {{
-                                            editingInline
-                                                ? 'Eigene Regeln ausblenden'
-                                                : props.retention.inline_rules
-                                                  ? 'Eigene Regeln bearbeiten'
-                                                  : 'Eigene Regeln anlegen'
-                                        }}
-                                    </Button>
-                                    <p class="text-xs text-muted-foreground">
-                                        Eigene Regeln gelten nur für dieses Repository und gehen jeder Richtlinie vor.
-                                    </p>
-                                </div>
-
-                                <template v-if="editingInline">
-                                    <RetentionRulesEditor v-model="inlineRules" :rule-types="props.retention.rule_types" compact />
-                                    <div class="flex items-center gap-3">
-                                        <Button :disabled="savingInline || !inlineSavable" @click="saveInlineRules">Eigene Regeln speichern</Button>
-                                        <Button
-                                            v-if="props.retention.inline_rules"
-                                            variant="outline"
-                                            :disabled="savingInline"
-                                            @click="clearInlineRules"
-                                        >
-                                            Eigene Regeln entfernen
-                                        </Button>
-                                        <p v-if="!inlineSavable" class="text-xs text-muted-foreground">
-                                            Mindestens eine Behalte-Regel oder die Ungetaggt-Regel ist nötig.
-                                        </p>
-                                    </div>
-                                    <p v-if="inlineRulesError" class="text-sm text-destructive">{{ inlineRulesError }}</p>
-
-                                    <!-- The unsaved rules above, evaluated live against this repository — visually apart
-                                         from the saved-state dry run further down, which still reflects what is stored. -->
-                                    <div class="space-y-2 rounded-lg border border-dashed border-copper/50 bg-copper/5 p-3">
-                                        <p class="text-xs font-medium text-muted-foreground">
-                                            Vorschau (ungespeichert) {{ inlinePreviewLoading ? '— läuft …' : '' }}
-                                        </p>
-
-                                        <ul v-if="inlinePreviewSummary.length > 0" class="list-inside list-disc text-sm text-muted-foreground">
-                                            <li v-for="line in inlinePreviewSummary" :key="line">{{ line }}</li>
-                                        </ul>
-
-                                        <p v-if="inlinePreviewError" class="text-sm text-destructive">{{ inlinePreviewError }}</p>
-
-                                        <table v-if="inlinePreviewTags" class="w-full text-sm">
-                                            <thead>
-                                                <tr class="border-b border-sidebar-border/70 text-left dark:border-sidebar-border">
-                                                    <th class="py-2 pr-4 font-medium">Tag</th>
-                                                    <th class="py-2 pr-4 font-medium">Gepusht</th>
-                                                    <th class="py-2 pr-4 font-medium">Entscheidung</th>
-                                                    <th class="py-2 font-medium">Begründung</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                <tr
-                                                    v-for="tag in inlinePreviewTags"
-                                                    :key="tag.name"
-                                                    class="border-b border-sidebar-border/40 last:border-b-0 dark:border-sidebar-border/40"
-                                                >
-                                                    <td class="py-2 pr-4 font-mono">{{ tag.name }}</td>
-                                                    <td class="py-2 pr-4 text-muted-foreground">{{ tag.pushed_at ?? '—' }}</td>
-                                                    <td class="py-2 pr-4">
-                                                        <span v-if="tag.keep" class="text-emerald-600 dark:text-emerald-400">bleibt</span>
-                                                        <span v-else class="text-destructive">wird entfernt</span>
-                                                    </td>
-                                                    <td class="py-2 text-muted-foreground">{{ tag.reason ?? '—' }}</td>
-                                                </tr>
-                                                <tr v-if="inlinePreviewTags.length === 0">
-                                                    <td colspan="4" class="py-2 text-muted-foreground">Dieses Repository hat keine Tags.</td>
-                                                </tr>
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </template>
-                            </div>
-                        </div>
-
-                        <div v-if="props.retention.dry_run" class="border-t border-sidebar-border/70 pt-4 dark:border-sidebar-border">
-                            <div class="mb-2 flex items-center justify-between">
-                                <p class="text-sm">
-                                    Nächster Lauf:
-                                    <span class="font-medium text-destructive">{{ props.retention.dry_run.removed_count }}</span> Tag(s) würden
-                                    entfernt, {{ props.retention.dry_run.kept_count }} bleiben.
-                                </p>
-                                <Button
-                                    v-if="props.retention.can_assign"
-                                    variant="destructive"
-                                    size="sm"
-                                    :disabled="props.retention.dry_run.removed_count === 0"
-                                    @click="retentionConfirmOpen = true"
-                                >
-                                    Jetzt anwenden
-                                </Button>
-                            </div>
-                            <table class="w-full text-sm">
-                                <thead>
-                                    <tr class="border-b border-sidebar-border/70 text-left dark:border-sidebar-border">
-                                        <th class="py-2 pr-4 font-medium">Tag</th>
-                                        <th class="py-2 pr-4 font-medium">Gepusht</th>
-                                        <th class="py-2 pr-4 font-medium">Entscheidung</th>
-                                        <th class="py-2 font-medium">Begründung</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr
-                                        v-for="tag in props.retention.dry_run.tags"
-                                        :key="tag.name"
-                                        class="border-b border-sidebar-border/40 last:border-b-0 dark:border-sidebar-border/40"
-                                    >
-                                        <td class="py-2 pr-4 font-mono">{{ tag.name }}</td>
-                                        <td class="py-2 pr-4 text-muted-foreground">{{ tag.pushed_at ?? '—' }}</td>
-                                        <td class="py-2 pr-4">
-                                            <span v-if="tag.keep" class="text-emerald-600 dark:text-emerald-400">bleibt</span>
-                                            <span v-else class="text-destructive">wird entfernt</span>
-                                        </td>
-                                        <td class="py-2 text-muted-foreground">{{ tag.reason ?? '—' }}</td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
+                <template #registries>
+                    <div class="pt-4">
+                        <PackageRegistries :groups="props.groups" :shared-elsewhere="props.sharedElsewhere" />
                     </div>
+                </template>
 
-                    <Dialog v-model:open="retentionConfirmOpen">
-                        <DialogContent>
-                            <DialogHeader>
-                                <DialogTitle>Retention auf „{{ props.package.name }}“ anwenden?</DialogTitle>
-                            </DialogHeader>
-                            <p class="text-sm">
-                                {{ props.retention.dry_run?.removed_count ?? 0 }} Tag(s) werden entfernt. Beim Anwenden wird neu ausgewertet.
-                            </p>
-                            <p class="text-sm text-muted-foreground">{{ NO_SPACE_FREED_YET }}</p>
-                            <DialogFooter>
-                                <Button variant="outline" :disabled="applyingRetention" @click="retentionConfirmOpen = false">Abbrechen</Button>
-                                <Button variant="destructive" :disabled="applyingRetention" @click="applyRetention">
-                                    {{ applyingRetention ? 'Läuft …' : 'Anwenden' }}
-                                </Button>
-                            </DialogFooter>
-                        </DialogContent>
-                    </Dialog>
-                </TabsContent>
-
-                <TabsContent value="aktivitaet">
-                    <div class="rounded-xl border border-sidebar-border/70 p-4 dark:border-sidebar-border">
-                        <ActivityTimeline :activities="props.activities" compact />
-                    </div>
-                </TabsContent>
-
-                <TabsContent value="verwaltung">
-                    <form
-                        class="flex max-w-xl flex-col gap-4 rounded-xl border border-sidebar-border/70 p-4 dark:border-sidebar-border"
-                        @submit.prevent="saveAbandonment"
-                    >
-                        <label class="flex items-center gap-2 text-sm">
-                            <Switch v-model="abandonmentForm.abandoned" />
-                            Paket als verwaist markieren
-                        </label>
-
-                        <template v-if="abandonmentForm.abandoned">
-                            <div class="grid gap-2">
-                                <label class="text-sm font-medium" for="abandon_replacement">Empfohlener Ersatz (optional)</label>
-                                <Input
-                                    id="abandon_replacement"
-                                    v-model="abandonmentForm.replacement_package"
-                                    placeholder="registry.example.com/team/bild"
-                                    autocomplete="off"
-                                    class="font-mono"
-                                />
-                                <p v-if="abandonmentForm.errors.replacement_package" class="text-sm text-destructive">
-                                    {{ abandonmentForm.errors.replacement_package }}
-                                </p>
-                            </div>
-
-                            <div class="grid gap-2">
-                                <label class="text-sm font-medium" for="abandon_reason">Begründung (optional)</label>
-                                <textarea
-                                    id="abandon_reason"
-                                    v-model="abandonmentForm.abandonment_reason"
-                                    rows="3"
-                                    placeholder="Wird nicht mehr gepflegt, siehe …"
-                                    class="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden"
-                                />
-                                <p v-if="abandonmentForm.errors.abandonment_reason" class="text-sm text-destructive">
-                                    {{ abandonmentForm.errors.abandonment_reason }}
-                                </p>
-                            </div>
-                        </template>
-
-                        <div>
-                            <Button type="submit" :disabled="abandonmentForm.processing">Speichern</Button>
-                        </div>
-                    </form>
-
-                    <form
-                        v-if="props.canSharePackages"
-                        class="mt-4 flex max-w-xl flex-col gap-4 rounded-xl border border-sidebar-border/70 p-4 dark:border-sidebar-border"
-                        @submit.prevent="saveShared"
-                    >
-                        <label class="flex items-start gap-2 text-sm">
-                            <Switch v-model="sharedForm.shared" class="mt-1" />
-                            <span>
-                                Für andere Organisationen freigeben
-                                <span class="block text-xs text-muted-foreground">
-                                    Ein geteiltes Paket kann jeder Registry der Instanz zugeordnet werden, nicht nur denen der besitzenden
-                                    Organisation. Nur für Pakete der Betreiber-Organisation möglich.
+                <template #aufbewahrung>
+                    <div class="pt-4">
+                        <div class="flex max-w-3xl flex-col gap-4 rounded-xl border border-sidebar-border/70 p-4 dark:border-sidebar-border">
+                            <div v-if="props.retention.label" class="text-sm">
+                                <span class="font-medium">{{ props.retention.label }}</span>
+                                <span class="ml-2 text-xs text-muted-foreground">
+                                    {{
+                                        props.retention.tier === 'inline'
+                                            ? 'eigene Regeln, nur dieses Repository'
+                                            : props.retention.tier === 'package'
+                                              ? 'diesem Repository zugewiesen'
+                                              : 'geerbt von der Instanz-Vorgabe'
+                                    }}
                                 </span>
-                            </span>
-                        </label>
-                        <p v-if="sharedForm.errors.shared" class="text-sm text-destructive">{{ sharedForm.errors.shared }}</p>
+                                <ul class="mt-2 list-inside list-disc text-muted-foreground">
+                                    <li v-for="rule in props.retention.rules" :key="rule">{{ rule }}</li>
+                                </ul>
+                            </div>
+                            <p v-else class="text-sm text-muted-foreground">
+                                Keine Richtlinie aufgelöst — es wird nichts entfernt. Alle Tags bleiben, bis eine Richtlinie zugewiesen oder eine
+                                Instanz-Vorgabe gesetzt wird.
+                            </p>
 
-                        <div>
-                            <Button type="submit" :disabled="sharedForm.processing">Speichern</Button>
+                            <div
+                                v-if="props.retention.can_assign"
+                                class="space-y-4 border-t border-sidebar-border/70 pt-4 dark:border-sidebar-border"
+                            >
+                                <div class="flex items-end gap-3">
+                                    <div class="grid w-72 gap-1">
+                                        <label class="text-xs font-medium" for="retention-policy">Richtlinie</label>
+                                        <SearchableSelect id="retention-policy" v-model="selectedPolicy" :options="retentionOptions" />
+                                    </div>
+                                    <LegacyButton variant="outline" :disabled="savingPolicy" @click="saveRetentionPolicy">Zuweisen</LegacyButton>
+                                </div>
+
+                                <!-- Inline rules win over everything (tier 0): stated where they are edited. -->
+                                <div class="space-y-3">
+                                    <div class="flex items-center gap-3">
+                                        <LegacyButton variant="outline" size="sm" @click="editingInline = !editingInline">
+                                            {{
+                                                editingInline
+                                                    ? 'Eigene Regeln ausblenden'
+                                                    : props.retention.inline_rules
+                                                      ? 'Eigene Regeln bearbeiten'
+                                                      : 'Eigene Regeln anlegen'
+                                            }}
+                                        </LegacyButton>
+                                        <p class="text-xs text-muted-foreground">
+                                            Eigene Regeln gelten nur für dieses Repository und gehen jeder Richtlinie vor.
+                                        </p>
+                                    </div>
+
+                                    <template v-if="editingInline">
+                                        <RetentionRulesEditor v-model="inlineRules" :rule-types="props.retention.rule_types" compact />
+                                        <div class="flex items-center gap-3">
+                                            <LegacyButton :disabled="savingInline || !inlineSavable" @click="saveInlineRules"
+                                                >Eigene Regeln speichern</LegacyButton
+                                            >
+                                            <LegacyButton
+                                                v-if="props.retention.inline_rules"
+                                                variant="outline"
+                                                :disabled="savingInline"
+                                                @click="clearInlineRules"
+                                            >
+                                                Eigene Regeln entfernen
+                                            </LegacyButton>
+                                            <p v-if="!inlineSavable" class="text-xs text-muted-foreground">
+                                                Mindestens eine Behalte-Regel oder die Ungetaggt-Regel ist nötig.
+                                            </p>
+                                        </div>
+                                        <p v-if="inlineRulesError" class="text-sm text-destructive">{{ inlineRulesError }}</p>
+
+                                        <!-- The unsaved rules above, evaluated live against this repository — visually apart
+                                             from the saved-state dry run further down, which still reflects what is stored. -->
+                                        <div class="space-y-2 rounded-lg border border-dashed border-copper/50 bg-copper/5 p-3">
+                                            <p class="text-xs font-medium text-muted-foreground">
+                                                Vorschau (ungespeichert) {{ inlinePreviewLoading ? '— läuft …' : '' }}
+                                            </p>
+
+                                            <ul v-if="inlinePreviewSummary.length > 0" class="list-inside list-disc text-sm text-muted-foreground">
+                                                <li v-for="line in inlinePreviewSummary" :key="line">{{ line }}</li>
+                                            </ul>
+
+                                            <p v-if="inlinePreviewError" class="text-sm text-destructive">{{ inlinePreviewError }}</p>
+
+                                            <table v-if="inlinePreviewTags" class="w-full text-sm">
+                                                <thead>
+                                                    <tr class="border-b border-sidebar-border/70 text-left dark:border-sidebar-border">
+                                                        <th class="py-2 pr-4 font-medium">Tag</th>
+                                                        <th class="py-2 pr-4 font-medium">Gepusht</th>
+                                                        <th class="py-2 pr-4 font-medium">Entscheidung</th>
+                                                        <th class="py-2 font-medium">Begründung</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    <tr
+                                                        v-for="tag in inlinePreviewTags"
+                                                        :key="tag.name"
+                                                        class="border-b border-sidebar-border/40 last:border-b-0 dark:border-sidebar-border/40"
+                                                    >
+                                                        <td class="py-2 pr-4 font-mono">{{ tag.name }}</td>
+                                                        <td class="py-2 pr-4 text-muted-foreground">{{ tag.pushed_at ?? '—' }}</td>
+                                                        <td class="py-2 pr-4">
+                                                            <span v-if="tag.keep" class="text-emerald-600 dark:text-emerald-400">bleibt</span>
+                                                            <span v-else class="text-destructive">wird entfernt</span>
+                                                        </td>
+                                                        <td class="py-2 text-muted-foreground">{{ tag.reason ?? '—' }}</td>
+                                                    </tr>
+                                                    <tr v-if="inlinePreviewTags.length === 0">
+                                                        <td colspan="4" class="py-2 text-muted-foreground">Dieses Repository hat keine Tags.</td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <div v-if="props.retention.dry_run" class="border-t border-sidebar-border/70 pt-4 dark:border-sidebar-border">
+                                <div class="mb-2 flex items-center justify-between">
+                                    <p class="text-sm">
+                                        Nächster Lauf:
+                                        <span class="font-medium text-destructive">{{ props.retention.dry_run.removed_count }}</span> Tag(s) würden
+                                        entfernt, {{ props.retention.dry_run.kept_count }} bleiben.
+                                    </p>
+                                    <LegacyButton
+                                        v-if="props.retention.can_assign"
+                                        variant="destructive"
+                                        size="sm"
+                                        :disabled="props.retention.dry_run.removed_count === 0"
+                                        @click="retentionConfirmOpen = true"
+                                    >
+                                        Jetzt anwenden
+                                    </LegacyButton>
+                                </div>
+                                <table class="w-full text-sm">
+                                    <thead>
+                                        <tr class="border-b border-sidebar-border/70 text-left dark:border-sidebar-border">
+                                            <th class="py-2 pr-4 font-medium">Tag</th>
+                                            <th class="py-2 pr-4 font-medium">Gepusht</th>
+                                            <th class="py-2 pr-4 font-medium">Entscheidung</th>
+                                            <th class="py-2 font-medium">Begründung</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr
+                                            v-for="tag in props.retention.dry_run.tags"
+                                            :key="tag.name"
+                                            class="border-b border-sidebar-border/40 last:border-b-0 dark:border-sidebar-border/40"
+                                        >
+                                            <td class="py-2 pr-4 font-mono">{{ tag.name }}</td>
+                                            <td class="py-2 pr-4 text-muted-foreground">{{ tag.pushed_at ?? '—' }}</td>
+                                            <td class="py-2 pr-4">
+                                                <span v-if="tag.keep" class="text-emerald-600 dark:text-emerald-400">bleibt</span>
+                                                <span v-else class="text-destructive">wird entfernt</span>
+                                            </td>
+                                            <td class="py-2 text-muted-foreground">{{ tag.reason ?? '—' }}</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
-                    </form>
-                </TabsContent>
+
+                        <Dialog v-model:open="retentionConfirmOpen">
+                            <DialogContent>
+                                <DialogHeader>
+                                    <DialogTitle>Retention auf „{{ props.package.name }}“ anwenden?</DialogTitle>
+                                </DialogHeader>
+                                <p class="text-sm">
+                                    {{ props.retention.dry_run?.removed_count ?? 0 }} Tag(s) werden entfernt. Beim Anwenden wird neu ausgewertet.
+                                </p>
+                                <p class="text-sm text-muted-foreground">{{ NO_SPACE_FREED_YET }}</p>
+                                <DialogFooter>
+                                    <LegacyButton variant="outline" :disabled="applyingRetention" @click="retentionConfirmOpen = false"
+                                        >Abbrechen</LegacyButton
+                                    >
+                                    <LegacyButton variant="destructive" :disabled="applyingRetention" @click="applyRetention">
+                                        {{ applyingRetention ? 'Läuft …' : 'Anwenden' }}
+                                    </LegacyButton>
+                                </DialogFooter>
+                            </DialogContent>
+                        </Dialog>
+                    </div>
+                </template>
+
+                <template #aktivitaet>
+                    <div class="pt-4">
+                        <Card>
+                            <CardContent>
+                                <ActivityTimeline :activities="props.activities" compact />
+                            </CardContent>
+                        </Card>
+                    </div>
+                </template>
+
+                <template #verwaltung>
+                    <div class="pt-4">
+                        <PackageAdministration :package="props.package" :can-share-packages="props.canSharePackages" />
+                    </div>
+                </template>
             </Tabs>
         </div>
     </AppLayout>

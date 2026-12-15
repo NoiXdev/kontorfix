@@ -159,6 +159,14 @@ final class ScanCardPresenter
             // readable in the page JSON regardless of whether the template renders it.
             'scanner' => $forCustomer ? null : trim($report->scanner_name.' '.(string) $report->scanner_version),
             'scanned_at' => $report->scanned_at?->diffForHumans(),
+            // The exact stamps of the last verdict and of the last failed attempt, for the
+            // console only. The Docker page polls after "Jetzt prüfen" until the card changes:
+            // a rescan of a manifest with a verdict writes no `pending` row (recordPending is
+            // firstOrCreate), a failure beside a kept verdict changes only `error` and
+            // `failed_at`, and the relative stamp above moves with the clock. The portal
+            // never polls, so the customer card carries neither.
+            'scanned_at_exact' => $forCustomer ? null : $report->scanned_at?->toDateTimeString(),
+            'failed_at_exact' => $forCustomer ? null : $report->failed_at?->toDateTimeString(),
             // A verdict that is trustworthy but out of date is its own state. Presenting it
             // as fresh is how an operator stops noticing a scanner that died weeks ago. The
             // FACT is never withheld from the customer, only the operator-internal STRING

@@ -294,6 +294,31 @@ it('withholds the operator-internal scanner identity and error text from the por
             ->etc());
 });
 
+it('sends the console the exact stamps a rescan writes, and the portal none', function () {
+    // The Docker page polls after "Jetzt prüfen" until the card changes. A rescan of a manifest
+    // with a verdict writes no `pending` row, and the relative `scanned_at` moves with the clock,
+    // so these two stamps are what tells a new verdict or a new failure from an unchanged card.
+    $scannedAt = now()->subDays(20)->startOfSecond();
+    $failedAt = now()->subHour()->startOfSecond();
+    OciScanReport::factory()->for($this->manifest, 'manifest')->create([
+        'status' => ScanStatus::Ok, 'scanned_at' => $scannedAt, 'failed_at' => $failedAt, 'error' => 'Scanner nicht erreichbar',
+    ]);
+
+    $this->actingAs(superAdmin())
+        ->get(route('admin.packages.show', $this->package))
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('scans.'.$this->manifest->id.'.scanned_at_exact', $scannedAt->toDateTimeString())
+            ->where('scans.'.$this->manifest->id.'.failed_at_exact', $failedAt->toDateTimeString())
+            ->etc());
+
+    $this->actingAs(adminOf($this->org))
+        ->get(route('portal.registries.package', [$this->org->slug, $this->group->id, $this->package->id]))
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('package.scan.scanned_at_exact', null)
+            ->where('package.scan.failed_at_exact', null)
+            ->etc());
+});
+
 it('shows the OK verdict rather than a failed one from another scanner, regardless of NULL sort order', function () {
     // Postgres sorts NULLs FIRST under `ORDER BY … DESC`. A pending/failed report has
     // `scanned_at = null`, so a naive `orderByDesc('scanned_at')` puts that row ahead of a

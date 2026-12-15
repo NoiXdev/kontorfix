@@ -326,3 +326,62 @@ export const DANGER_ZONE = {
     text: 'Entfernt alle Versionen und Dateien. Builds, die es beziehen, erhalten danach einen 404.',
     action: 'Paket löschen …',
 } as const;
+
+// ---------------------------------------------------------------------------------------------
+// The Docker repository page (DockerTags)
+// ---------------------------------------------------------------------------------------------
+
+export type DockerTab = 'tags' | 'zugang' | 'registries' | 'aufbewahrung' | 'aktivitaet' | 'verwaltung';
+
+/** Every viewer of this page manages the repository, so every tab shows. "Aufbewahrung" (V29). */
+export function dockerTabs(tagCount: number): { value: DockerTab; label: string }[] {
+    return [
+        { value: 'tags', label: `Tags (${tagCount})` },
+        { value: 'zugang', label: 'Zugang' },
+        { value: 'registries', label: 'Registries' },
+        { value: 'aufbewahrung', label: 'Aufbewahrung' },
+        { value: 'aktivitaet', label: 'Aktivität' },
+        { value: 'verwaltung', label: 'Verwaltung' },
+    ];
+}
+
+/** `sha256:abcdef…1234`; a short digest stays whole, a missing one is a dash. */
+export function abbreviateDigest(digest: string | null): string {
+    if (!digest) {
+        return '—';
+    }
+    const [algorithm, hex] = digest.split(':');
+    if (!hex || hex.length <= 12) {
+        return digest;
+    }
+    return `${algorithm}:${hex.slice(0, 6)}…${hex.slice(-4)}`;
+}
+
+/**
+ * Two figures, because two questions: "Belegt" is every manifest this repository holds, each
+ * counted once; "Davon geteilt" is the part belonging to a manifest more than one tag names.
+ */
+export const DOCKER_STAT_LABELS = { occupied: 'Belegt', shared: 'Davon geteilt', tags: 'Tags' } as const;
+
+/** The tags table's accessible name. */
+export const TAG_TABLE_LABEL = 'Tags';
+
+/** The scan column ("Schwachstellen") follows only while the scanner is on. */
+export const TAG_COLUMNS = ['Tag', 'Digest', 'Plattform', 'Größe', 'Gepusht'] as const;
+
+export const SCAN_COLUMN = 'Schwachstellen';
+
+/** The size of a tag whose manifest another tag names too; the total counts it once. */
+export const SHARED_SIZE = '— geteilt';
+
+export function scanButtonLabel(queueing: boolean): string {
+    return queueing ? 'Wird eingereiht …' : 'Jetzt prüfen';
+}
+
+/** V33: the scan cell after „Jetzt prüfen“, while the page polls for the verdict. */
+export const SCAN_AWAITING = 'Wird geprüft … Ergebnis erscheint automatisch.';
+
+/** The page stopped polling before a verdict arrived. */
+export const SCAN_GAVE_UP = 'Ergebnis erscheint nach dem Neuladen.';
+
+export const DOCKER_SNIPPET_LABEL = 'Docker einrichten';
