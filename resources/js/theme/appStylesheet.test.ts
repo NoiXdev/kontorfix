@@ -1,0 +1,24 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+
+const css = readFileSync('resources/css/app.css', 'utf8');
+
+it('builds on brix-tokens and the kontorfix theme in one file', () => {
+    expect(css).toContain("@import '@noix-dev/brix-tokens';");
+    expect(css).toContain("@import './themes/kontorfix.css';");
+    expect(css).toContain("@import '@noix-dev/brix-vue/styles.css';");
+    expect(css).not.toContain("@import 'tailwindcss';");
+});
+
+it('keeps no shadcn hsl tokens', () => {
+    expect(css).not.toMatch(/hsl\(var\(--/);
+});
+
+it.each(['copper', 'copper-hi', 'verdigris', 'paper', 'ink', 'panel', 'destructive-foreground'])(
+    'points the legacy utility %s at a theme role',
+    (name) => {
+        const line = css.match(new RegExp(`--color-${name}:\\s*([^;]+);`));
+        expect(line?.[1]).toMatch(/^var\(--[a-z-]+\)$/);
+    },
+);

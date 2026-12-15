@@ -59,13 +59,13 @@ defineProps<{
     margin: 0.25em 0;
 }
 .readme :deep(a) {
-    color: hsl(var(--primary));
+    color: var(--primary);
     text-decoration: underline;
     text-underline-offset: 2px;
 }
 .readme :deep(code) {
     border-radius: 0.25rem;
-    background-color: hsl(var(--muted));
+    background-color: var(--muted);
     padding: 0.15em 0.4em;
     font-family: ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace;
     font-size: 0.85em;
@@ -74,7 +74,7 @@ defineProps<{
     margin: 1em 0;
     overflow-x: auto;
     border-radius: 0.5rem;
-    background-color: hsl(var(--muted));
+    background-color: var(--muted);
     padding: 0.75em 1em;
 }
 .readme :deep(pre code) {
@@ -83,13 +83,13 @@ defineProps<{
 }
 .readme :deep(blockquote) {
     margin: 0.75em 0;
-    border-left: 3px solid hsl(var(--border));
+    border-left: 3px solid var(--border);
     padding-left: 1em;
-    color: hsl(var(--muted-foreground));
+    color: var(--muted-foreground);
 }
 .readme :deep(hr) {
     margin: 1.5em 0;
-    border-color: hsl(var(--border));
+    border-color: var(--border);
 }
 .readme :deep(table) {
     margin: 0.75em 0;
@@ -99,7 +99,7 @@ defineProps<{
 }
 .readme :deep(th),
 .readme :deep(td) {
-    border: 1px solid hsl(var(--border));
+    border: 1px solid var(--border);
     padding: 0.4em 0.6em;
     text-align: left;
 }
