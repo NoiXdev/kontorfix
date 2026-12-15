@@ -120,8 +120,12 @@ const props = withDefaults(
         // the Domains form. Omitted → yes; the portal never passes it (its note ignores it).
         canAttachDomain?: boolean;
     }>(),
-    // A Boolean prop left out would otherwise arrive as `false`.
-    { canAttachDomain: true },
+    // A Boolean prop left out would otherwise arrive as `false`. `mayMint` and `mayPublish` are
+    // defaulted to `undefined` for that reason: without a default, Vue cast the console's
+    // omitted props to `false`, so `offersMinting()` and `offersPublishing()` never saw the
+    // "omitted means yes" case and the console Einrichtung tab offered no minting at all.
+    // registrySetupProps.test.ts pins this against the compiled props.
+    { mayMint: undefined, mayPublish: undefined, canAttachDomain: true },
 );
 
 const mayMint = computed(() => offersMinting(props.mayMint));

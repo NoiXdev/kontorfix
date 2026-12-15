@@ -1,24 +1,19 @@
 <script setup lang="ts">
-import InputError from '@/components/InputError.vue';
 import ActivityTimeline from '@/components/kontorfix/ActivityTimeline.vue';
 import RegistrySetup from '@/components/kontorfix/RegistrySetup.vue';
-import { SearchableSelect } from '@/components/ui/searchable-select';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { useUrlTab } from '@/composables/useUrlTab';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { formatBytes } from '@/lib/bytes';
 import { type Severity } from '@/lib/severity';
 import { type BreadcrumbItem } from '@/types';
-import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
 import { Badge, Card, CardContent, PageHeader, StatSummary, StatTile, Tabs } from '@noix-dev/brix-vue';
-import { Copy, Plus, Trash2 } from 'lucide-vue-next';
-import { computed, ref, watch } from 'vue';
+import { computed } from 'vue';
 import { type AssignedPackage } from './packageAssignment';
 import RegistryEdit from './partials/RegistryEdit.vue';
 import RegistryDomains from './partials/RegistryDomains.vue';
 import RegistryPackages from './partials/RegistryPackages.vue';
+import RegistryTokens from './partials/RegistryTokens.vue';
 import RegistryUpstreams from './partials/RegistryUpstreams.vue';
 import { INDEX_COPY } from './registries';
 import { type UpstreamPolicy } from './registryLinks';
@@ -73,11 +68,15 @@ interface UpstreamRow {
     policy: UpstreamPolicy;
 }
 
+// The registry's tokens that are not revoked (GroupController::show()).
 interface TokenRow {
     id: string;
     name: string;
-    ability: string;
-    last_used_at?: string | null;
+    ability: 'read' | 'publish';
+    // A German relative string ("vor 3 Tagen"), or null for never used.
+    last_used_at: string | null;
+    // `YYYY-MM-DD`, or null for a token that never expires.
+    expires_at: string | null;
 }
 
 interface Setup {
@@ -153,45 +152,6 @@ const pageProps = usePage();
 // instance-wide, globally unique claim. Detaching stays with the owning organization.
 const isSuper = computed(() => (pageProps.props.auth as { can?: { super?: boolean } } | undefined)?.can?.super === true);
 const canAttachDomain = isSuper;
-
-const plainTextToken = computed(() => (pageProps.props.flash as { plainTextToken?: string } | undefined)?.plainTextToken ?? null);
-const tokenCalloutDismissed = ref(false);
-watch(plainTextToken, (v) => {
-    if (v) {
-        tokenCalloutDismissed.value = false;
-    }
-});
-const showTokenCallout = computed(() => !!plainTextToken.value && !tokenCalloutDismissed.value);
-
-const tokenForm = useForm({
-    organization_id: props.group.organization_id,
-    group_id: props.group.id,
-    name: '',
-    ability: 'read' as 'read' | 'publish',
-});
-
-function submitToken() {
-    tokenForm.post(route('admin.tokens.store'), { preserveScroll: true, onSuccess: () => tokenForm.reset('name') });
-}
-
-function destroyToken(id: string) {
-    router.delete(route('admin.tokens.destroy', id), { preserveScroll: true, onBefore: () => confirm('Token wirklich widerrufen?') });
-}
-
-const tokenCopied = ref(false);
-
-async function copyToken() {
-    if (!plainTextToken.value) {
-        return;
-    }
-    try {
-        await navigator.clipboard.writeText(plainTextToken.value);
-        tokenCopied.value = true;
-        setTimeout(() => (tokenCopied.value = false), 2000);
-    } catch {
-        tokenCopied.value = false;
-    }
-}
 </script>
 
 <template>
@@ -276,89 +236,7 @@ async function copyToken() {
                 <template #tokens>
                     <div class="flex flex-col gap-4 pt-4">
                         <h2 class="text-lg font-semibold">{{ TAB_HEADINGS.tokens }}</h2>
-                        <section class="flex flex-col gap-4">
-                            <div v-if="showTokenCallout" class="rounded-xl border border-copper/30 bg-copper/10 p-4">
-                                <div class="flex items-start justify-between gap-4">
-                                    <div class="min-w-0 flex-1 space-y-2">
-                                        <p class="font-medium text-copper-hi">Neuer Token erstellt</p>
-                                        <p
-                                            class="rounded-md border border-copper/20 bg-background/60 px-3 py-2 font-mono text-sm break-all select-all"
-                                        >
-                                            {{ plainTextToken }}
-                                        </p>
-                                        <p class="text-sm text-muted-foreground">
-                                            Dieser Token wird nur einmal angezeigt. Bewahren Sie ihn sicher auf.
-                                        </p>
-                                    </div>
-                                    <div class="flex shrink-0 items-center gap-2">
-                                        <Button variant="outline" size="sm" @click="copyToken">
-                                            <Copy class="size-4" />
-                                            {{ tokenCopied ? 'Kopiert!' : 'Kopieren' }}
-                                        </Button>
-                                        <Button variant="ghost" size="sm" @click="tokenCalloutDismissed = true">Schließen</Button>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <form
-                                class="grid gap-4 rounded-xl border border-sidebar-border/70 p-4 sm:grid-cols-[1fr_auto_auto] sm:items-end dark:border-sidebar-border"
-                                @submit.prevent="submitToken"
-                            >
-                                <div class="grid gap-2">
-                                    <Label for="token_name">Name</Label>
-                                    <Input id="token_name" v-model="tokenForm.name" placeholder="ci-token" autocomplete="off" />
-                                    <InputError :message="tokenForm.errors.name" />
-                                </div>
-
-                                <div class="grid gap-2">
-                                    <Label for="token_ability">Recht</Label>
-                                    <SearchableSelect
-                                        id="token_ability"
-                                        v-model="tokenForm.ability"
-                                        :options="[
-                                            { value: 'read', label: 'Lesen' },
-                                            { value: 'publish', label: 'Veröffentlichen' },
-                                        ]"
-                                    />
-                                    <InputError :message="tokenForm.errors.ability" />
-                                </div>
-
-                                <Button type="submit" :disabled="tokenForm.processing">
-                                    <Plus class="size-4" />
-                                    Token erstellen
-                                </Button>
-                            </form>
-
-                            <div class="overflow-x-auto rounded-xl border border-sidebar-border/70 dark:border-sidebar-border">
-                                <table class="w-full text-left text-sm">
-                                    <thead class="border-b border-sidebar-border/70 bg-muted/50 dark:border-sidebar-border">
-                                        <tr>
-                                            <th class="px-4 py-3 font-medium">Name</th>
-                                            <th class="px-4 py-3 font-medium">Recht</th>
-                                            <th class="px-4 py-3 font-medium">Aktionen</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr
-                                            v-for="token in props.tokens"
-                                            :key="token.id"
-                                            class="border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border"
-                                        >
-                                            <td class="px-4 py-3 font-mono">{{ token.name }}</td>
-                                            <td class="px-4 py-3">{{ token.ability }}</td>
-                                            <td class="px-4 py-3">
-                                                <Button variant="ghost" size="icon" aria-label="Token widerrufen" @click="destroyToken(token.id)">
-                                                    <Trash2 class="size-4 text-destructive" />
-                                                </Button>
-                                            </td>
-                                        </tr>
-                                        <tr v-if="props.tokens.length === 0">
-                                            <td colspan="3" class="px-4 py-8 text-center text-muted-foreground">Noch keine Tokens erstellt.</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </section>
+                        <RegistryTokens :group-id="props.group.id" :organization-id="props.group.organization_id" :tokens="props.tokens" />
                     </div>
                 </template>
 

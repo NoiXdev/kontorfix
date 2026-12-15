@@ -4,6 +4,7 @@
  * sentences stay testable on their own. Every visible word says "Registry", never "Gruppe"
  * (V34); routes and props keep their group names.
  */
+import { formatDay } from '@/lib/dates';
 
 /** The page's tabs, in today's order. The tab is in the URL (`?tab=`, V38). */
 export const REGISTRY_TABS = ['bearbeiten', 'pakete', 'domains', 'upstreams', 'tokens', 'einrichtung', 'aktivitaet'] as const;
@@ -102,3 +103,25 @@ export const EDIT_COPY = {
     slugUnchanged: 'Der Slug ist der Registry-Endpunkt. Eine Änderung wird vor dem Speichern noch einmal bestätigt.',
     save: 'Speichern',
 } as const;
+
+/**
+ * The Tokens tab (V44): the table's words as the portal's token table has them, plus the expiry
+ * column, and today's form words. The revoke dialog's words are the portal's (`portalTokens.ts`).
+ */
+export const TOKEN_COPY = {
+    name: 'Name',
+    ability: 'Recht',
+    lastUsed: 'Zuletzt genutzt',
+    expires: 'Läuft ab',
+    empty: 'Noch keine Tokens erstellt.',
+    never: 'nie',
+    namePlaceholder: 'ci-token',
+    create: 'Token erstellen',
+    revoke: 'Token widerrufen',
+    revokeFailed: 'Der Token konnte nicht widerrufen werden.',
+} as const;
+
+/** A token's expiry as the table shows it: its day, or „nie“ for a token that never expires. */
+export function tokenExpiryLabel(expiresAt: string | null): string {
+    return expiresAt === null ? TOKEN_COPY.never : formatDay(expiresAt);
+}

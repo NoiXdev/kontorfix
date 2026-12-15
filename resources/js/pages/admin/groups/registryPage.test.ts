@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { EDIT_COPY, headerLead, REGISTRY_TABS, slugChanged, slugConfirmDialog, STAT_COPY, TAB_HEADINGS, TAB_LABELS } from './registryPage';
+import {
+    EDIT_COPY,
+    headerLead,
+    REGISTRY_TABS,
+    slugChanged,
+    slugConfirmDialog,
+    STAT_COPY,
+    TAB_HEADINGS,
+    TAB_LABELS,
+    TOKEN_COPY,
+    tokenExpiryLabel,
+} from './registryPage';
 
 /** The `window.confirm` text the registry page asked before a slug change, as it stood. */
 function todaysConfirmText(url: string, nextUrl: string): string {
@@ -123,8 +134,50 @@ describe('EDIT_COPY', () => {
     });
 
     it('never says „Gruppe“ anywhere on the page', () => {
-        const words = JSON.stringify([EDIT_COPY, STAT_COPY, TAB_LABELS, TAB_HEADINGS, slugConfirmDialog('a', 'b'), headerLead('/r/x', 'Org')]);
+        const words = JSON.stringify([
+            EDIT_COPY,
+            STAT_COPY,
+            TAB_LABELS,
+            TAB_HEADINGS,
+            slugConfirmDialog('a', 'b'),
+            headerLead('/r/x', 'Org'),
+            TOKEN_COPY,
+        ]);
 
         expect(words).not.toMatch(/Gruppe/);
+    });
+});
+
+describe('TOKEN_COPY', () => {
+    it('names the token table’s columns as the portal does, plus the expiry', () => {
+        expect([TOKEN_COPY.name, TOKEN_COPY.ability, TOKEN_COPY.lastUsed, TOKEN_COPY.expires]).toEqual([
+            'Name',
+            'Recht',
+            'Zuletzt genutzt',
+            'Läuft ab',
+        ]);
+    });
+
+    it('keeps today’s empty sentence and says „nie“ for a token never used', () => {
+        expect(TOKEN_COPY.empty).toBe('Noch keine Tokens erstellt.');
+        expect(TOKEN_COPY.never).toBe('nie');
+    });
+
+    it('keeps today’s form words', () => {
+        expect([TOKEN_COPY.namePlaceholder, TOKEN_COPY.create, TOKEN_COPY.revoke]).toEqual(['ci-token', 'Token erstellen', 'Token widerrufen']);
+    });
+
+    it('says a refused revocation in the dialog', () => {
+        expect(TOKEN_COPY.revokeFailed).toBe('Der Token konnte nicht widerrufen werden.');
+    });
+});
+
+describe('tokenExpiryLabel', () => {
+    it('writes an expiry day the German way', () => {
+        expect(tokenExpiryLabel('2027-03-14')).toBe('14.03.2027');
+    });
+
+    it('says „nie“ for a token without an expiry', () => {
+        expect(tokenExpiryLabel(null)).toBe('nie');
     });
 });
