@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import InputError from '@/components/InputError.vue';
 import DataTable from '@/components/kontorfix/DataTable.vue';
-import PortalHeader from '@/components/kontorfix/PortalHeader.vue';
 import RegistrySetup from '@/components/kontorfix/RegistrySetup.vue';
 import SharedBadge from '@/components/kontorfix/SharedBadge.vue';
 import { Button } from '@/components/ui/button';
@@ -304,8 +303,6 @@ const breadcrumbs: BreadcrumbItem[] = [
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-6 p-4">
-            <PortalHeader />
-
             <div>
                 <h1 class="text-xl font-semibold">{{ props.registry.name }}</h1>
                 <p class="mt-1 font-mono text-sm break-all text-muted-foreground">{{ props.registry.url }}</p>

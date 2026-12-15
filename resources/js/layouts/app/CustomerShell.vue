@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import CustomerHeader from '@/components/kontorfix/CustomerHeader.vue';
-import { operatorBannerNote } from '@/components/kontorfix/portalHeader';
+import PortalToasts from '@/components/kontorfix/PortalToasts.vue';
 import { SHELL_KEY } from '@/lib/shell';
 import type { BreadcrumbItemType, SharedData } from '@/types';
 import { usePage } from '@inertiajs/vue3';
-import { Callout, FrameCentred } from '@noix-dev/brix-vue';
+import { FrameCentred } from '@noix-dev/brix-vue';
 import { computed, provide } from 'vue';
 
 // Accepted for parity with ConsoleShell, so a page can hand either shell the same props. The
@@ -33,10 +33,8 @@ const portal = computed(() => page.props.portal ?? null);
         </template>
 
         <main>
-            <Callout v-if="portal?.viewing_as_operator" tone="info" class="m-4 mb-0">
-                {{ operatorBannerNote(portal.organization.name) }}
-            </Callout>
             <slot />
         </main>
+        <PortalToasts v-if="portal" />
     </FrameCentred>
 </template>

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import DataTable from '@/components/kontorfix/DataTable.vue';
 import { type OrgDockerGroup } from '@/components/kontorfix/dockerSetup';
-import PortalHeader from '@/components/kontorfix/PortalHeader.vue';
 import RegistrySetup from '@/components/kontorfix/RegistrySetup.vue';
 import { Button } from '@/components/ui/button';
 import { SearchableSelect } from '@/components/ui/searchable-select';
@@ -128,8 +127,6 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Einrichtung', href: `/c/${props
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-6 p-4">
-            <PortalHeader />
-
             <div>
                 <h1 class="text-xl font-semibold">Einrichtung</h1>
                 <!-- The sentence lives in the tested module, not here — see portalSetup.ts. -->

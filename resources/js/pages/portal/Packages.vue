@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import DataTable from '@/components/kontorfix/DataTable.vue';
-import PortalHeader from '@/components/kontorfix/PortalHeader.vue';
 import PortalSetupBand from '@/components/kontorfix/PortalSetupBand.vue';
 import type { PortalLastUsedToken, PortalSetupRegistry, PortalSetupState } from '@/components/kontorfix/portalSetupBand';
 import SharedBadge from '@/components/kontorfix/SharedBadge.vue';
@@ -98,8 +97,6 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Pakete', href: route('portal.pa
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
-            <PortalHeader />
-
             <!-- The page's h1 comes FIRST, before the band's own h2. It used to follow it,
                  which opened this landing page at heading level 2 and left the h1 below a
                  section it does not head — the one heading order a screen reader's outline

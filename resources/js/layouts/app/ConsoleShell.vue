@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import BrandLink from '@/components/kontorfix/BrandLink.vue';
 import ConsoleSearch from '@/components/kontorfix/ConsoleSearch.vue';
+import PortalBar from '@/components/kontorfix/PortalBar.vue';
+import PortalToasts from '@/components/kontorfix/PortalToasts.vue';
 import ScopeSwitcher from '@/components/kontorfix/ScopeSwitcher.vue';
 import { toBreadcrumbs } from '@/lib/breadcrumbs';
 import { consoleFooterNav, consoleNav } from '@/lib/consoleNav';
@@ -146,10 +148,14 @@ function onUserSelect(id: string) {
             <!-- The content column is the scroller. Inertia saves and restores `scroll-region` elements for
                  preserveScroll visits and Back/Forward; the shell remounts on every visit. -->
             <main scroll-region class="min-h-0 flex-1 overflow-y-auto">
+                <!-- The portal pages' area bar and toasts, only where a portal is addressed. Admin pages
+                     keep their own FlashToast. -->
+                <PortalBar v-if="page.props.portal" />
                 <slot />
             </main>
         </div>
 
+        <PortalToasts v-if="page.props.portal" />
         <ConsoleSearch v-model:open="searchOpen" />
     </div>
 </template>
