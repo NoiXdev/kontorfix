@@ -106,6 +106,33 @@ it('puts a mirror package back to pending when a changed mirror save queues a sy
     Queue::assertPushed(SyncMirrorPackage::class, fn (SyncMirrorPackage $job): bool => $job->package->is($package));
 });
 
+it('leaves the status alone and queues nothing when a mirror save changes nothing', function () {
+    Queue::fake();
+    $admin = resyncOperator();
+    $group = Group::factory()->create(['organization_id' => $admin->organization_id]);
+    $source = MirrorSource::factory()->create(['organization_id' => $admin->organization_id, 'type' => PackageType::Composer]);
+    $package = Package::factory()->inOrgOf($group)->create([
+        'organization_id' => $admin->organization_id,
+        'type' => PackageType::Composer,
+        'source_mode' => PackageSourceMode::Mirror,
+        'mirror_source_id' => $source->id,
+        'mirror_name' => 'acme/same',
+        'repository_url' => null,
+        'sync_status' => SyncStatus::Failed,
+        'sync_error' => 'Paket bei der Quelle nicht gefunden.',
+    ]);
+
+    $this->actingAs($admin)->put(route('admin.packages.update', $package), [
+        'mirror_source_id' => $source->id,
+        'mirror_name' => 'acme/same',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $package->refresh();
+    expect($package->sync_status)->toBe(SyncStatus::Failed)
+        ->and($package->sync_error)->toBe('Paket bei der Quelle nicht gefunden.');
+    Queue::assertNothingPushed();
+});
+
 it('refuses a publish-based package and queues nothing', function () {
     Queue::fake();
     $package = Package::factory()->create(['type' => PackageType::Npm, 'source_mode' => PackageSourceMode::Publish]);
