@@ -19,9 +19,9 @@ declare module '@vue/runtime-dom' {
 
 // `@inertiajs/vue3`'s own `InertiaLinkProps` type doesn't declare `tabindex`, even though
 // `Link` renders a native `<a>`/`<button>` and forwards extra attrs onto it at runtime the
-// same way every other component here does. `TextLink.vue` already relies on this working
-// (`resources/js/components/TextLink.vue`). This only tells the checker the truth about
-// existing behaviour; it changes nothing at runtime.
+// same way every other component here does. `AuthLink.vue` relies on this working
+// (`resources/js/components/kontorfix/AuthLink.vue`). This only tells the checker the truth
+// about existing behaviour; it changes nothing at runtime.
 declare module '@inertiajs/vue3' {
     interface InertiaLinkProps {
         tabindex?: number;
