@@ -1,19 +1,16 @@
 <script setup lang="ts">
 import CustomerHeader from '@/components/kontorfix/CustomerHeader.vue';
 import PortalToasts from '@/components/kontorfix/PortalToasts.vue';
-import { SHELL_KEY } from '@/lib/shell';
 import type { BreadcrumbItemType, SharedData } from '@/types';
 import { usePage } from '@inertiajs/vue3';
 import { FrameCentred } from '@noix-dev/brix-vue';
-import { computed, provide } from 'vue';
+import { computed } from 'vue';
 
 // Accepted for parity with ConsoleShell, so a page can hand either shell the same props. The
 // customer header carries no breadcrumbs (the approved mockup has none), so it is not read.
 withDefaults(defineProps<{ breadcrumbs?: BreadcrumbItemType[] }>(), {
     breadcrumbs: () => [],
 });
-
-provide(SHELL_KEY, 'customer');
 
 const page = usePage<SharedData>();
 const portal = computed(() => page.props.portal ?? null);

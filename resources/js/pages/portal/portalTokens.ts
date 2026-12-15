@@ -5,7 +5,7 @@
  * frontend, so a sentence or a rule left inside a `.vue` file is one nothing verifies.
  */
 import { NO_FILTER_MATCH } from './portalPackages';
-import { revokeConfirmation } from './portalSetup';
+import { orgTokensEmptyMessage, revokeConfirmation } from './portalSetup';
 
 export type TokenExpiryChoice = 'never' | '30' | '90' | '365';
 
@@ -35,6 +35,16 @@ export function expiresAtFor(choice: TokenExpiryChoice, today: Date): string | n
     return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
 }
 
+/**
+ * `data` as the token form posts it: unchanged for "never", so that choice sends exactly the
+ * payload it always did with no `expires_at` key at all, otherwise with `expires_at` added.
+ */
+export function withExpiry<T extends object>(data: T, choice: TokenExpiryChoice, today: Date): T | (T & { expires_at: string }) {
+    const expiresAt = expiresAtFor(choice, today);
+
+    return expiresAt === null ? data : { ...data, expires_at: expiresAt };
+}
+
 export type TokenAbilityChoice = 'read' | 'publish';
 
 export function abilityChoices(mayPublish: boolean): { value: TokenAbilityChoice; label: string }[] {
@@ -45,6 +55,11 @@ export function abilityChoices(mayPublish: boolean): { value: TokenAbilityChoice
     }
 
     return choices;
+}
+
+/** A token's ability as the table names it: the label the picker offers for it. */
+export function abilityLabel(ability: TokenAbilityChoice): string {
+    return abilityChoices(true).find((choice) => choice.value === ability)?.label ?? ability;
 }
 
 /** Shown instead of a picker when reading is the only right the viewer may mint. */
@@ -82,10 +97,17 @@ export function tokenCountLabel(shown: number, total: number, filtered: boolean)
     return `${total} ${total === 1 ? 'Token' : 'Tokens'}`;
 }
 
-/** What a registry table says when it has no rows: filtered away, or never filled. */
-export function registryTableEmpty(table: 'pakete' | 'tokens', filtered: boolean): string {
+/**
+ * What a token or package table says when it has no rows: filtered away, or never filled.
+ * `org-tokens` is the Setup page's table of organization-wide tokens.
+ */
+export function registryTableEmpty(table: 'pakete' | 'tokens' | 'org-tokens', filtered: boolean): string {
     if (filtered) {
         return NO_FILTER_MATCH;
+    }
+
+    if (table === 'org-tokens') {
+        return orgTokensEmptyMessage();
     }
 
     return table === 'pakete' ? 'Noch keine Pakete in dieser Registry.' : 'Noch keine Tokens erstellt.';

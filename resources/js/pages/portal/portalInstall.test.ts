@@ -14,6 +14,7 @@ import {
     installCardTitle,
     installCell,
     installCellLapsedNote,
+    installCommandCopyLabel,
     installCopyLabel,
     installHeading,
     NO_DEPENDENCIES,
@@ -207,6 +208,12 @@ describe('package page labels', () => {
         expect(dependenciesHeading('runtime', 2)).toBe('Abhängigkeiten (2)');
         expect(dependenciesHeading('dev', 0)).toBe('Dev-Abhängigkeiten (0)');
         expect(NO_DEPENDENCIES).toBe('Keine');
+    });
+});
+
+describe('installCommandCopyLabel', () => {
+    it('names the package whose command the row copies', () => {
+        expect(installCommandCopyLabel('acme/billing')).toBe('Installationsbefehl für acme/billing kopieren');
     });
 });
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { abilityChoices, expiresAtFor, fixedAbilityNote, TOKEN_EXPIRY_CHOICES, type TokenExpiryChoice } from '@/pages/portal/portalTokens';
+import { abilityChoices, fixedAbilityNote, TOKEN_EXPIRY_CHOICES, withExpiry, type TokenExpiryChoice } from '@/pages/portal/portalTokens';
 import { type SharedData } from '@/types';
 import { useForm, usePage } from '@inertiajs/vue3';
 import {
@@ -159,7 +159,8 @@ const createForm = ref<HTMLFormElement | null>(null);
  * into view and puts the focus in its Name field. A no-op for a viewer who may not mint.
  */
 async function openCreate() {
-    if (!props.mayMint) {
+    // The computed, not the prop: an omitted `mayMint` means yes (`offersMinting`).
+    if (!mayMint.value) {
         return;
     }
 
@@ -198,8 +199,8 @@ watch(plainTextToken, (value) => {
 function createAndInsert() {
     pendingName.value = form.name;
     awaitingToken.value = true;
-    const expiresAt = expiresAtFor(expiry.value, new Date());
-    form.transform((data) => ({ ...data, ...(props.storePayload ?? {}), ...(expiresAt === null ? {} : { expires_at: expiresAt }) })).post(
+    const chosen = expiry.value;
+    form.transform((data) => withExpiry({ ...data, ...(props.storePayload ?? {}) }, chosen, new Date())).post(
         route(props.storeRoute, props.storeRouteParams),
         {
             preserveScroll: true,

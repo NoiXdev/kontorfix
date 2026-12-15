@@ -51,6 +51,11 @@ export function installCopyLabel(type: PortalPackageType): string {
     return `${installCardTitle(type)} kopieren`;
 }
 
+/** The name of a package row's copy button in the registry's package table. */
+export function installCommandCopyLabel(packageName: string): string {
+    return `Installationsbefehl für ${packageName} kopieren`;
+}
+
 /**
  * The one line above the command, naming what it assumes (plate 4).
  *

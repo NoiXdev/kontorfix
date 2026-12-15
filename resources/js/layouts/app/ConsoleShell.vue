@@ -8,7 +8,6 @@ import { toBreadcrumbs } from '@/lib/breadcrumbs';
 import { consoleFooterNav, consoleNav } from '@/lib/consoleNav';
 import { searchShortcutKeys } from '@/lib/consoleSearch';
 import { navCurrent } from '@/lib/navPath';
-import { SHELL_KEY } from '@/lib/shell';
 import { userMenuItems } from '@/lib/userMenu';
 import type { BreadcrumbItemType, SharedData } from '@/types';
 import { router, usePage } from '@inertiajs/vue3';
@@ -25,13 +24,11 @@ import {
 } from '@noix-dev/brix-vue';
 import { useLocalStorage } from '@vueuse/core';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-vue-next';
-import { computed, provide, ref, type Component } from 'vue';
+import { computed, ref, type Component } from 'vue';
 
 const props = withDefaults(defineProps<{ breadcrumbs?: BreadcrumbItemType[] }>(), {
     breadcrumbs: () => [],
 });
-
-provide(SHELL_KEY, 'console');
 
 const page = usePage<SharedData>();
 const can = computed(() => page.props.auth.can ?? { console: false, super: false });
@@ -146,7 +143,8 @@ function onUserSelect(id: string) {
             </header>
 
             <!-- The content column is the scroller. Inertia saves and restores `scroll-region` elements for
-                 preserveScroll visits and Back/Forward; the shell remounts on every visit. -->
+                 preserveScroll visits and Back/Forward. The shell sits inside each page (via AppLayout), so it
+                 remounts on every visit Inertia re-keys the page for, i.e. every one without preserveState. -->
             <main scroll-region class="min-h-0 flex-1 overflow-y-auto">
                 <!-- The portal pages' area bar and toasts, only where a portal is addressed. Admin pages
                      keep their own FlashToast. -->

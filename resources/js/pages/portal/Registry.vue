@@ -27,11 +27,11 @@ import {
 } from '@noix-dev/brix-vue';
 import { Trash2 } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
-import { installCell, type PortalPackageType } from './portalInstall';
+import { installCell, installCommandCopyLabel, type PortalPackageType } from './portalInstall';
 import { badgesFor, packageCountLabel, SHARED_BADGE_TITLE } from './portalPackages';
 import {
     abilityChoices,
-    expiresAtFor,
+    abilityLabel,
     fixedAbilityNote,
     newTokenCallout,
     registryTabFromQuery,
@@ -40,6 +40,7 @@ import {
     revokeDialog,
     tokenCountLabel,
     TOKEN_EXPIRY_CHOICES,
+    withExpiry,
     withRegistryTab,
     type RegistryTab,
     type TokenExpiryChoice,
@@ -200,6 +201,9 @@ const mayPublish = computed(() => page.props.portal?.may_publish_tokens ?? false
 const abilityOptions = computed(() => abilityChoices(mayPublish.value));
 const offersAbilityPicker = computed(() => abilityOptions.value.length > 1);
 const abilityNote = computed(() => fixedAbilityNote(mayPublish.value));
+// The filter only narrows the rows that exist, and a token may carry an ability its viewer may not
+// mint (V15 gates minting, not holding), so it offers every ability.
+const abilityFilterOptions = abilityChoices(true);
 
 const tokenColumns: ColumnDef<TokenRow>[] = [
     { key: 'name', label: 'Name' },
@@ -217,7 +221,7 @@ const tokenTable = useTableState<TokenRow>({
     filters: {
         ability: {
             label: 'Recht',
-            options: abilityOptions.value,
+            options: abilityFilterOptions,
             match: (row, value) => row.ability === value,
         },
     },
@@ -290,10 +294,10 @@ const tokenForm = useForm({
 
 function submitToken() {
     // V16: "Nie" posts exactly the payload it always did; only a chosen expiry adds `expires_at`.
-    const expiresAt = expiresAtFor(expiry.value, new Date());
+    const chosen = expiry.value;
 
     tokenForm
-        .transform((data) => ({ ...data, ...(expiresAt === null ? {} : { expires_at: expiresAt }) }))
+        .transform((data) => withExpiry(data, chosen, new Date()))
         .post(route('portal.tokens.store', props.orgSlug), {
             preserveScroll: true,
             onSuccess: () => {
@@ -302,10 +306,6 @@ function submitToken() {
                 expiry.value = 'never';
             },
         });
-}
-
-function abilityLabel(ability: 'read' | 'publish') {
-    return ability === 'publish' ? 'Veröffentlichen' : 'Lesen';
 }
 
 // V14. One dialog for the page; the token it asks about is the state.
@@ -457,7 +457,7 @@ const breadcrumbs: BreadcrumbItem[] = [
                                     <span class="font-mono text-xs break-all whitespace-normal">{{ cellFor(row).text }}</span>
                                     <CopyButton
                                         :value="cellFor(row).command ?? ''"
-                                        :label="`Installationsbefehl für ${row.name} kopieren`"
+                                        :label="installCommandCopyLabel(row.name)"
                                         size="sm"
                                         class="shrink-0"
                                     />
@@ -519,7 +519,7 @@ const breadcrumbs: BreadcrumbItem[] = [
                                 </template>
                                 <SearchSelect
                                     v-model="tokenAbilityFilter"
-                                    :options="abilityOptions"
+                                    :options="abilityFilterOptions"
                                     placeholder="Recht"
                                     aria-label="Recht"
                                     class="w-44"

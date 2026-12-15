@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     abilityChoices,
+    abilityLabel,
     expiresAtFor,
     fixedAbilityNote,
     newTokenCallout,
@@ -12,6 +13,7 @@ import {
     revokeDialog,
     TOKEN_EXPIRY_CHOICES,
     tokenCountLabel,
+    withExpiry,
     withRegistryTab,
 } from './portalTokens';
 
@@ -51,6 +53,34 @@ describe('expiresAtFor', () => {
 
     it('does not depend on the time of day', () => {
         expect(expiresAtFor('30', new Date(2026, 11, 15, 23, 59, 59))).toBe('2027-01-14');
+    });
+});
+
+describe('withExpiry', () => {
+    const today = new Date(2026, 11, 15);
+
+    it('leaves the payload without an expires_at key for never', () => {
+        const data = { name: 'ci', ability: 'read' };
+        const sent = withExpiry(data, 'never', today);
+
+        expect(sent).not.toHaveProperty('expires_at');
+        expect(sent).toEqual({ name: 'ci', ability: 'read' });
+        expect(JSON.stringify(sent)).toBe('{"name":"ci","ability":"read"}');
+    });
+
+    it('adds the dated expires_at for a chosen expiry', () => {
+        expect(withExpiry({ name: 'ci', ability: 'read' }, '30', today)).toEqual({
+            name: 'ci',
+            ability: 'read',
+            expires_at: '2027-01-14',
+        });
+    });
+});
+
+describe('abilityLabel', () => {
+    it('names each ability as the picker does', () => {
+        expect(abilityLabel('read')).toBe('Lesen');
+        expect(abilityLabel('publish')).toBe('Veröffentlichen');
     });
 });
 
@@ -144,6 +174,11 @@ describe('registry page copy', () => {
         expect(registryTableEmpty('pakete', true)).toBe('Keine Treffer für diese Filter.');
         expect(registryTableEmpty('pakete', false)).toBe('Noch keine Pakete in dieser Registry.');
         expect(registryTableEmpty('tokens', false)).toBe('Noch keine Tokens erstellt.');
+    });
+
+    it('names the organization-wide tokens on the Setup page', () => {
+        expect(registryTableEmpty('org-tokens', true)).toBe('Keine Treffer für diese Filter.');
+        expect(registryTableEmpty('org-tokens', false)).toBe('Noch keine organisationsweiten Tokens erstellt.');
     });
 });
 

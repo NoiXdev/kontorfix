@@ -15,6 +15,7 @@
  * tested; this file is the markup and the browser state (which registry is picked) alone.
  */
 import { useRegistryTypes } from '@/composables/useRegistryTypes';
+import { registryTabQuery } from '@/pages/portal/portalTokens';
 import { Link } from '@inertiajs/vue3';
 import { Button, SearchSelect } from '@noix-dev/brix-vue';
 import { computed, ref, useId } from 'vue';
@@ -73,10 +74,11 @@ const selected = computed(() => selectedRegistry(props.registries, selectedId.va
 const selectedName = computed(() => selected.value?.name ?? '');
 const selectedUrl = computed(() => selected.value?.url ?? '');
 
-// `portal.registries.show` renders with `Tabs default-value="einrichtung"`, so the registry
-// page IS the setup tab — there is no tab parameter to carry, and inventing one here would
-// be a second statement of that default.
-const setupHref = computed(() => (selected.value === null ? '' : route('portal.registries.show', [props.orgSlug, selected.value.id])));
+// Ruling P1: the band opens the registry on its Einrichtung tab. That is the default tab, so
+// `registryTabQuery` gives an empty query for it (V18); it stays the one place that decides so.
+const setupHref = computed(() =>
+    selected.value === null ? '' : route('portal.registries.show', [props.orgSlug, selected.value.id]) + registryTabQuery('einrichtung'),
+);
 
 const pickerId = useId();
 
@@ -107,15 +109,17 @@ const registryOptions = computed(() => props.registries.map((registry) => ({ val
                 </div>
 
                 <div class="flex min-w-56 flex-col gap-1">
-                    <label :for="pickerId" class="text-xs font-medium tracking-wide text-muted-foreground uppercase">{{
+                    <!-- A `<label>` only where there is a control to label: a `<p>` is not labelable. -->
+                    <label v-if="offersPicker" :for="pickerId" class="text-xs font-medium tracking-wide text-muted-foreground uppercase">{{
                         REGISTRY_PICKER_LABEL
                     }}</label>
+                    <span v-else class="text-xs font-medium tracking-wide text-muted-foreground uppercase">{{ REGISTRY_PICKER_LABEL }}</span>
                     <!-- One registry is not a choice: it is named rather than offered as a
                          picker that changes nothing. The same rule the portal header's
                          organization switcher follows. A registry is always picked, so the
                          picker has no clear button. -->
                     <SearchSelect v-if="offersPicker" :id="pickerId" v-model="selectedId" :options="registryOptions" :clearable="false" />
-                    <p v-else :id="pickerId" class="font-mono text-sm">{{ selectedName }}</p>
+                    <p v-else class="font-mono text-sm">{{ selectedName }}</p>
                     <!-- The registry's address, from RegistryUrl — the one source for it.
                          Written here because the band is the first place a customer meets the
                          registry at all, and the address is what every one of the three steps

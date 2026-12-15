@@ -18,9 +18,8 @@ import {
 } from '@noix-dev/brix-vue';
 import { Plus, Trash2 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
-import { orgTokenScopeWarning, orgTokensEmptyMessage, orgTokensHeading, setupIntro } from './portalSetup';
-import { NO_FILTER_MATCH } from './portalPackages';
-import { abilityChoices, REVOKE_DIALOG_LABELS, revokeDialog, tokenCountLabel } from './portalTokens';
+import { orgTokenScopeWarning, orgTokensHeading, setupIntro } from './portalSetup';
+import { abilityChoices, abilityLabel, registryTableEmpty, REVOKE_DIALOG_LABELS, revokeDialog, tokenCountLabel } from './portalTokens';
 
 /**
  * SetupSnippetBuilder::forOrganization()'s payload verbatim — see that method's doc comment
@@ -73,14 +72,10 @@ const page = usePage<SharedData>();
 // organization means no portal token to mint.
 const mayMint = computed(() => page.props.portal?.may_mint_tokens ?? false);
 
-// Same gate as portal/Registry.vue's token-ability filter: an ability the viewer may not mint can
-// still exist on a token they already hold, so the filter only limits which of the EXISTING rows
-// are shown. It does not limit what may be revoked.
-const abilityOptions = computed(() => abilityChoices(props.can_publish));
-
-function abilityLabel(ability: 'read' | 'publish'): string {
-    return ability === 'publish' ? 'Veröffentlichen' : 'Lesen';
-}
+// As on portal/Registry.vue: an ability the viewer may not mint can still exist on a token they
+// already hold, and the filter only narrows the EXISTING rows, so it offers every ability rather
+// than the minting gate's. It does not limit what may be revoked.
+const abilityOptions = abilityChoices(true);
 
 const tokenColumns: ColumnDef<TokenRow>[] = [
     { key: 'name', label: 'Name' },
@@ -98,7 +93,7 @@ const tokenTable = useTableState<TokenRow>({
     filters: {
         ability: {
             label: 'Recht',
-            options: abilityOptions.value,
+            options: abilityOptions,
             match: (row, value) => row.ability === value,
         },
     },
@@ -234,7 +229,7 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Einrichtung', href: `/c/${props
                     :sort="tokenSort"
                     sort-cycle="asc-desc"
                     :column-menu="false"
-                    :empty-text="tokenTable.hasActiveFilters.value ? NO_FILTER_MATCH : orgTokensEmptyMessage()"
+                    :empty-text="registryTableEmpty('org-tokens', tokenTable.hasActiveFilters.value)"
                     aria-label="Organisationsweite Tokens"
                     @update:sort="pressTokenSort"
                 >
