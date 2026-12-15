@@ -11,6 +11,7 @@ use App\Services\Registry\RegistryUrl;
 use App\Services\Setup\SetupToken;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Inertia\Testing\AssertableInertia;
 
 /**
  * @param  array<string, mixed>  $overrides
@@ -300,4 +301,27 @@ it('refuses a registry slug that no Docker client could address', function () {
 
     expect(User::count())->toBe(0)
         ->and(Group::count())->toBe(0);
+});
+
+it('renders the unlocked wizard with its full props contract', function () {
+    config(['app.name' => 'Kontorfix', 'mail.from.address' => 'noreply@example.com', 'mail.from.name' => 'Kontorfix']);
+
+    $this->get('/setup')->assertInertia(fn (AssertableInertia $page) => $page
+        ->component('setup/Wizard')
+        ->where('appName', 'Kontorfix')
+        ->where('locked', false)
+        ->where('defaults', ['from_address' => 'noreply@example.com', 'from_name' => 'Kontorfix'])
+        ->where('registryUrlTemplate', app(RegistryUrl::class)->template())
+        ->etc());
+});
+
+it('renders the locked wizard with the same props and no form state', function () {
+    app(SetupToken::class)->regenerate();
+
+    $this->get('/setup')->assertInertia(fn (AssertableInertia $page) => $page
+        ->component('setup/Wizard')
+        ->where('locked', true)
+        ->has('appName')
+        ->has('defaults')
+        ->has('registryUrlTemplate'));
 });

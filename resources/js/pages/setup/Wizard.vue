@@ -8,6 +8,7 @@ import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Switch } from '@/components/ui/switch';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { Check, LoaderCircle, Send } from 'lucide-vue-next';
+import { deriveSlug, registryUrlPreview, stepOfFirstError, WIZARD_STEPS } from '@/lib/setupWizard';
 import { computed, ref, watch } from 'vue';
 
 const props = defineProps<{
@@ -74,32 +75,8 @@ const form = useForm({
     storage_use_path_style: false,
 });
 
-const steps = [
-    { title: 'Administrator', fields: ['admin_name', 'admin_email', 'admin_password'] },
-    { title: 'Organisation & Registry', fields: ['organization_name', 'registry_name', 'registry_slug'] },
-    {
-        title: 'E-Mail',
-        fields: [
-            'mailer',
-            'from_address',
-            'from_name',
-            'smtp_host',
-            'smtp_port',
-            'smtp_username',
-            'smtp_password',
-            'smtp_encryption',
-            'postal_domain',
-            'postal_key',
-        ],
-    },
-    {
-        title: 'Speicher',
-        fields: ['storage_driver', 'storage_key', 'storage_secret', 'storage_region', 'storage_bucket', 'storage_endpoint', 'storage_url'],
-    },
-] as const;
-
 const step = ref(0);
-const isLastStep = computed(() => step.value === steps.length - 1);
+const isLastStep = computed(() => step.value === WIZARD_STEPS.length - 1);
 
 // Server-side validation is authoritative, so when it rejects something the wizard
 // has to jump back to the step that actually owns the offending field — otherwise the
@@ -107,15 +84,9 @@ const isLastStep = computed(() => step.value === steps.length - 1);
 watch(
     () => form.errors,
     (errors) => {
-        const keys = Object.keys(errors);
+        const firstBadStep = stepOfFirstError(errors);
 
-        if (keys.length === 0) {
-            return;
-        }
-
-        const firstBadStep = steps.findIndex((s) => s.fields.some((f) => keys.includes(f)));
-
-        if (firstBadStep !== -1) {
+        if (firstBadStep !== null) {
             step.value = firstBadStep;
         }
     },
@@ -128,19 +99,14 @@ watch(
     () => form.registry_name,
     (name) => {
         if (!slugTouched.value) {
-            form.registry_slug = name
-                .toLowerCase()
-                .replace(/[^a-z0-9]+/g, '-')
-                .replace(/^-+|-+$/g, '');
+            form.registry_slug = deriveSlug(name);
         }
     },
 );
 
 // Substituted into, never assembled: the organization segment is named rather than guessed
 // because the server derives that slug from the organization's name.
-const registryUrlPreview = computed(() =>
-    props.registryUrlTemplate.replace('{organization}', '<organisation>').replace('{registry}', form.registry_slug || 'slug'),
-);
+const registryPreview = computed(() => registryUrlPreview(props.registryUrlTemplate, form.registry_slug));
 
 const testRecipient = ref('');
 const testingMail = ref(false);
@@ -234,7 +200,7 @@ function submit() {
 
             <!-- Step indicator -->
             <ol v-if="!props.locked" class="mb-6 flex items-center justify-between gap-2">
-                <li v-for="(s, i) in steps" :key="s.title" class="flex flex-1 items-center gap-2">
+                <li v-for="(s, i) in WIZARD_STEPS" :key="s.key" class="flex flex-1 items-center gap-2">
                     <span
                         class="flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-medium"
                         :class="
@@ -317,7 +283,7 @@ function submit() {
                         <Label for="registry_slug">Slug</Label>
                         <Input id="registry_slug" v-model="form.registry_slug" placeholder="interne-pakete" @input="slugTouched = true" />
                         <p class="text-xs text-muted-foreground">
-                            Erreichbar unter <code>{{ registryUrlPreview }}</code> — das erste Segment wird aus dem Organisationsnamen abgeleitet.
+                            Erreichbar unter <code>{{ registryPreview }}</code> — das erste Segment wird aus dem Organisationsnamen abgeleitet.
                         </p>
                         <InputError :message="form.errors.registry_slug" />
                     </div>

@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use App\Services\Auth\TwoFactorAuthenticator;
+use Inertia\Testing\AssertableInertia;
 
 function enrolledUser(): User
 {
@@ -71,4 +72,12 @@ it('logs a normal user in directly without a challenge', function () {
     $this->post('/login', ['email' => $user->email, 'password' => 'password'])
         ->assertRedirect(route('dashboard', absolute: false));
     $this->assertAuthenticatedAs($user);
+});
+
+it('renders the challenge page without page props while a login is pending', function () {
+    $user = enrolledUser();
+    $this->post('/login', ['email' => $user->email, 'password' => 'password']);
+
+    $this->get('/two-factor-challenge')->assertInertia(fn (AssertableInertia $page) => $page
+        ->component('auth/TwoFactorChallenge'));
 });

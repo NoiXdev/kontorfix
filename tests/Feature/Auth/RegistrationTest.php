@@ -4,6 +4,7 @@ namespace Tests\Feature\Auth;
 
 use App\Models\SystemSetting;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
 class RegistrationTest extends TestCase
@@ -63,5 +64,15 @@ class RegistrationTest extends TestCase
         ])->assertForbidden();
 
         $this->assertGuest();
+    }
+
+    public function test_register_page_contract_has_no_page_props(): void
+    {
+        $this->instanceAlreadySetUp();
+        $this->enableRegistration();
+
+        $this->get('/register')->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('auth/Register')
+            ->where('registrationEnabled', true));
     }
 }

@@ -11,6 +11,7 @@ use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia;
 use Laravel\Passkeys\Passkey;
 
 it('tells the confirm-password screen which alternatives the account has', function () {
@@ -75,4 +76,16 @@ it('does not fail when the account has no mailbox to send to', function () {
         ->assertRedirect('/confirm-password');
 
     Notification::assertNothingSent();
+});
+
+it('tells the confirm-password screen the status flash', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->get('/confirm-password')
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('auth/ConfirmPassword')
+            ->where('status', null));
+
+    $this->actingAs($user)->withSession(['status' => 'Link geschickt.'])->get('/confirm-password')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('status', 'Link geschickt.'));
 });

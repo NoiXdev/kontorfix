@@ -7,6 +7,7 @@ use Illuminate\Auth\Events\Verified;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\URL;
+use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
 class EmailVerificationTest extends TestCase
@@ -54,5 +55,17 @@ class EmailVerificationTest extends TestCase
         $this->actingAs($user)->get($verificationUrl);
 
         $this->assertFalse($user->fresh()->hasVerifiedEmail());
+    }
+
+    public function test_verify_email_page_contract_carries_the_status(): void
+    {
+        $user = User::factory()->unverified()->create();
+
+        $this->actingAs($user)->get('/verify-email')->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('auth/VerifyEmail')
+            ->where('status', null));
+
+        $this->actingAs($user)->withSession(['status' => 'verification-link-sent'])->get('/verify-email')
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('status', 'verification-link-sent'));
     }
 }
