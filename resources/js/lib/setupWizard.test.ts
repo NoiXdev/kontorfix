@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { deriveSlug, missingRequired, registryUrlPreview, stepOfFirstError, WIZARD_STEPS } from './setupWizard';
+import {
+    canSelectStep,
+    deriveSlug,
+    MAIL_TEST_FIELDS,
+    missingRequired,
+    registryUrlPreview,
+    requiredErrors,
+    stepOfFirstError,
+    WIZARD_STEPS,
+    wizardSteps,
+} from './setupWizard';
 
 describe('deriveSlug', () => {
     it('lowercases and replaces runs of non-alphanumerics with a dash', () => {
@@ -107,12 +117,67 @@ describe('missingRequired', () => {
 
     it('requires key, secret, region and bucket for s3, but not endpoint or url', () => {
         expect(missingRequired(3, { storage_driver: 's3' })).toEqual(['storage_key', 'storage_secret', 'storage_region', 'storage_bucket']);
-        expect(
-            missingRequired(3, { storage_driver: 's3', storage_key: 'k', storage_secret: 's', storage_region: 'r', storage_bucket: 'b' }),
-        ).toEqual([]);
+        expect(missingRequired(3, { storage_driver: 's3', storage_key: 'k', storage_secret: 's', storage_region: 'r', storage_bucket: 'b' })).toEqual(
+            [],
+        );
     });
 
     it('returns nothing for an unknown step', () => {
         expect(missingRequired(9, {})).toEqual([]);
+    });
+});
+
+describe('wizardSteps', () => {
+    it('marks earlier steps done, the current one current and later ones upcoming', () => {
+        expect(wizardSteps(1, {}).map((s) => s.state)).toEqual(['done', 'current', 'upcoming', 'upcoming']);
+        expect(wizardSteps(0, {}).map((s) => s.state)).toEqual(['current', 'upcoming', 'upcoming', 'upcoming']);
+    });
+
+    it('labels each step with its title and keys it by the step key', () => {
+        const steps = wizardSteps(0, {});
+        expect(steps.map((s) => s.label)).toEqual(WIZARD_STEPS.map((s) => s.title));
+        expect(steps.map((s) => s.id)).toEqual(WIZARD_STEPS.map((s) => s.key));
+    });
+
+    it('marks an earlier step with a server error as error, but never a later one', () => {
+        const errors = { admin_email: 'x', storage_bucket: 'y' };
+        expect(wizardSteps(2, errors).map((s) => s.state)).toEqual(['error', 'done', 'current', 'upcoming']);
+    });
+});
+
+describe('canSelectStep', () => {
+    it('allows only steps before the current one', () => {
+        expect(canSelectStep(0, 2)).toBe(true);
+        expect(canSelectStep(1, 2)).toBe(true);
+        expect(canSelectStep(2, 2)).toBe(false);
+        expect(canSelectStep(3, 2)).toBe(false);
+        expect(canSelectStep(-1, 2)).toBe(false);
+    });
+});
+
+describe('MAIL_TEST_FIELDS', () => {
+    it('lists every form field the test mail sends', () => {
+        expect([...MAIL_TEST_FIELDS]).toEqual([
+            'mailer',
+            'from_address',
+            'from_name',
+            'smtp_host',
+            'smtp_port',
+            'smtp_username',
+            'smtp_password',
+            'smtp_encryption',
+            'postal_domain',
+            'postal_key',
+        ]);
+    });
+});
+
+describe('requiredErrors', () => {
+    it('gives each missing field the German required message', () => {
+        expect(requiredErrors(['admin_name', 'admin_email'])).toEqual({
+            admin_name: 'Bitte füllen Sie dieses Feld aus.',
+            admin_email: 'Bitte füllen Sie dieses Feld aus.',
+        });
+        expect(requiredErrors([])).toEqual({});
     });
 });

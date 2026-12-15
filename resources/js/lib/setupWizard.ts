@@ -1,5 +1,7 @@
 /** Pure logic of the first-run setup wizard (pages/setup/Wizard.vue). */
 
+import type { StepperStep } from '@noix-dev/brix-vue';
+
 export type WizardStepKey = 'admin' | 'organization' | 'mail' | 'storage';
 
 export interface WizardStep {
@@ -112,3 +114,51 @@ export function missingRequired(step: number, form: Record<string, unknown>): st
 
     return required.filter((field) => isEmpty(form[field]));
 }
+
+/** The message under a required field that is still empty when „Weiter“ is pressed. */
+export const REQUIRED_MESSAGE = 'Bitte füllen Sie dieses Feld aus.';
+
+/** The client-side errors for the given missing fields, keyed like the server's. */
+export function requiredErrors(missing: readonly string[]): Record<string, string> {
+    return Object.fromEntries(missing.map((field) => [field, REQUIRED_MESSAGE]));
+}
+
+/**
+ * The steps for brix `Stepper`. Earlier steps are `done` (or `error` when the server rejected
+ * one of their fields), so the stepper makes them buttons; the current step is `current` and
+ * later steps are `upcoming`, even with errors, so they are never reachable by a click.
+ */
+export function wizardSteps(current: number, errors: Record<string, string>): StepperStep[] {
+    const keys = Object.keys(errors);
+
+    return WIZARD_STEPS.map((step, index) => {
+        let state: StepperStep['state'] = 'upcoming';
+
+        if (index === current) {
+            state = 'current';
+        } else if (index < current) {
+            state = step.fields.some((f) => keys.includes(f)) ? 'error' : 'done';
+        }
+
+        return { id: step.key, label: step.title, state };
+    });
+}
+
+/** Only a step before the current one can be chosen; forward goes through „Weiter“ alone. */
+export function canSelectStep(target: number, current: number): boolean {
+    return target >= 0 && target < current;
+}
+
+/** The form fields the test mail sends: a change to any of them makes its result stale. */
+export const MAIL_TEST_FIELDS = [
+    'mailer',
+    'from_address',
+    'from_name',
+    'smtp_host',
+    'smtp_port',
+    'smtp_username',
+    'smtp_password',
+    'smtp_encryption',
+    'postal_domain',
+    'postal_key',
+] as const;

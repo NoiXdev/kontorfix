@@ -1,15 +1,32 @@
 <script setup lang="ts">
-import AppLogoIcon from '@/components/AppLogoIcon.vue';
-import InputError from '@/components/InputError.vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { SearchableSelect } from '@/components/ui/searchable-select';
-import { Switch } from '@/components/ui/switch';
-import { Head, router, useForm } from '@inertiajs/vue3';
-import { Check, LoaderCircle, Send } from 'lucide-vue-next';
-import { deriveSlug, registryUrlPreview, stepOfFirstError, WIZARD_STEPS } from '@/lib/setupWizard';
-import { computed, ref, watch } from 'vue';
+import BrandLink from '@/components/kontorfix/BrandLink.vue';
+import {
+    canSelectStep,
+    deriveSlug,
+    MAIL_TEST_FIELDS,
+    missingRequired,
+    registryUrlPreview,
+    requiredErrors,
+    stepOfFirstError,
+    WIZARD_STEPS,
+    wizardSteps,
+} from '@/lib/setupWizard';
+import { Head, router, useForm, usePage } from '@inertiajs/vue3';
+import {
+    Button,
+    Callout,
+    Card,
+    CardContent,
+    CardDescription,
+    CardHeader,
+    CardTitle,
+    FormField,
+    Input,
+    SelectField,
+    SwitchField,
+    Stepper,
+} from '@noix-dev/brix-vue';
+import { computed, nextTick, ref, watch } from 'vue';
 
 const props = defineProps<{
     appName: string;
@@ -26,6 +43,8 @@ const props = defineProps<{
 
 // When a setup token is configured, the wizard stays locked until it is presented.
 const tokenInput = ref('');
+const unlocking = ref(false);
+const tokenError = computed(() => (usePage().props.errors as Record<string, string> | undefined)?.token);
 
 function unlock() {
     if (tokenInput.value.trim() === '') {
@@ -34,7 +53,15 @@ function unlock() {
     // POST, never a query parameter: the token grants the whole instance, and a URL is
     // copied into proxy logs, APM traces and the browser's own history. The server
     // verifies it and remembers the result in the session.
-    router.post(route('setup.unlock'), { token: tokenInput.value.trim() }, { preserveState: false });
+    router.post(
+        route('setup.unlock'),
+        { token: tokenInput.value.trim() },
+        {
+            preserveState: false,
+            onStart: () => (unlocking.value = true),
+            onFinish: () => (unlocking.value = false),
+        },
+    );
 }
 
 const form = useForm({
@@ -52,12 +79,11 @@ const form = useForm({
     from_address: props.defaults.from_address ?? '',
     from_name: props.defaults.from_name ?? props.appName,
     smtp_host: '',
-    // `string | number`, not just `number`: `Input.vue`'s `v-model` always emits a string
-    // once the user edits the field (a native `<input>`'s `v-model` never yields a number,
-    // even for `type="number"` — only `.valueAsNumber` is numeric). The `number` default
-    // reflects the actual initial value; the wider type reflects what this field actually
-    // holds after an edit. Laravel's `integer`/`numeric` validation accepts either form the
-    // same way, so this changes nothing about what gets submitted or accepted.
+    // `string | number`, not just `number`: `Input`'s `v-model` emits a string once the user
+    // edits the field (a native `<input>`'s `v-model` never yields a number, even for
+    // `type="number"`). The `number` default reflects the actual initial value; the wider type
+    // reflects what this field holds after an edit. Laravel's `integer`/`numeric` validation
+    // accepts either form the same way, so this changes nothing about what is submitted.
     smtp_port: 587 as string | number,
     smtp_username: '',
     smtp_password: '',
@@ -77,6 +103,8 @@ const form = useForm({
 
 const step = ref(0);
 const isLastStep = computed(() => step.value === WIZARD_STEPS.length - 1);
+const serverErrors = computed(() => form.errors as Record<string, string>);
+const stepperSteps = computed(() => wizardSteps(step.value, serverErrors.value));
 
 // Server-side validation is authoritative, so when it rejects something the wizard
 // has to jump back to the step that actually owns the offending field — otherwise the
@@ -91,6 +119,49 @@ watch(
         }
     },
 );
+
+/** Moves to a step and puts focus on its heading, as brix `Stepper` leaves that to the page. */
+async function goTo(index: number) {
+    step.value = index;
+    await nextTick();
+    document.getElementById('wizard-step-title')?.focus();
+}
+
+function selectStep(index: number) {
+    if (canSelectStep(index, step.value)) {
+        goTo(index);
+    }
+}
+
+// V7: „Weiter“ checks the step's required fields before it moves on. These client errors sit
+// beside the server's; the server still checks everything on the final submit.
+const clientErrors = ref<Record<string, string>>({});
+
+function fieldError(field: string): string | undefined {
+    return serverErrors.value[field] ?? clientErrors.value[field];
+}
+
+// A client error goes as soon as its field has a value (or the step changes).
+watch(
+    () => missingRequired(step.value, form.data()),
+    (stillMissing) => {
+        clientErrors.value = Object.fromEntries(Object.entries(clientErrors.value).filter(([field]) => stillMissing.includes(field)));
+    },
+);
+
+async function next() {
+    const missing = missingRequired(step.value, form.data());
+    clientErrors.value = requiredErrors(missing);
+
+    if (missing.length > 0) {
+        await nextTick();
+        document.getElementById(missing[0])?.focus();
+
+        return;
+    }
+
+    goTo(step.value + 1);
+}
 
 /** Derives the registry slug from its name until the user edits the slug by hand. */
 const slugTouched = ref(false);
@@ -108,9 +179,26 @@ watch(
 // because the server derives that slug from the organization's name.
 const registryPreview = computed(() => registryUrlPreview(props.registryUrlTemplate, form.registry_slug));
 
+// brix `SelectField` reserves the empty value for "nothing chosen", so „Keine“ travels as
+// `none` in the select and as `''` in the form.
+const encryption = computed({
+    get: () => form.smtp_encryption || 'none',
+    set: (value: string) => {
+        form.smtp_encryption = value === 'none' ? '' : (value as 'tls' | 'ssl');
+    },
+});
+
 const testRecipient = ref('');
 const testingMail = ref(false);
 const mailTestResult = ref<{ ok: boolean; message: string } | null>(null);
+
+// V9: a result belongs to the settings it was sent with; any change makes it stale.
+watch(
+    () => [...MAIL_TEST_FIELDS.map((field) => form[field]), testRecipient.value],
+    () => {
+        mailTestResult.value = null;
+    },
+);
 
 /** Reads the XSRF-TOKEN cookie set by Laravel for the CSRF header. */
 function xsrfToken(): string {
@@ -153,10 +241,10 @@ async function sendTestMail() {
             ok: response.ok && data?.ok === true,
             // A 422 carries the field errors rather than a `message`, so surface those.
             message:
-                data?.message ??
+                data?.message ||
                 Object.values(data?.errors ?? {})
                     .flat()
-                    .join(' ') ??
+                    .join(' ') ||
                 'Testmail fehlgeschlagen.',
         };
     } catch {
@@ -166,311 +254,335 @@ async function sendTestMail() {
     }
 }
 
+// Enter in the recipient field sends the test mail rather than moving on to the next step.
+function onTestRecipientEnter() {
+    if (testRecipient.value && !testingMail.value) {
+        sendTestMail();
+    }
+}
+
 function submit() {
     form.post(route('setup.store'), { preserveScroll: true });
 }
+
+// Enter in a field means „Weiter“ on the first steps and the final submit on the last one.
+function onSubmit() {
+    if (isLastStep.value) {
+        submit();
+    } else {
+        next();
+    }
+}
+
+const mailerOptions = [
+    { value: 'log', label: 'Log (kein Versand — später konfigurierbar)' },
+    { value: 'smtp', label: 'SMTP' },
+    { value: 'postal', label: 'Postal' },
+];
+
+const encryptionOptions = [
+    { value: 'tls', label: 'STARTTLS (Port 587)' },
+    { value: 'ssl', label: 'Implizites TLS (Port 465)' },
+    { value: 'none', label: 'Keine (unverschlüsselt)' },
+];
+
+const storageOptions = [
+    { value: 'local', label: 'Lokal (Server-Dateisystem)' },
+    { value: 's3', label: 'S3 / S3-kompatibel (z. B. MinIO)' },
+];
 </script>
 
 <template>
     <Head title="Einrichtung" />
 
-    <div class="flex min-h-svh flex-col items-center justify-center gap-6 bg-background p-6 md:p-10">
-        <div class="w-full max-w-2xl">
-            <div class="mb-8 flex flex-col items-center gap-3">
-                <AppLogoIcon class="size-9 fill-current text-[var(--foreground)] dark:text-white" />
-                <h1 class="text-xl font-medium">{{ appName }} einrichten</h1>
-                <p class="text-center text-sm text-muted-foreground">Diese Instanz hat noch kein Benutzerkonto. Legen Sie jetzt den Administrator an.</p>
-            </div>
+    <div class="min-h-svh bg-background px-4 py-10 text-foreground sm:px-6">
+        <main class="mx-auto w-full max-w-[620px]">
+            <BrandLink :href="route('home')" />
 
-            <!-- Locked: a setup token is configured and hasn't been presented yet. -->
-            <div v-if="props.locked" class="space-y-4 rounded-xl border border-sidebar-border/70 p-6 dark:border-sidebar-border">
-                <div>
-                    <h2 class="text-sm font-medium">Setup-Token erforderlich</h2>
-                    <p class="mt-1 text-sm text-muted-foreground">
-                        Aus Sicherheitsgründen ist die Einrichtung durch ein Token geschützt. Es steht in den Startup-Logs des Containers (Zeile
-                        „FIRST-RUN SETUP TOKEN"). Bei jedem App-Start wird ein neues Token erzeugt.
-                    </p>
-                </div>
-                <div class="grid gap-2">
-                    <Label for="setup_token">Token</Label>
-                    <Input id="setup_token" v-model="tokenInput" autocomplete="off" placeholder="aus den Startup-Logs" @keyup.enter="unlock" />
-                </div>
-                <Button type="button" :disabled="!tokenInput.trim()" @click="unlock">Entsperren</Button>
-            </div>
+            <h1 class="mt-5 mb-1 font-display text-2xl font-extrabold tracking-tight">{{ appName }} einrichten</h1>
 
-            <!-- Step indicator -->
-            <ol v-if="!props.locked" class="mb-6 flex items-center justify-between gap-2">
-                <li v-for="(s, i) in WIZARD_STEPS" :key="s.key" class="flex flex-1 items-center gap-2">
-                    <span
-                        class="flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-medium"
-                        :class="
-                            i < step
-                                ? 'border-verdigris/40 bg-verdigris/15 text-verdigris'
-                                : i === step
-                                  ? 'border-copper/40 bg-copper/15 text-copper-hi'
-                                  : 'border-input text-muted-foreground'
-                        "
-                    >
-                        <Check v-if="i < step" class="size-3.5" />
-                        <template v-else>{{ i + 1 }}</template>
-                    </span>
-                    <span class="hidden text-sm sm:inline" :class="i === step ? 'font-medium' : 'text-muted-foreground'">{{ s.title }}</span>
-                </li>
-            </ol>
-
-            <form
-                v-if="!props.locked"
-                class="space-y-4 rounded-xl border border-sidebar-border/70 p-6 dark:border-sidebar-border"
-                @submit.prevent="submit"
-            >
-                <!-- Submission errors are otherwise invisible when they land on a field
-                     of a hidden conditional block, so surface every message here. -->
-                <div v-if="form.hasErrors" class="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-                    <p class="font-medium">Die Einrichtung konnte nicht abgeschlossen werden.</p>
-                    <ul class="mt-1 list-inside list-disc space-y-0.5">
-                        <li v-for="(message, key) in form.errors" :key="key">{{ message }}</li>
-                    </ul>
-                </div>
-
-                <!-- Step 1: administrator -->
-                <template v-if="step === 0">
-                    <div class="grid gap-2">
-                        <Label for="admin_name">Name</Label>
-                        <Input id="admin_name" v-model="form.admin_name" autocomplete="name" autofocus />
-                        <InputError :message="form.errors.admin_name" />
-                    </div>
-
-                    <div class="grid gap-2">
-                        <Label for="admin_email">E-Mail</Label>
-                        <Input id="admin_email" v-model="form.admin_email" type="email" autocomplete="username" />
-                        <InputError :message="form.errors.admin_email" />
-                    </div>
-
-                    <div class="grid gap-2">
-                        <Label for="admin_password">Passwort</Label>
-                        <Input id="admin_password" v-model="form.admin_password" type="password" autocomplete="new-password" />
-                        <InputError :message="form.errors.admin_password" />
-                    </div>
-
-                    <div class="grid gap-2">
-                        <Label for="admin_password_confirmation">Passwort bestätigen</Label>
-                        <Input
-                            id="admin_password_confirmation"
-                            v-model="form.admin_password_confirmation"
-                            type="password"
-                            autocomplete="new-password"
-                        />
-                        <InputError :message="form.errors.admin_password_confirmation" />
-                    </div>
-                </template>
-
-                <!-- Step 2: organization and first registry -->
-                <template v-if="step === 1">
-                    <div class="grid gap-2">
-                        <Label for="organization_name">Organisation</Label>
-                        <Input id="organization_name" v-model="form.organization_name" placeholder="Meine Firma" />
-                        <p class="text-xs text-muted-foreground">Betreiber-Organisation dieser Instanz — sie erhält den Admin-Zugriff.</p>
-                        <InputError :message="form.errors.organization_name" />
-                    </div>
-
-                    <div class="grid gap-2">
-                        <Label for="registry_name">Erste Registry</Label>
-                        <Input id="registry_name" v-model="form.registry_name" placeholder="Interne Pakete" />
-                        <InputError :message="form.errors.registry_name" />
-                    </div>
-
-                    <div class="grid gap-2">
-                        <Label for="registry_slug">Slug</Label>
-                        <Input id="registry_slug" v-model="form.registry_slug" placeholder="interne-pakete" @input="slugTouched = true" />
-                        <p class="text-xs text-muted-foreground">
-                            Erreichbar unter <code>{{ registryPreview }}</code> — das erste Segment wird aus dem Organisationsnamen abgeleitet.
-                        </p>
-                        <InputError :message="form.errors.registry_slug" />
-                    </div>
-
-                    <div class="flex items-center gap-2">
-                        <Switch id="registry_public" v-model="form.registry_public" />
-                        <Label for="registry_public">Öffentlich lesbar (ohne Token)</Label>
-                    </div>
-                </template>
-
-                <!-- Step 3: mail -->
-                <template v-if="step === 2">
-                    <div class="grid gap-2">
-                        <Label for="mailer">Treiber</Label>
-                        <SearchableSelect
-                            id="mailer"
-                            v-model="form.mailer"
-                            :options="[
-                                { value: 'log', label: 'Log (kein Versand — später konfigurierbar)' },
-                                { value: 'smtp', label: 'SMTP' },
-                                { value: 'postal', label: 'Postal' },
-                            ]"
-                        />
-                        <InputError :message="form.errors.mailer" />
-                    </div>
-
-                    <div class="grid gap-2">
-                        <Label for="from_address">Absender-Adresse</Label>
-                        <Input id="from_address" v-model="form.from_address" type="email" placeholder="noreply@example.com" />
-                        <InputError :message="form.errors.from_address" />
-                    </div>
-
-                    <div class="grid gap-2">
-                        <Label for="from_name">Absender-Name</Label>
-                        <Input id="from_name" v-model="form.from_name" />
-                        <InputError :message="form.errors.from_name" />
-                    </div>
-
-                    <template v-if="form.mailer === 'smtp'">
-                        <div class="grid gap-2">
-                            <Label for="smtp_host">Host</Label>
-                            <Input id="smtp_host" v-model="form.smtp_host" placeholder="smtp.example.com" />
-                            <InputError :message="form.errors.smtp_host" />
-                        </div>
-
-                        <div class="grid gap-2">
-                            <Label for="smtp_port">Port</Label>
-                            <Input id="smtp_port" v-model="form.smtp_port" type="number" />
-                            <InputError :message="form.errors.smtp_port" />
-                        </div>
-
-                        <div class="grid gap-2">
-                            <Label for="smtp_encryption">Verschlüsselung</Label>
-                            <SearchableSelect
-                                id="smtp_encryption"
-                                v-model="form.smtp_encryption"
-                                :options="[
-                                    { value: 'tls', label: 'STARTTLS (Port 587)' },
-                                    { value: 'ssl', label: 'Implizites TLS (Port 465)' },
-                                    { value: '', label: 'Keine (unverschlüsselt)' },
-                                ]"
+            <!-- V8: locked, a setup token is configured and has not been presented yet. -->
+            <Card v-if="props.locked" class="mt-4 gap-4 py-6">
+                <CardHeader class="px-6">
+                    <CardTitle as="h2">Setup-Token erforderlich</CardTitle>
+                    <CardDescription class="leading-relaxed">
+                        Das Token steht in den Startup-Logs des Containers in der Zeile „FIRST-RUN SETUP TOKEN“ und wird bei jedem Start neu erzeugt.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent class="px-6">
+                    <form class="grid gap-4" @submit.prevent="unlock">
+                        <FormField v-slot="{ attrs }" id="setup_token" label="Token" :error="tokenError">
+                            <Input
+                                v-bind="attrs"
+                                v-model="tokenInput"
+                                class="font-mono"
+                                autocomplete="off"
+                                placeholder="aus den Startup-Logs"
+                                autofocus
                             />
-                            <InputError :message="form.errors.smtp_encryption" />
-                        </div>
-
-                        <div class="grid gap-2">
-                            <Label for="smtp_username">Benutzername</Label>
-                            <Input id="smtp_username" v-model="form.smtp_username" autocomplete="off" />
-                            <InputError :message="form.errors.smtp_username" />
-                        </div>
-
-                        <div class="grid gap-2">
-                            <Label for="smtp_password">Passwort</Label>
-                            <Input id="smtp_password" v-model="form.smtp_password" type="password" autocomplete="off" />
-                            <InputError :message="form.errors.smtp_password" />
-                        </div>
-                    </template>
-
-                    <template v-if="form.mailer === 'postal'">
-                        <div class="grid gap-2">
-                            <Label for="postal_domain">Postal-Server-URL</Label>
-                            <Input id="postal_domain" v-model="form.postal_domain" placeholder="https://postal.example.com" />
-                            <InputError :message="form.errors.postal_domain" />
-                        </div>
-
-                        <div class="grid gap-2">
-                            <Label for="postal_key">API-Credential</Label>
-                            <Input id="postal_key" v-model="form.postal_key" type="password" autocomplete="off" />
-                            <InputError :message="form.errors.postal_key" />
-                        </div>
-                    </template>
-
-                    <!-- Verifying the backend here beats discovering it is broken when
-                         the first password-reset mail silently fails to arrive. -->
-                    <div class="grid gap-2 border-t border-sidebar-border/70 pt-4 dark:border-sidebar-border">
-                        <Label for="test_recipient">Testmail an (optional)</Label>
-                        <Input id="test_recipient" v-model="testRecipient" type="email" placeholder="admin@example.com" />
+                        </FormField>
                         <div>
-                            <Button type="button" variant="outline" :disabled="testingMail || !testRecipient" @click="sendTestMail">
-                                <LoaderCircle v-if="testingMail" class="size-4 animate-spin" />
-                                <Send v-else class="size-4" />
-                                Testmail senden
-                            </Button>
+                            <Button type="submit" :disabled="!tokenInput.trim()" :loading="unlocking">Entsperren</Button>
                         </div>
-                        <p
-                            v-if="mailTestResult"
-                            :class="['text-sm', mailTestResult.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive']"
-                        >
-                            {{ mailTestResult.message }}
-                        </p>
+                    </form>
+                </CardContent>
+            </Card>
+
+            <template v-else>
+                <p class="mb-5 text-muted-foreground">Diese Instanz hat noch kein Benutzerkonto. Legen Sie jetzt den Administrator an.</p>
+
+                <!-- V6: done steps are buttons back to themselves; later steps are never reachable. -->
+                <Stepper
+                    :steps="stepperSteps"
+                    layout="horizontal"
+                    :compact-below="520"
+                    label="Schritte der Einrichtung"
+                    class="mb-5"
+                    @step-select="selectStep"
+                />
+
+                <form novalidate @submit.prevent="onSubmit">
+                    <!-- Submission errors are otherwise invisible when they land on a field of a
+                         hidden conditional block, so surface every message here. -->
+                    <Callout v-if="form.hasErrors" tone="danger" role="alert" title="Die Einrichtung konnte nicht abgeschlossen werden." class="mb-4">
+                        <ul class="list-inside list-disc space-y-0.5">
+                            <li v-for="(message, key) in form.errors" :key="key">{{ message }}</li>
+                        </ul>
+                    </Callout>
+
+                    <Card class="gap-4 py-6">
+                        <CardHeader class="px-6">
+                            <CardTitle id="wizard-step-title" as="h2" tabindex="-1" class="outline-none">{{ WIZARD_STEPS[step].title }}</CardTitle>
+                        </CardHeader>
+
+                        <CardContent class="grid gap-4 px-6">
+                            <!-- Step 1: administrator -->
+                            <template v-if="step === 0">
+                                <FormField v-slot="{ attrs }" id="admin_name" label="Name" :error="fieldError('admin_name')">
+                                    <Input v-bind="attrs" v-model="form.admin_name" autocomplete="name" autofocus />
+                                </FormField>
+
+                                <FormField v-slot="{ attrs }" id="admin_email" label="E-Mail" :error="fieldError('admin_email')">
+                                    <Input v-bind="attrs" v-model="form.admin_email" type="email" autocomplete="username" />
+                                </FormField>
+
+                                <div class="grid gap-4 sm:grid-cols-2">
+                                    <FormField v-slot="{ attrs }" id="admin_password" label="Passwort" :error="fieldError('admin_password')">
+                                        <Input v-bind="attrs" v-model="form.admin_password" type="password" autocomplete="new-password" />
+                                    </FormField>
+
+                                    <FormField
+                                        v-slot="{ attrs }"
+                                        id="admin_password_confirmation"
+                                        label="Passwort bestätigen"
+                                        :error="fieldError('admin_password_confirmation')"
+                                    >
+                                        <Input
+                                            v-bind="attrs"
+                                            v-model="form.admin_password_confirmation"
+                                            type="password"
+                                            autocomplete="new-password"
+                                        />
+                                    </FormField>
+                                </div>
+                            </template>
+
+                            <!-- Step 2: organization and first registry -->
+                            <template v-if="step === 1">
+                                <FormField
+                                    v-slot="{ attrs }"
+                                    id="organization_name"
+                                    label="Organisation"
+                                    hint="Betreiber-Organisation dieser Instanz — sie erhält den Admin-Zugriff."
+                                    :error="fieldError('organization_name')"
+                                >
+                                    <Input v-bind="attrs" v-model="form.organization_name" placeholder="Meine Firma" />
+                                </FormField>
+
+                                <div class="grid gap-4 sm:grid-cols-2">
+                                    <FormField v-slot="{ attrs }" id="registry_name" label="Erste Registry" :error="fieldError('registry_name')">
+                                        <Input v-bind="attrs" v-model="form.registry_name" placeholder="Interne Pakete" />
+                                    </FormField>
+
+                                    <FormField v-slot="{ attrs }" id="registry_slug" label="Slug" :error="fieldError('registry_slug')">
+                                        <Input v-bind="attrs" v-model="form.registry_slug" placeholder="interne-pakete" @input="slugTouched = true" />
+                                    </FormField>
+                                </div>
+
+                                <p class="-mt-2 text-[12.5px] text-muted-foreground">
+                                    Erreichbar unter <code class="font-mono break-all">{{ registryPreview }}</code> — das erste Segment wird aus dem
+                                    Organisationsnamen abgeleitet.
+                                </p>
+
+                                <SwitchField
+                                    id="registry_public"
+                                    v-model="form.registry_public"
+                                    side="start"
+                                    label="Öffentlich lesbar (ohne Token)"
+                                />
+                            </template>
+
+                            <!-- Step 3: mail -->
+                            <template v-if="step === 2">
+                                <FormField v-slot="{ attrs }" id="mailer" label="Versand" :error="fieldError('mailer')">
+                                    <SelectField v-bind="attrs" v-model="form.mailer" :options="mailerOptions" />
+                                </FormField>
+
+                                <div class="grid gap-4 sm:grid-cols-2">
+                                    <FormField v-slot="{ attrs }" id="from_address" label="Absender-Adresse" :error="fieldError('from_address')">
+                                        <Input v-bind="attrs" v-model="form.from_address" type="email" placeholder="noreply@example.com" />
+                                    </FormField>
+
+                                    <FormField v-slot="{ attrs }" id="from_name" label="Absender-Name" :error="fieldError('from_name')">
+                                        <Input v-bind="attrs" v-model="form.from_name" />
+                                    </FormField>
+                                </div>
+
+                                <template v-if="form.mailer === 'smtp'">
+                                    <div class="grid gap-4 sm:grid-cols-2">
+                                        <FormField v-slot="{ attrs }" id="smtp_host" label="Host" :error="fieldError('smtp_host')">
+                                            <Input v-bind="attrs" v-model="form.smtp_host" placeholder="smtp.example.com" />
+                                        </FormField>
+
+                                        <FormField v-slot="{ attrs }" id="smtp_port" label="Port" :error="fieldError('smtp_port')">
+                                            <Input v-bind="attrs" v-model="form.smtp_port" type="number" />
+                                        </FormField>
+                                    </div>
+
+                                    <FormField v-slot="{ attrs }" id="smtp_encryption" label="Verschlüsselung" :error="fieldError('smtp_encryption')">
+                                        <SelectField v-bind="attrs" v-model="encryption" :options="encryptionOptions" />
+                                    </FormField>
+
+                                    <div class="grid gap-4 sm:grid-cols-2">
+                                        <FormField v-slot="{ attrs }" id="smtp_username" label="Benutzername" :error="fieldError('smtp_username')">
+                                            <Input v-bind="attrs" v-model="form.smtp_username" autocomplete="off" />
+                                        </FormField>
+
+                                        <FormField v-slot="{ attrs }" id="smtp_password" label="Passwort" :error="fieldError('smtp_password')">
+                                            <Input v-bind="attrs" v-model="form.smtp_password" type="password" autocomplete="off" />
+                                        </FormField>
+                                    </div>
+                                </template>
+
+                                <template v-if="form.mailer === 'postal'">
+                                    <FormField v-slot="{ attrs }" id="postal_domain" label="Postal-Server-URL" :error="fieldError('postal_domain')">
+                                        <Input v-bind="attrs" v-model="form.postal_domain" placeholder="https://postal.example.com" />
+                                    </FormField>
+
+                                    <FormField v-slot="{ attrs }" id="postal_key" label="API-Credential" :error="fieldError('postal_key')">
+                                        <Input v-bind="attrs" v-model="form.postal_key" type="password" autocomplete="off" />
+                                    </FormField>
+                                </template>
+
+                                <!-- Verifying the backend here beats discovering it is broken when the
+                                     first password-reset mail silently fails to arrive. -->
+                                <div class="border-t border-dashed border-border pt-4">
+                                    <FormField v-slot="{ attrs }" id="test_recipient" label="Testmail an (optional)">
+                                        <div class="flex gap-2">
+                                            <Input
+                                                v-bind="attrs"
+                                                v-model="testRecipient"
+                                                type="email"
+                                                placeholder="admin@example.com"
+                                                class="flex-1"
+                                                @keydown.enter.prevent="onTestRecipientEnter"
+                                            />
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                :loading="testingMail"
+                                                :disabled="!testRecipient"
+                                                @click="sendTestMail"
+                                            >
+                                                Testmail senden
+                                            </Button>
+                                        </div>
+                                    </FormField>
+                                    <Callout v-if="mailTestResult" :tone="mailTestResult.ok ? 'success' : 'danger'" role="status" class="mt-3">
+                                        {{ mailTestResult.message }}
+                                    </Callout>
+                                </div>
+                            </template>
+
+                            <!-- Step 4: storage -->
+                            <template v-if="step === 3">
+                                <FormField
+                                    v-slot="{ attrs }"
+                                    id="storage_driver"
+                                    label="Treiber"
+                                    hint="Ablage der Paket-Artefakte. Lokal benötigt ein persistentes Volume."
+                                    :error="fieldError('storage_driver')"
+                                >
+                                    <SelectField v-bind="attrs" v-model="form.storage_driver" :options="storageOptions" />
+                                </FormField>
+
+                                <template v-if="form.storage_driver === 's3'">
+                                    <div class="grid gap-4 sm:grid-cols-2">
+                                        <FormField v-slot="{ attrs }" id="storage_key" label="Access-Key" :error="fieldError('storage_key')">
+                                            <Input v-bind="attrs" v-model="form.storage_key" autocomplete="off" />
+                                        </FormField>
+
+                                        <FormField v-slot="{ attrs }" id="storage_secret" label="Secret-Key" :error="fieldError('storage_secret')">
+                                            <Input v-bind="attrs" v-model="form.storage_secret" type="password" autocomplete="off" />
+                                        </FormField>
+
+                                        <FormField v-slot="{ attrs }" id="storage_region" label="Region" :error="fieldError('storage_region')">
+                                            <Input v-bind="attrs" v-model="form.storage_region" placeholder="eu-central-1" autocomplete="off" />
+                                        </FormField>
+
+                                        <FormField v-slot="{ attrs }" id="storage_bucket" label="Bucket" :error="fieldError('storage_bucket')">
+                                            <Input v-bind="attrs" v-model="form.storage_bucket" autocomplete="off" />
+                                        </FormField>
+                                    </div>
+
+                                    <FormField
+                                        v-slot="{ attrs }"
+                                        id="storage_endpoint"
+                                        label="Endpoint (optional)"
+                                        :error="fieldError('storage_endpoint')"
+                                    >
+                                        <Input
+                                            v-bind="attrs"
+                                            v-model="form.storage_endpoint"
+                                            placeholder="https://minio.example.com"
+                                            autocomplete="off"
+                                        />
+                                    </FormField>
+
+                                    <FormField
+                                        v-slot="{ attrs }"
+                                        id="storage_url"
+                                        label="Öffentliche URL (optional)"
+                                        :error="fieldError('storage_url')"
+                                    >
+                                        <Input v-bind="attrs" v-model="form.storage_url" placeholder="https://cdn.example.com" autocomplete="off" />
+                                    </FormField>
+
+                                    <SwitchField
+                                        id="storage_use_path_style"
+                                        v-model="form.storage_use_path_style"
+                                        side="start"
+                                        label="Path-Style-Endpoint verwenden"
+                                    />
+                                </template>
+
+                                <p class="text-sm text-muted-foreground">
+                                    E-Mail und Speicher lassen sich später jederzeit unter
+                                    <strong class="font-semibold text-foreground">Verwaltung</strong>
+                                    ändern.
+                                </p>
+                            </template>
+                        </CardContent>
+                    </Card>
+
+                    <div class="mt-5 flex items-center justify-between gap-2">
+                        <Button type="button" variant="outline" :disabled="step === 0" @click="goTo(step - 1)">Zurück</Button>
+
+                        <Button v-if="!isLastStep" key="next" type="submit">Weiter</Button>
+                        <Button v-else key="finish" type="submit" :loading="form.processing">Einrichtung abschließen</Button>
                     </div>
-                </template>
-
-                <!-- Step 4: storage -->
-                <template v-if="step === 3">
-                    <div class="grid gap-2">
-                        <Label for="storage_driver">Treiber</Label>
-                        <SearchableSelect
-                            id="storage_driver"
-                            v-model="form.storage_driver"
-                            :options="[
-                                { value: 'local', label: 'Lokal (Server-Dateisystem)' },
-                                { value: 's3', label: 'S3 / S3-kompatibel (z. B. MinIO)' },
-                            ]"
-                        />
-                        <p class="text-xs text-muted-foreground">Ablage der Paket-Artefakte. Lokal benötigt ein persistentes Volume.</p>
-                        <InputError :message="form.errors.storage_driver" />
-                    </div>
-
-                    <template v-if="form.storage_driver === 's3'">
-                        <div class="grid gap-2">
-                            <Label for="storage_key">Access-Key</Label>
-                            <Input id="storage_key" v-model="form.storage_key" autocomplete="off" />
-                            <InputError :message="form.errors.storage_key" />
-                        </div>
-
-                        <div class="grid gap-2">
-                            <Label for="storage_secret">Secret-Key</Label>
-                            <Input id="storage_secret" v-model="form.storage_secret" type="password" autocomplete="off" />
-                            <InputError :message="form.errors.storage_secret" />
-                        </div>
-
-                        <div class="grid gap-2">
-                            <Label for="storage_region">Region</Label>
-                            <Input id="storage_region" v-model="form.storage_region" placeholder="eu-central-1" autocomplete="off" />
-                            <InputError :message="form.errors.storage_region" />
-                        </div>
-
-                        <div class="grid gap-2">
-                            <Label for="storage_bucket">Bucket</Label>
-                            <Input id="storage_bucket" v-model="form.storage_bucket" autocomplete="off" />
-                            <InputError :message="form.errors.storage_bucket" />
-                        </div>
-
-                        <div class="grid gap-2">
-                            <Label for="storage_endpoint">Endpoint (optional)</Label>
-                            <Input id="storage_endpoint" v-model="form.storage_endpoint" placeholder="https://minio.example.com" autocomplete="off" />
-                            <InputError :message="form.errors.storage_endpoint" />
-                        </div>
-
-                        <div class="grid gap-2">
-                            <Label for="storage_url">Öffentliche URL (optional)</Label>
-                            <Input id="storage_url" v-model="form.storage_url" placeholder="https://cdn.example.com" autocomplete="off" />
-                            <InputError :message="form.errors.storage_url" />
-                        </div>
-
-                        <div class="flex items-center gap-2">
-                            <Switch id="storage_use_path_style" v-model="form.storage_use_path_style" />
-                            <Label for="storage_use_path_style">Path-Style-Endpoint verwenden</Label>
-                        </div>
-                    </template>
-
-                    <p class="text-sm text-muted-foreground">
-                        E-Mail und Speicher lassen sich später jederzeit unter <strong>Verwaltung</strong> ändern.
-                    </p>
-                </template>
-
-                <div class="flex items-center justify-between gap-2 pt-2">
-                    <Button type="button" variant="outline" :disabled="step === 0" @click="step--">Zurück</Button>
-
-                    <Button v-if="!isLastStep" type="button" @click="step++">Weiter</Button>
-                    <Button v-else type="submit" :disabled="form.processing">
-                        <LoaderCircle v-if="form.processing" class="size-4 animate-spin" />
-                        Einrichtung abschließen
-                    </Button>
-                </div>
-            </form>
-        </div>
+                </form>
+            </template>
+        </main>
     </div>
 </template>
