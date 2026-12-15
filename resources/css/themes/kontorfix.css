@@ -1,0 +1,221 @@
+/* ---------------------------------------------------------------------------
+   kontorfix — "Hanse bei Nacht" (docs/brand). Dark first: the deep sea-night
+   blue #0d141f as ground, panels at #151f2e, warm office paper #e9e4d9 as ink.
+   Brick copper #d07a45 is the one loud tone (hover rung #e29260); verdigris
+   #7fb5a2 is the quiet second voice. The light mode is "Papier im Kontor":
+   warm paper #efeae0 instead of sterile white, the deep copper #a85a2e and the
+   deep verdigris #4e8973 of the light logo.
+
+   The bright copper is an accent, not ink, on paper: it is 2.6:1 there, so the
+   deep copper carries button fills and readable text in light mode. Even the
+   brand's #a85a2e is 4.2:1 on #efeae0, so --primary is that hue a shade deeper
+   (#9c542b, 4.7:1); #a85a2e stays the --brand-dark rung and draws rings, bars
+   and dots. In dark mode the bright copper is the fill, with near-black
+   copper-brown ink on top, as the brand page draws its primary button. Status
+   colours (ok / warn / crit) are the brand's own and stay apart from the
+   accent; the dark crit #d25b52 is lifted a hair to #d4635b, because it is
+   4.2:1 on the panel and the check asks 4.5:1.
+
+   Every role in contract.json is bound in both modes. The dark rule carries two
+   selectors because the mode class and `data-brix-theme` normally land on the same
+   element (the document root), while a preview can put the theme on a subtree
+   under a dark page; one block serves both.
+   --------------------------------------------------------------------------- */
+
+[data-brix-theme='kontorfix'] {
+    /* Surfaces and ink: warm paper greys, with the sea-night blue as ink. */
+    --background: #efeae0;
+    --foreground: #0d141f;
+    --card: #f8f5ef;
+    --card-foreground: #0d141f;
+    --popover: #f8f5ef;
+    --popover-foreground: #0d141f;
+    --muted: #e6e0d3;
+    --muted-foreground: #5e584d;
+    --secondary: #e6e0d3;
+    --secondary-foreground: #1b2739;
+    --accent: #e9dccb;
+    --accent-foreground: #1b2739;
+    --border: #d9d2c3;
+    --input: #cfc6b4;
+
+    /* The brand ramp. The copper rungs are one ramp for both modes: application code
+       picks the rung per mode (`text-brand-dark dark:text-brand`). --brand and
+       --brand-light are the brand's copper and its hover rung; --brand-dark is the
+       deep copper of the light logo; --brand-deep extends it to a near-brown.
+
+       --brand-alt is the exception the brand itself makes: verdigris is #4e8973 on
+       paper and #7fb5a2 at night, so the alt ramp shifts one rung with the mode.
+       --brand-ink is the warm grey of caps field labels, a step darker than
+       --muted-foreground; being ink, it changes with the mode too. */
+    --brand: #d07a45;
+    --brand-light: #e29260;
+    --brand-dark: #a85a2e;
+    --brand-deep: #5c2f16;
+    --brand-alt: #4e8973;
+    --brand-alt-light: #7fb5a2;
+    --brand-alt-dark: #3a6a58;
+    --brand-ink: #4d473d;
+
+    /* State. --primary is the deep copper a shade below --brand-dark: it fills buttons
+       and draws text on paper, and white on it clears 4.5:1 even at 85%. The focus ring
+       is the --brand-dark rung (the bright copper is 2.8:1 on the sidebar). */
+    --primary: #9c542b;
+    --primary-foreground: #ffffff;
+    --ring: var(--brand-dark);
+    /* The primary hue as text on a 10% wash of itself (an active filter chip). */
+    --primary-on-wash: #8c4823;
+    --destructive: #a8352b;
+    --destructive-on-wash: var(--destructive);
+    --warning: #9a5b08;
+    --warning-foreground: #ffffff;
+    --warning-on-wash: #7a4706;
+    --success: #2f7a50;
+    --success-foreground: #ffffff;
+    --success-on-wash: #23603e;
+
+    /* Progress bands (high >= 70, mid >= 30, low below): deep copper, deep verdigris
+       and the destructive red, each readable as a label on paper. */
+    --progress-high: #a85a2e;
+    --progress-mid: #4e8973;
+    --progress-low: #a8352b;
+
+    /* Shape and type. Headings in Bricolage Grotesque, body in the system stack; the
+       webfont is delivered by the application. */
+    --radius: 0.5rem;
+    --font-sans: ui-sans-serif, system-ui, sans-serif;
+    --font-heading: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
+
+    /* Charts lead with copper and verdigris, deep rungs first, a slate last. */
+    --chart-1: #a85a2e;
+    --chart-2: #4e8973;
+    --chart-3: #d07a45;
+    --chart-4: #7fb5a2;
+    --chart-5: #5a6779;
+
+    /* Series roles for charts with several series: brix's shared set for this mode. */
+    --series-1: #460011;
+    --series-2: #4d3a05;
+    --series-3: #096c45;
+    --series-4: #0985b2;
+    --series-5: #9d5ced;
+
+    /* Code editor: brix's shared syntax set on this theme's own dark panel and paper
+       ink, restated in both blocks because the editor stays dark under a light page.
+       --code-selection is --brand-light at 40%, written as a literal for the gate. */
+    --syntax-tag: oklch(0.7 0.15 278);
+    --syntax-attribute: oklch(0.82 0.16 76);
+    --syntax-string: oklch(0.84 0.19 154);
+    --syntax-keyword: oklch(0.78 0.1 298);
+    --syntax-number: oklch(0.7 0.11 62);
+    --syntax-comment: oklch(0.62 0.025 60);
+    --syntax-meta: oklch(0.74 0.13 178);
+    --syntax-invalid: oklch(0.66 0.27 344);
+    --code-surface: #151f2e;
+    --code-foreground: #e9e4d9;
+    --code-selection: #e2926066;
+
+    --sidebar: #f4f0e8;
+    --sidebar-foreground: #0d141f;
+    --sidebar-primary: #9c542b;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #e9dccb;
+    --sidebar-accent-foreground: #1b2739;
+    --sidebar-border: #d9d2c3;
+    --sidebar-ring: #a85a2e;
+
+    /* Neutral fallback for the accent utilities; this theme ships no accent sets. */
+    --accent-base: var(--brand-dark);
+    --accent-tint: #f5e7dc;
+}
+
+.dark [data-brix-theme='kontorfix'],
+[data-brix-theme='kontorfix'].dark {
+    --background: #0d141f;
+    --foreground: #e9e4d9;
+    --card: #151f2e;
+    --card-foreground: #e9e4d9;
+    --popover: #151f2e;
+    --popover-foreground: #e9e4d9;
+    --muted: #1b2739;
+    --muted-foreground: #8b96a5;
+    --secondary: #1b2739;
+    --secondary-foreground: #e9e4d9;
+    --accent: #22304a;
+    --accent-foreground: #e9e4d9;
+    --border: #263349;
+    --input: #2f3f58;
+
+    /* The ramp is restated, not inherited: the light rule matches this same element
+       and its declarations would beat anything inherited from an ancestor. The copper
+       rungs keep their values; the verdigris ramp moves up one rung and --brand-ink
+       becomes a light warm grey. */
+    --brand: #d07a45;
+    --brand-light: #e29260;
+    --brand-dark: #a85a2e;
+    --brand-deep: #5c2f16;
+    --brand-alt: #7fb5a2;
+    --brand-alt-light: #a9d0c2;
+    --brand-alt-dark: #4e8973;
+    --brand-ink: #b9b4aa;
+
+    /* At night the bright copper is the fill and the text; the brand page's dark
+       copper-brown is the ink on it. */
+    --primary: var(--brand);
+    --primary-foreground: #1c120a;
+    --ring: var(--brand);
+    --primary-on-wash: var(--brand-light);
+    --destructive: #d4635b;
+    --destructive-on-wash: #e57d74;
+    --warning: #d9a441;
+    --warning-foreground: #1c120a;
+    --warning-on-wash: #e6b95f;
+    --success: #6cbf8b;
+    --success-foreground: #0b2415;
+    --success-on-wash: #8ed3a8;
+
+    --progress-high: #d07a45;
+    --progress-mid: #7fb5a2;
+    --progress-low: #d4635b;
+
+    --radius: 0.5rem;
+    --font-sans: ui-sans-serif, system-ui, sans-serif;
+    --font-heading: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
+
+    /* The chart ramp moves to the bright rungs for the dark ground. */
+    --chart-1: #d07a45;
+    --chart-2: #7fb5a2;
+    --chart-3: #e29260;
+    --chart-4: #a9d0c2;
+    --chart-5: #8b96a5;
+
+    --series-1: #916748;
+    --series-2: #82986a;
+    --series-3: #77bcc0;
+    --series-4: #becbfc;
+    --series-5: #fee7f3;
+
+    --syntax-tag: oklch(0.7 0.15 278);
+    --syntax-attribute: oklch(0.82 0.16 76);
+    --syntax-string: oklch(0.84 0.19 154);
+    --syntax-keyword: oklch(0.78 0.1 298);
+    --syntax-number: oklch(0.7 0.11 62);
+    --syntax-comment: oklch(0.62 0.025 60);
+    --syntax-meta: oklch(0.74 0.13 178);
+    --syntax-invalid: oklch(0.66 0.27 344);
+    --code-surface: #151f2e;
+    --code-foreground: #e9e4d9;
+    --code-selection: #e2926066;
+
+    --sidebar: #151f2e;
+    --sidebar-foreground: #e9e4d9;
+    --sidebar-primary: #d07a45;
+    --sidebar-primary-foreground: #1c120a;
+    --sidebar-accent: #1b2739;
+    --sidebar-accent-foreground: #e9e4d9;
+    --sidebar-border: #263349;
+    --sidebar-ring: #d07a45;
+
+    --accent-base: var(--brand);
+    --accent-tint: #2a1d16;
+}

@@ -15,6 +15,9 @@ import type { HTMLAttributes, InputHTMLAttributes } from 'vue';
 // `useVModel` never saw a value and every bound input rendered blank, with the value
 // landing on the DOM as a meaningless `modelvalue="..."` attribute instead of `value`.
 // `vue-tsc` cannot see this; `scripts/check-runtime-props.mjs` can.
+//
+// `autocomplete` is narrowed to `string`: Vue types it as a template-literal union so large
+// that TypeScript gives up on the whole props object (TS2590) wherever it is used.
 const props = defineProps<
     {
         defaultValue?: string | number;
@@ -25,7 +28,7 @@ const props = defineProps<
         // undeclared. This component never reads it (no coercion here), so declaring it
         // changes no behaviour.
         modelModifiers?: Record<string, boolean>;
-    } & /* @vue-ignore */ InputHTMLAttributes
+    } & /* @vue-ignore */ (Omit<InputHTMLAttributes, 'autocomplete'> & { autocomplete?: string })
 >();
 
 // The payload is typed `string`, not `string | number`: the template below drives
