@@ -55,7 +55,7 @@ export function consoleNav(can: Can, portalHome: string): NavNode[] {
             section: 'Registry',
             children: [
                 { label: 'Pakete', to: '/admin/packages', icon: Package },
-                { label: 'Gruppen', to: '/admin/groups', icon: Boxes },
+                { label: 'Registries', to: '/admin/groups', icon: Boxes },
                 { label: 'Upstreams', to: '/admin/upstreams', icon: CloudDownload },
                 { label: 'Domains', to: '/admin/domains', icon: Globe },
                 // Org admins see the PUBLISHED policies read-only; the operator manages them.

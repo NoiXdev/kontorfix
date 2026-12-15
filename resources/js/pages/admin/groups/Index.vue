@@ -1,14 +1,26 @@
 <script setup lang="ts">
-import DataTable from '@/components/kontorfix/DataTable.vue';
 import GroupSheet from '@/components/kontorfix/GroupSheet.vue';
-import { Button } from '@/components/ui/button';
-import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useTableState, type ColumnDef } from '@/composables/useTableState';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
+import {
+    Badge,
+    Button,
+    DataTable,
+    FilterBar,
+    PageHeader,
+    ResultCount,
+    SearchField,
+    SearchSelect,
+    SelectField,
+    type DataTableColumn,
+    type TableSort,
+} from '@noix-dev/brix-vue';
 import { Plus, Trash2 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
+import DeleteRegistryDialog from './partials/DeleteRegistryDialog.vue';
+import { INDEX_COPY, registryCountLabel } from './registries';
 
 interface GroupRow {
     id: string;
@@ -20,6 +32,8 @@ interface GroupRow {
     public: boolean;
     portal_enabled: boolean;
     packages_count: number;
+    // Assignments the viewer may not drop; above 0 the server refuses the delete (V36).
+    shared_locked_count: number;
     domains: string[];
     organization: string | null;
     organization_id: string | null;
@@ -50,7 +64,7 @@ const props = defineProps<{
     can_manage_organization: boolean;
 }>();
 
-const breadcrumbs: BreadcrumbItem[] = [{ title: 'Gruppen', href: '/admin/groups' }];
+const breadcrumbs: BreadcrumbItem[] = [{ title: INDEX_COPY.title, href: '/admin/groups' }];
 
 const orgOptions = computed(() => props.organizations.map((o) => ({ value: o.id, label: o.name })));
 
@@ -59,22 +73,22 @@ const orgOptions = computed(() => props.organizations.map((o) => ({ value: o.id,
 const urlFormLabel = computed(() => props.registryUrlTemplate.replace('{organization}', '<organisation>').replace('{registry}', '<slug>'));
 
 const visibilityOptions = [
-    { value: 'public', label: 'Öffentlich' },
-    { value: 'private', label: 'Privat' },
+    { value: 'public', label: INDEX_COPY.public },
+    { value: 'private', label: INDEX_COPY.private },
 ];
 
 const columns: ColumnDef<GroupRow>[] = [
-    { key: 'name', label: 'Name' },
+    { key: 'name', label: INDEX_COPY.columns.name },
     // The cell renders `url_path`, so the column has to sort and search on it too. Keyed on
     // `slug` the header said "Slug", the order followed the bare slug and a search for
     // "/r/acme" matched nothing — one thing shown, another ordered. Same fix as the
     // registries table on admin/organizations/Show.vue, whose header reads "URL".
-    { key: 'url_path', label: 'URL' },
-    { key: 'organization', label: 'Kunde / Org' },
-    { key: 'domains', label: 'Domains', sortable: false },
-    { key: 'packages_count', label: 'Pakete', sortAs: 'number' },
-    { key: 'public', label: 'Sichtbarkeit', sortValue: (row) => (row.public ? 'Öffentlich' : 'Privat') },
-    { key: 'actions', label: 'Aktionen', sortable: false },
+    { key: 'url_path', label: INDEX_COPY.columns.url_path },
+    { key: 'organization', label: INDEX_COPY.columns.organization },
+    { key: 'domains', label: INDEX_COPY.columns.domains, sortable: false },
+    { key: 'packages_count', label: INDEX_COPY.columns.packages_count, sortAs: 'number' },
+    { key: 'public', label: INDEX_COPY.columns.public, sortValue: (row) => (row.public ? INDEX_COPY.public : INDEX_COPY.private) },
+    { key: 'actions', label: INDEX_COPY.columns.actions, sortable: false },
 ];
 
 const table = useTableState<GroupRow>({
@@ -86,108 +100,150 @@ const table = useTableState<GroupRow>({
     defaultSort: { key: 'name', direction: 'asc' },
     filters: {
         org: {
-            label: 'Kunde/Org',
+            label: INDEX_COPY.orgFilter,
             options: orgOptions.value,
             match: (row, value) => row.organization_id === value,
         },
         visibility: {
-            label: 'Sichtbarkeit',
+            label: INDEX_COPY.visibilityFilter,
             options: visibilityOptions,
             match: (row, value) => (value === 'public' ? row.public : !row.public),
         },
     },
 });
 
+// The actions cell is brix's own trailing column, so the head lists the data columns only.
+// `sortable` is opt-in there, the reverse of `ColumnDef`. Long cells wrap instead of widening
+// the table: brix cells default to `whitespace-nowrap`.
+const WRAPPING = new Set(['name', 'url_path', 'domains']);
+const headColumns: DataTableColumn[] = columns
+    .filter((column) => column.key !== 'actions')
+    .map((column) => ({
+        key: column.key,
+        label: column.label,
+        sortable: column.sortable !== false,
+        ...(WRAPPING.has(column.key) ? { cellClass: 'whitespace-normal break-words' } : {}),
+    }));
+
+const sort = computed<TableSort>(() => (table.sortKey.value === null ? null : { column: table.sortKey.value, direction: table.sortDirection.value }));
+
+function pressSort(next: TableSort) {
+    if (next !== null) {
+        table.toggleSort(next.column);
+    }
+}
+
+const orgFilter = computed({
+    get: () => table.filterValues.org.value || null,
+    set: (value: string | number | null) => table.setFilter('org', value === null ? '' : String(value)),
+});
+
+// brix's select cannot hold an empty value, so "all" stands for the cleared filter.
+const ALL = 'all';
+const visibilityChoices = [{ value: ALL, label: INDEX_COPY.allVisibilities }, ...visibilityOptions];
+const visibilityFilter = computed({
+    get: () => table.filterValues.visibility.value || ALL,
+    set: (value: string) => table.setFilter('visibility', value === ALL ? '' : value),
+});
+
+const emptyText = computed(() => (table.hasActiveFilters.value ? INDEX_COPY.filteredEmpty : INDEX_COPY.empty));
+const countLabel = computed(() => registryCountLabel(table.matchCount.value, table.totalCount.value));
+
 const sheetOpen = ref(false);
 
-function destroyGroup(id: string) {
-    router.delete(route('admin.groups.destroy', id), {
-        onBefore: () => confirm('Gruppe wirklich löschen?'),
-    });
+// --- Delete (V35, V36). `deleteTarget` stays set while the dialog closes, so its words stay. ---
+const deleteOpen = ref(false);
+const deleteTarget = ref<{ id: string; name: string; url_path: string; shared_locked_count: number } | null>(null);
+
+function askDelete(row: GroupRow) {
+    deleteTarget.value = { id: row.id, name: row.name, url_path: row.url_path, shared_locked_count: row.shared_locked_count };
+    deleteOpen.value = true;
 }
 </script>
 
 <template>
-    <Head title="Gruppen" />
+    <Head :title="INDEX_COPY.title" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
-            <div class="flex items-center justify-between">
-                <div>
-                    <h1 class="text-xl font-semibold">Gruppen = Registries</h1>
-                    <p class="text-sm text-muted-foreground">
-                        Jede Gruppe ist eine Registry mit eigenem <code class="font-mono">{{ urlFormLabel }}</code
-                        >-Endpunkt.
-                    </p>
-                </div>
-                <Button @click="sheetOpen = true">
-                    <Plus class="size-4" />
-                    Neue Registry
-                </Button>
-            </div>
+            <!-- brix draws the description as plain text, so the URL form is no longer set in mono. -->
+            <PageHeader :title="INDEX_COPY.title" :description="INDEX_COPY.lead(urlFormLabel)">
+                <template #actions>
+                    <Button @click="sheetOpen = true">
+                        <Plus class="size-4" />
+                        {{ INDEX_COPY.create }}
+                    </Button>
+                </template>
+            </PageHeader>
 
-            <DataTable :columns="columns" :state="table" empty-message="Noch keine Gruppen angelegt.">
-                <template #filters>
-                    <SearchableSelect
-                        :model-value="table.filterValues.org.value"
+            <div class="flex flex-col gap-3">
+                <FilterBar :label="INDEX_COPY.filterLabel">
+                    <template #search>
+                        <SearchField
+                            :model-value="table.search.value"
+                            :placeholder="INDEX_COPY.searchPlaceholder"
+                            :aria-label="INDEX_COPY.searchLabel"
+                            @update:model-value="(value) => table.setSearch(value ?? '')"
+                        />
+                    </template>
+                    <SearchSelect
+                        v-model="orgFilter"
                         :options="orgOptions"
-                        placeholder="Kunde/Org"
-                        class="w-48"
-                        @update:model-value="(v) => table.setFilter('org', String(v))"
+                        :placeholder="INDEX_COPY.orgFilter"
+                        :aria-label="INDEX_COPY.orgFilter"
+                        class="w-52"
                     />
-                    <SearchableSelect
-                        :model-value="table.filterValues.visibility.value"
-                        :options="visibilityOptions"
-                        placeholder="Sichtbarkeit"
-                        class="w-40"
-                        @update:model-value="(v) => table.setFilter('visibility', String(v))"
-                    />
-                </template>
+                    <SelectField v-model="visibilityFilter" :options="visibilityChoices" :aria-label="INDEX_COPY.visibilityFilter" class="w-48" />
+                    <template #actions>
+                        <Button v-if="table.hasActiveFilters.value" variant="ghost" size="sm" @click="table.reset()">{{ INDEX_COPY.reset }}</Button>
+                    </template>
+                    <template #count>
+                        <ResultCount :shown="table.matchCount.value" :total="table.totalCount.value" :label="countLabel" />
+                    </template>
+                </FilterBar>
 
-                <template #default="{ rows }">
-                    <tr
-                        v-for="group in rows"
-                        :key="group.id"
-                        class="border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border"
-                    >
-                        <td class="px-4 py-3">
-                            <Link :href="route('admin.groups.show', group.id)" class="hover:underline">{{ group.name }}</Link>
-                        </td>
-                        <td class="px-4 py-3 font-mono">{{ group.url_path }}</td>
-                        <td class="px-4 py-3 text-muted-foreground">{{ group.organization ?? '—' }}</td>
-                        <td class="px-4 py-3 text-muted-foreground">
-                            {{ group.domains.length > 0 ? group.domains.join(', ') : '—' }}
-                        </td>
-                        <td class="px-4 py-3">{{ group.packages_count }}</td>
-                        <td class="px-4 py-3">
-                            <span
-                                v-if="group.public"
-                                class="inline-flex items-center rounded-full border border-verdigris/30 bg-verdigris/15 px-2.5 py-0.5 text-xs font-medium text-verdigris"
-                            >
-                                Öffentlich
-                            </span>
-                            <span
-                                v-else
-                                class="inline-flex items-center rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground"
-                            >
-                                Privat
-                            </span>
-                            <span
-                                v-if="!group.portal_enabled"
-                                class="ml-1 inline-flex items-center rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground"
-                                title="Reine Paketsammlung, im Kundenportal ausgeblendet"
-                            >
-                                Sammlung
-                            </span>
-                        </td>
-                        <td class="px-4 py-3">
-                            <Button variant="ghost" size="icon" @click="destroyGroup(group.id)" aria-label="Gruppe löschen">
-                                <Trash2 class="size-4 text-destructive" />
-                            </Button>
-                        </td>
-                    </tr>
-                </template>
-            </DataTable>
+                <DataTable
+                    :columns="headColumns"
+                    :rows="table.visibleRows.value"
+                    :row-key="(group: GroupRow) => group.id"
+                    :sort="sort"
+                    sort-cycle="asc-desc"
+                    :column-menu="false"
+                    :empty-text="emptyText"
+                    :aria-label="INDEX_COPY.title"
+                    @update:sort="pressSort"
+                >
+                    <template #cell:name="{ row }">
+                        <Link :href="route('admin.groups.show', row.id)" class="font-medium text-primary-on-wash hover:underline">{{
+                            row.name
+                        }}</Link>
+                    </template>
+                    <template #cell:url_path="{ row }">
+                        <span class="font-mono">{{ row.url_path }}</span>
+                    </template>
+                    <template #cell:organization="{ row }">
+                        <span class="text-muted-foreground">{{ row.organization ?? '—' }}</span>
+                    </template>
+                    <template #cell:domains="{ row }">
+                        <span v-if="row.domains.length === 0" class="text-muted-foreground">—</span>
+                        <ul v-else class="font-mono text-muted-foreground">
+                            <li v-for="domain in row.domains" :key="domain">{{ domain }}</li>
+                        </ul>
+                    </template>
+                    <template #cell:packages_count="{ row }">{{ row.packages_count }}</template>
+                    <template #cell:public="{ row }">
+                        <div class="flex flex-wrap items-center gap-1">
+                            <Badge :tone="row.public ? 'success' : 'neutral'">{{ row.public ? INDEX_COPY.public : INDEX_COPY.private }}</Badge>
+                            <Badge v-if="!row.portal_enabled" tone="neutral" :title="INDEX_COPY.collectionTitle">{{ INDEX_COPY.collection }}</Badge>
+                        </div>
+                    </template>
+                    <template #actions="{ row }">
+                        <Button variant="ghost" size="icon" :aria-label="INDEX_COPY.deleteLabel" @click="askDelete(row)">
+                            <Trash2 class="size-4 text-destructive" />
+                        </Button>
+                    </template>
+                </DataTable>
+            </div>
         </div>
 
         <GroupSheet
@@ -198,5 +254,7 @@ function destroyGroup(id: string) {
             :default-organization-portal-enabled="props.default_organization_portal_enabled"
             :can-manage-organization="props.can_manage_organization"
         />
+
+        <DeleteRegistryDialog v-model:open="deleteOpen" :target="deleteTarget" />
     </AppLayout>
 </template>

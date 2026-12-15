@@ -24,6 +24,11 @@ describe('consoleNav', () => {
         expect(labelsIn(nav, 'Zugriff')).toEqual(['Tokens', 'Git-Tokens', 'Mirror-Quellen']);
     });
 
+    it('names the registry list Registries, not Gruppen (V34)', () => {
+        const nav = consoleNav({ console: true, super: false }, '/portal');
+        expect(labelsIn(nav, 'Registry')).toEqual(['Pakete', 'Registries', 'Upstreams', 'Domains', 'Retention']);
+    });
+
     it('gives a super user everything', () => {
         const nav = consoleNav({ console: true, super: true }, '/portal');
         expect(titles(nav)).toEqual(['Übersicht', 'Registry', 'Zugriff', 'Verwaltung', 'System', 'Portal']);
