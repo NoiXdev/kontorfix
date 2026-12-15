@@ -1,15 +1,10 @@
 <script setup lang="ts">
-import InputError from '@/components/InputError.vue';
 import OrgPortalHint from '@/components/kontorfix/OrgPortalHint.vue';
 import PackagePicker from '@/components/kontorfix/PackagePicker.vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { SearchableSelect } from '@/components/ui/searchable-select';
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { Switch } from '@/components/ui/switch';
 import { useForm } from '@inertiajs/vue3';
+import { Button, Dialog, FormField, Input, SearchSelect, SwitchField } from '@noix-dev/brix-vue';
 import { computed, ref, watch } from 'vue';
+import { SHEET_COPY, slugFromName } from './groupSheet';
 
 // Must match `PackagePicker.vue`'s own (correct, wider) local `Pkg` — this component only
 // ever receives package objects from `<PackagePicker v-model="selected">` below, and that
@@ -83,8 +78,6 @@ const origin = window.location.origin;
 // preview names the segment instead of guessing a slug for it.
 const orgSlug = computed(() => props.organizations.find((o) => o.id === form.organization_id)?.slug ?? '<organisation>');
 
-const urlFormLabel = computed(() => props.urlTemplate.replace('{organization}', '<organisation>').replace('{registry}', '<slug>'));
-
 const urlPreview = computed(() => origin + props.urlTemplate.replace('{organization}', orgSlug.value).replace('{registry}', form.slug || '…'));
 
 // The owner this registry will actually belong to once submitted: the explicitly picked
@@ -100,6 +93,13 @@ const ownerPortalEnabled = computed(() =>
 
 const ownerOrganizationId = computed(() => (form.organization_id ? form.organization_id : props.defaultOrganizationId));
 
+const copy = SHEET_COPY;
+
+const organizationOptions = computed(() => [
+    { value: '', label: copy.defaultOrganization },
+    ...props.organizations.map((o) => ({ value: o.id, label: o.name })),
+]);
+
 const selected = ref<Pkg[]>([]);
 const slugTouched = ref(false);
 
@@ -109,10 +109,7 @@ watch(
         if (slugTouched.value) {
             return;
         }
-        form.slug = name
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, '-')
-            .replace(/^-+|-+$/g, '');
+        form.slug = slugFromName(name);
     },
 );
 
@@ -138,6 +135,12 @@ function submit() {
     });
 }
 
+function onOpen(value: boolean) {
+    if (!value) {
+        close();
+    }
+}
+
 function close() {
     open.value = false;
     emit('close');
@@ -146,78 +149,64 @@ function close() {
 </script>
 
 <template>
-    <Sheet v-model:open="open">
-        <SheetContent side="right" class="w-full overflow-y-auto sm:max-w-lg" @escape-key-down="close" @pointer-down-outside="close">
-            <SheetHeader>
-                <SheetTitle>Neue Registry (Gruppe)</SheetTitle>
-                <p class="text-sm text-muted-foreground">
-                    Jede Gruppe ist eine Registry mit eigenem <span class="font-mono">{{ urlFormLabel }}</span
-                    >-Endpunkt.
-                </p>
-            </SheetHeader>
+    <Dialog :open="open" edge="end" size="md" :title="copy.title" @update:open="onOpen">
+        <form id="group-sheet-form" class="grid gap-5" @submit.prevent="submit">
+            <p class="text-sm text-muted-foreground">{{ copy.lead }}</p>
 
-            <form class="mt-6 space-y-5" @submit.prevent="submit">
-                <div class="grid gap-2">
-                    <Label for="group-name">Name</Label>
-                    <Input id="group-name" v-model="form.name" placeholder="Kadenz GmbH" autocomplete="off" />
-                    <InputError :message="form.errors.name" />
-                </div>
+            <FormField v-slot="{ attrs }" :label="copy.nameLabel" :error="form.errors.name">
+                <Input v-bind="attrs" v-model="form.name" :placeholder="copy.namePlaceholder" autocomplete="off" />
+            </FormField>
 
-                <div class="grid gap-2">
-                    <Label for="group-slug">Slug</Label>
-                    <Input id="group-slug" v-model="form.slug" placeholder="kadenz" autocomplete="off" @input="onSlugInput" />
-                    <p class="text-sm text-muted-foreground">
-                        Erreichbar unter <span class="font-mono">{{ urlPreview }}</span>
-                    </p>
-                    <InputError :message="form.errors.slug" />
-                </div>
-
-                <div class="grid gap-2">
-                    <Label for="group-organization">Kunde / Organisation</Label>
-                    <SearchableSelect
-                        id="group-organization"
-                        v-model="form.organization_id"
-                        :options="[{ value: '', label: 'Standard (Betreiber)' }, ...props.organizations.map((o) => ({ value: o.id, label: o.name }))]"
-                    />
-                    <InputError :message="form.errors.organization_id" />
-                </div>
-
-                <div class="flex items-center gap-2">
-                    <Switch id="group-public" v-model="form.public" />
-                    <Label for="group-public" class="font-normal">Öffentlich zugänglich</Label>
-                </div>
-                <InputError :message="form.errors.public" />
-
-                <div class="flex items-start gap-2">
-                    <Switch id="group-portal" v-model="form.portal_enabled" class="mt-1" />
-                    <Label for="group-portal" class="font-normal">
-                        Im Kundenportal als Registry anzeigen
-                        <span class="block text-xs text-muted-foreground">
-                            Deaktivieren für eine reine Paketsammlung, die anderen Registries derselben Organisation zugewiesen wird.
-                        </span>
-                    </Label>
-                </div>
-                <InputError :message="form.errors.portal_enabled" />
-
-                <!-- Reflects whichever organization the registry will actually belong to: the
-                     picked owner, or — for "Standard (Betreiber)" — the server's own resolution. -->
-                <OrgPortalHint
-                    :portal-enabled="ownerPortalEnabled"
-                    :can-manage-organization="canManageOrganization"
-                    :organization-id="ownerOrganizationId"
+            <FormField v-slot="{ attrs }" :label="copy.slugLabel" :error="form.errors.slug">
+                <Input
+                    v-bind="attrs"
+                    v-model="form.slug"
+                    class="font-mono"
+                    :placeholder="copy.slugPlaceholder"
+                    autocomplete="off"
+                    @update:model-value="onSlugInput"
                 />
+                <p class="mt-2 text-sm text-muted-foreground">
+                    {{ copy.reachableAt }} <span class="font-mono break-words">{{ urlPreview }}</span>
+                </p>
+            </FormField>
 
-                <div class="grid gap-2">
-                    <Label>Pakete</Label>
+            <FormField v-slot="{ attrs }" :label="copy.organizationLabel" :error="form.errors.organization_id">
+                <SearchSelect v-bind="attrs" v-model="form.organization_id" :options="organizationOptions" :clearable="false" />
+            </FormField>
+
+            <FormField v-slot="{ attrs }" :error="form.errors.public">
+                <SwitchField v-bind="attrs" v-model="form.public" side="start" :label="copy.publicLabel" />
+            </FormField>
+
+            <FormField v-slot="{ attrs }" :error="form.errors.portal_enabled">
+                <SwitchField v-bind="attrs" v-model="form.portal_enabled" side="start" :label="copy.portalLabel" :description="copy.portalHelp" />
+            </FormField>
+
+            <!-- Reflects whichever organization the registry will actually belong to: the
+                 picked owner, or — for "Standard (Betreiber)" — the server's own resolution. -->
+            <OrgPortalHint
+                :portal-enabled="ownerPortalEnabled"
+                :can-manage-organization="canManageOrganization"
+                :organization-id="ownerOrganizationId"
+            />
+
+            <!-- No `createGroupId`: the registry does not exist yet, so the picker offers no quick-create (V37). -->
+            <!-- The picker is no single control, so the field's label names a group (like AvailableUntilField). -->
+            <FormField id="group-packages" :label="copy.packagesLabel" :error="form.errors.package_ids">
+                <div
+                    role="group"
+                    aria-labelledby="group-packages-label"
+                    :aria-describedby="form.errors.package_ids ? 'group-packages-error' : undefined"
+                >
                     <PackagePicker v-model="selected" />
-                    <InputError :message="form.errors.package_ids" />
                 </div>
+            </FormField>
+        </form>
 
-                <div class="flex justify-end gap-2 pt-2">
-                    <Button type="button" variant="outline" @click="close">Abbrechen</Button>
-                    <Button type="submit" :disabled="form.processing">Anlegen</Button>
-                </div>
-            </form>
-        </SheetContent>
-    </Sheet>
+        <template #footer>
+            <Button type="button" variant="ghost" @click="close">{{ copy.cancel }}</Button>
+            <Button type="submit" form="group-sheet-form" :loading="form.processing">{{ copy.submit }}</Button>
+        </template>
+    </Dialog>
 </template>
