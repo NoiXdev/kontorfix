@@ -1,3 +1,4 @@
+import { formatDay } from '@/lib/dates';
 import { NO_SPACE_FREED_YET } from '@/pages/admin/retention/policies';
 
 /**
@@ -71,6 +72,21 @@ export const DECISION_COLUMNS = ['Tag', 'Gepusht', 'Entscheidung', 'Begründung'
 export const PREVIEW_TABLE_LABEL = 'Vorschau der Entscheidungen';
 export const DRY_RUN_TABLE_LABEL = 'Entscheidungen des nächsten Laufs';
 export const NO_TAGS = 'Dieses Repository hat keine Tags.';
+
+/**
+ * The „Gepusht“ cell: the server's `2026-12-14 12:32:23` as `14.12.2026, 12:32`. Tags are often
+ * pushed on the same day, so the time stays. String surgery like {@link formatDay}, so no timezone
+ * can shift the stamp; an em dash where there is none.
+ */
+export function formatPushedAt(pushedAt: string | null): string {
+    if (pushedAt === null) {
+        return '—';
+    }
+
+    const time = /[ T](\d{2}:\d{2})/.exec(pushedAt)?.[1];
+
+    return time === undefined ? formatDay(pushedAt) : `${formatDay(pushedAt)}, ${time}`;
+}
 
 export function tagCount(n: number): string {
     return n === 1 ? '1 Tag' : `${n} Tags`;

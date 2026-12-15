@@ -417,10 +417,11 @@ function toggleGroup(groupId: string, checked: boolean) {
         >
             <template v-if="probeResult.ok">
                 <p>{{ probeResult.versions.length ? versionsFound(probeResult.versions.length) : probeCopy.noVersions }}</p>
-                <p v-if="manifestNote">{{ manifestNote.text }}</p>
+                <!-- A line that asks for action stands out from the versions line. -->
+                <p v-if="manifestNote" :class="manifestNote.tone === 'warning' ? 'font-medium' : undefined">{{ manifestNote.text }}</p>
                 <!-- The mirror probe never sends a token over a plain-http source (see
                      UpstreamClient::isEncrypted()) — silently, unless this is shown. -->
-                <p v-if="probeResult.warning">{{ probeResult.warning }}</p>
+                <p v-if="probeResult.warning" class="font-medium">{{ probeResult.warning }}</p>
             </template>
             <p v-else-if="probeResult.error">{{ probeResult.error }}</p>
         </Callout>

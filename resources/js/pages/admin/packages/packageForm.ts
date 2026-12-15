@@ -70,9 +70,12 @@ export function modesFor(sourceModes: SourceModeMap, type: string): { value: str
     return sourceModes[type] ?? [];
 }
 
-/** Rendered/offered only for a type with more than one allowed mode (today Composer, npm and
- * Python; Docker is publish only), and then only with the modes the server allows. Shared between Form.vue (which renders the selector) and Create.vue (which
- * drops the field from the submitted payload when there is no real choice to make). */
+/**
+ * Rendered/offered only for a type with more than one allowed mode (today Composer, npm and
+ * Python; Docker is publish only), and then only with the modes the server allows. Shared
+ * between Form.vue (which renders the selector) and Create.vue (which drops the field from the
+ * submitted payload when there is no real choice to make).
+ */
 export function canChooseSourceMode(sourceModes: SourceModeMap, type: string): boolean {
     return modesFor(sourceModes, type).length > 1;
 }

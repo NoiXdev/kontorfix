@@ -648,7 +648,7 @@ const accessMissingMessage = computed(() => (props.access.host ? null : dockerNo
                                     <li v-for="line in inlinePreviewSummary" :key="line">{{ line }}</li>
                                 </ul>
                                 <p v-if="inlinePreviewError" class="text-sm text-destructive">{{ inlinePreviewError }}</p>
-                                <RetentionDecisions v-if="inlinePreviewTags" :tags="inlinePreviewTags" :label="PREVIEW_TABLE_LABEL" on-wash />
+                                <RetentionDecisions v-if="inlinePreviewTags" :tags="inlinePreviewTags" :label="PREVIEW_TABLE_LABEL" />
                             </section>
 
                             <Card v-if="props.retention.dry_run" class="min-w-0">

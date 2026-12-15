@@ -81,6 +81,11 @@ const grouped = computed(() => groupByOrganization(props.assignments));
 
 const offersBounds = computed(() => props.packageType !== 'docker');
 
+// One fixed column layout for every table on this tab (one per organization, plus the licences),
+// so the bounds, until, status and actions columns sit at the same x in each. The name column
+// takes what is left. Docker has no bounds column, in either table.
+const columnWidths = computed(() => [undefined, ...(offersBounds.value ? ['w-48'] : []), 'w-32', 'w-28', 'w-28']);
+
 // The effective window each registry row serves through its organization's licence
 // (`effective_version_min`/`effective_version_max`/`narrowed_by_licence`/
 // `emptied_by_licence` on `AssignmentRow`) is computed server-side by
@@ -378,17 +383,23 @@ const majorOptions = computed(() => props.majorLines.map((major) => ({ value: ma
                     {{ FREIGABEN_COPY.noAssignments }}
                 </p>
 
-                <Table v-for="org in grouped" :key="org.organization_id">
+                <Table v-for="org in grouped" :key="org.organization_id" class="min-w-[36rem] table-fixed">
+                    <colgroup>
+                        <col v-for="(width, index) in columnWidths" :key="index" :class="width" />
+                    </colgroup>
                     <TableHeader>
                         <TableRow>
-                            <TableHead :colspan="offersBounds ? 5 : 4" class="text-sm font-medium tracking-normal text-foreground normal-case">
+                            <TableHead
+                                :colspan="columnWidths.length"
+                                class="text-sm font-medium tracking-normal break-words whitespace-normal text-foreground normal-case"
+                            >
                                 {{ org.organization_name }}
                             </TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         <TableRow v-for="row in org.rows" :key="row.group_id">
-                            <TableCell>{{ row.group_name }}</TableCell>
+                            <TableCell class="break-words whitespace-normal">{{ row.group_name }}</TableCell>
                             <TableCell v-if="offersBounds" class="font-mono text-xs break-words whitespace-normal">
                                 <!-- The PRIMARY value is what this row actually SERVES — the configured
                                      bounds narrowed (or emptied) by the organization's licence, computed
@@ -416,7 +427,9 @@ const majorOptions = computed(() => props.majorLines.map((major) => ({ value: ma
                                     {{ configuredLabel(row.version_min, row.version_max) }}
                                 </span>
                             </TableCell>
-                            <TableCell class="text-xs text-muted-foreground">{{ availableUntilLabel(row.available_until) }}</TableCell>
+                            <TableCell class="text-xs break-words whitespace-normal text-muted-foreground">{{
+                                availableUntilLabel(row.available_until)
+                            }}</TableCell>
                             <TableCell>
                                 <Badge :tone="row.in_force ? 'success' : 'danger'">{{ statusLabel(row.in_force) }}</Badge>
                             </TableCell>
@@ -443,7 +456,9 @@ const majorOptions = computed(() => props.majorLines.map((major) => ({ value: ma
                                         <Trash2 />
                                     </Button>
                                 </div>
-                                <span v-else class="text-xs text-muted-foreground">{{ FREIGABEN_COPY.otherScope }}</span>
+                                <span v-else class="text-xs break-words whitespace-normal text-muted-foreground">{{
+                                    FREIGABEN_COPY.otherScope
+                                }}</span>
                             </TableCell>
                         </TableRow>
                     </TableBody>
@@ -469,15 +484,23 @@ const majorOptions = computed(() => props.majorLines.map((major) => ({ value: ma
                 >
                     {{ FREIGABEN_COPY.nothingLicensable }}
                 </p>
-                <Table v-else-if="props.organizationLicences.length > 0">
+                <Table v-else-if="props.organizationLicences.length > 0" class="min-w-[36rem] table-fixed">
+                    <colgroup>
+                        <col v-for="(width, index) in columnWidths" :key="index" :class="width" />
+                    </colgroup>
                     <TableBody>
                         <TableRow v-for="l in props.organizationLicences" :key="l.organization_id">
-                            <TableCell>{{ l.organization_name }}</TableCell>
-                            <TableCell class="font-mono text-xs">{{ boundsLabel(l.version_min, l.version_max) }}</TableCell>
-                            <TableCell class="text-xs text-muted-foreground">
+                            <TableCell class="break-words whitespace-normal">{{ l.organization_name }}</TableCell>
+                            <TableCell v-if="offersBounds" class="font-mono text-xs break-words whitespace-normal">{{
+                                boundsLabel(l.version_min, l.version_max)
+                            }}</TableCell>
+                            <TableCell class="text-xs break-words whitespace-normal text-muted-foreground">
                                 <Badge v-if="l.expired" tone="danger">{{ FREIGABEN_COPY.expired }}</Badge>
                                 <template v-else>{{ availableUntilLabel(l.available_until) }}</template>
                             </TableCell>
+                            <!-- The registries' status column: a licence states its expiry in the
+                                 until cell, so this one stays empty and only keeps the columns aligned. -->
+                            <TableCell />
                             <TableCell class="text-right">
                                 <div class="flex items-center justify-end gap-1">
                                     <Button

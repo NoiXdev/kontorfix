@@ -44,7 +44,9 @@ import { onBeforeUnmount, onMounted, toRaw } from 'vue';
 const props = defineProps<{ audience: ToastAudience }>();
 const page = usePage<SharedData>();
 
-// The shell remounts per page; the new host sets its audience before the old one clears it.
+// The shell remounts per page. Vue unmounts the old host first, during the patch, and mounts the
+// new one in the post-flush of the same flush, so the old host clears its audience before the new
+// one sets its own, and no event can land in between.
 onBeforeUnmount(() => {
     if (hostAudience === props.audience) {
         hostAudience = null;

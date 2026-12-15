@@ -1,21 +1,32 @@
 import { NO_SPACE_FREED_YET } from '@/pages/admin/retention/policies';
 import { describe, expect, it } from 'vitest';
 import {
+    APPLY_LABEL,
     applyDialog,
+    ASSIGN_LABEL,
     DECISION_COLUMNS,
     decisionBadge,
+    DRY_RUN_TABLE_LABEL,
+    DRY_RUN_TITLE,
     dryRunLine,
+    formatPushedAt,
     INLINE_RULES_NOTE,
     inlineToggleLabel,
     INSTANCE_DEFAULT_CHOICE,
     INSTANCE_DEFAULT_OPTION,
     NO_POLICY_RESOLVED,
+    NO_TAGS,
+    POLICY_LABEL,
     policyChoices,
     policyFromChoice,
+    PREVIEW_LOADING,
+    PREVIEW_TABLE_LABEL,
     PREVIEW_TITLE,
     REMOVE_FAILED,
+    REMOVE_INLINE_LABEL,
     removeInlineDialog,
     SAVE_FAILED,
+    SAVE_INLINE_LABEL,
     tagCount,
     tierLabel,
 } from './dockerRetention';
@@ -107,5 +118,41 @@ describe('the apply confirmation', () => {
 
     it('uses the singular for one tag', () => {
         expect(applyDialog('acme/webapp', 1).description).toBe('1 Tag wird entfernt. Beim Anwenden wird neu ausgewertet.');
+    });
+});
+
+describe('the moved labels', () => {
+    it('keeps the policy, own-rules, preview and dry-run words', () => {
+        expect(POLICY_LABEL).toBe('Richtlinie');
+        expect(ASSIGN_LABEL).toBe('Zuweisen');
+        expect(SAVE_INLINE_LABEL).toBe('Eigene Regeln speichern');
+        expect(REMOVE_INLINE_LABEL).toBe('Eigene Regeln entfernen …');
+        expect(PREVIEW_LOADING).toBe('läuft …');
+        expect(DRY_RUN_TITLE).toBe('Nächster Lauf');
+        expect(APPLY_LABEL).toBe('Jetzt anwenden …');
+        expect(NO_TAGS).toBe('Dieses Repository hat keine Tags.');
+    });
+
+    it('names the two decision tables', () => {
+        expect(PREVIEW_TABLE_LABEL).toBe('Vorschau der Entscheidungen');
+        expect(DRY_RUN_TABLE_LABEL).toBe('Entscheidungen des nächsten Laufs');
+    });
+});
+
+describe('the pushed column', () => {
+    it('shows the server time as a German day and the time to the minute', () => {
+        expect(formatPushedAt('2026-12-14 12:32:23')).toBe('14.12.2026, 12:32');
+    });
+
+    it('keeps the wall-clock time of an ISO stamp, so no timezone shifts it', () => {
+        expect(formatPushedAt('2026-01-02T00:05:59')).toBe('02.01.2026, 00:05');
+    });
+
+    it('shows a day alone when there is no time', () => {
+        expect(formatPushedAt('2026-12-14')).toBe('14.12.2026');
+    });
+
+    it('draws an em dash when the tag has no push time', () => {
+        expect(formatPushedAt(null)).toBe('—');
     });
 });

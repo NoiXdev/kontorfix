@@ -709,7 +709,7 @@ useOperatorChannel({
 
                             <div v-if="currentVersion" class="rounded-xl border border-border bg-card p-5">
                                 <div class="flex flex-wrap items-baseline gap-3">
-                                    <span class="font-mono text-lg font-semibold break-all">{{ currentVersion.version }}</span>
+                                    <span class="font-mono text-lg font-semibold break-words">{{ currentVersion.version }}</span>
                                     <span class="text-sm text-muted-foreground">{{ formatDayOrDash(currentVersion.released_at) }}</span>
                                     <span v-if="currentVersion.reference" class="font-mono text-xs text-muted-foreground">
                                         {{ currentVersion.reference.slice(0, 12) }}
@@ -736,7 +736,7 @@ useOperatorChannel({
                                                 :key="name"
                                                 class="flex flex-wrap gap-x-2 font-mono text-xs"
                                             >
-                                                <span class="break-all">{{ name }}</span>
+                                                <span class="break-words">{{ name }}</span>
                                                 <span class="text-muted-foreground">{{ constraint }}</span>
                                             </li>
                                         </ul>
