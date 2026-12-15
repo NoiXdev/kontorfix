@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
-import { ConfirmDialog } from '@noix-dev/brix-vue';
-import { computed, ref, watch } from 'vue';
+import { Button, Callout, ConfirmDialog, Dialog } from '@noix-dev/brix-vue';
+import { ref, watch } from 'vue';
 import { DELETE_LABELS, DELETE_REFUSED, deleteRegistryDialog } from '../registries';
 
 /**
@@ -9,9 +9,15 @@ import { DELETE_LABELS, DELETE_REFUSED, deleteRegistryDialog } from '../registri
  * dialog closes, so the words never blank during the close animation.
  *
  * While the registry carries assignments the viewer may not drop (`shared_locked_count`), the
- * server refuses the delete, so the warning band says so up front and „Löschen“ stays shut.
- * „Abbrechen“ keeps working. Should the server refuse all the same (the count was stale), the
- * refusal is shown in place and the dialog stays open.
+ * server refuses the delete, so the dialog says so up front and „Löschen“ stays shut while
+ * „Abbrechen“ keeps working. brix's ConfirmDialog can only lock both buttons (`busy`), so that
+ * case is a plain brix `Dialog` with the same words, the refusal in a danger Callout and a
+ * disabled „Löschen“. Should the server refuse all the same (the count was stale), the refusal is
+ * shown in place and the dialog stays open.
+ *
+ * The words live in their own ref, taken when the dialog opens, and `open` is a separate boolean:
+ * the dialog never blanks while it closes, and `blocked` never flips mid-close, so the dialog
+ * drawn stays the one shown.
  */
 const props = defineProps<{
     open: boolean;
@@ -24,16 +30,19 @@ const emit = defineEmits<{
 
 const busy = ref(false);
 const error = ref<string | null>(null);
-const words = computed(() => deleteRegistryDialog(props.target?.name ?? '', props.target?.url_path ?? '', props.target?.shared_locked_count ?? 0));
+const words = ref(deleteRegistryDialog('', '', 0));
 
-// A refusal belongs to the attempt that drew it, not to the next registry asked about.
+// Each opening takes the target's words; a refusal belongs to the attempt that drew it, not to
+// the next registry asked about.
 watch(
     () => props.open,
     (open) => {
         if (open) {
+            words.value = deleteRegistryDialog(props.target?.name ?? '', props.target?.url_path ?? '', props.target?.shared_locked_count ?? 0);
             error.value = null;
         }
     },
+    { immediate: true },
 );
 
 function onOpen(value: boolean) {
@@ -42,19 +51,6 @@ function onOpen(value: boolean) {
         return;
     }
     emit('update:open', value);
-}
-
-/**
- * brix gap: ConfirmDialog can only lock both buttons (`busy`), not the confirming one alone. Once
- * the panel is up, a blocked dialog disables its confirm button, found by brix's own hook; the
- * content is mounted afresh on every open, so nothing carries over to the next one. `confirm()`
- * refuses a blocked delete as well, so the request is never sent even if the hook moved.
- */
-function onOpenAutoFocus(event: Event) {
-    if (!words.value.blocked || !(event.target instanceof HTMLElement)) {
-        return;
-    }
-    event.target.querySelector<HTMLButtonElement>('[data-testid="confirm-dialog-confirm"]')?.setAttribute('disabled', '');
 }
 
 function confirm() {
@@ -81,7 +77,28 @@ function confirm() {
 </script>
 
 <template>
+    <Dialog
+        v-if="words.blocked"
+        :open="props.open"
+        :title="words.title"
+        :description="words.description"
+        hide-close
+        size="md"
+        role="alertdialog"
+        @update:open="onOpen"
+    >
+        <div class="flex flex-col gap-2.5">
+            <p class="text-sm text-muted-foreground">{{ words.description }}</p>
+            <p class="rounded-[10px] border border-border bg-muted/30 px-2.5 py-2 text-sm font-semibold">{{ words.subject }}</p>
+            <Callout tone="danger">{{ words.warning }}</Callout>
+        </div>
+        <template #footer>
+            <Button variant="outline" @click="onOpen(false)">{{ DELETE_LABELS.cancel }}</Button>
+            <Button variant="destructive" disabled>{{ DELETE_LABELS.confirm }}</Button>
+        </template>
+    </Dialog>
     <ConfirmDialog
+        v-else
         :open="props.open"
         tone="danger"
         :title="words.title"
@@ -93,7 +110,6 @@ function confirm() {
         :busy="busy"
         :error="error"
         @update:open="onOpen"
-        @open-auto-focus="onOpenAutoFocus"
         @confirm="confirm"
     />
 </template>
