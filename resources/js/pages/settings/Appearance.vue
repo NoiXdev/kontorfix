@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
+import { AppearancePicker } from '@noix-dev/brix-vue';
 
-import AppearanceTabs from '@/components/AppearanceTabs.vue';
 import HeadingSmall from '@/components/HeadingSmall.vue';
 import { type BreadcrumbItem } from '@/types';
 
@@ -23,7 +23,7 @@ const breadcrumbItems: BreadcrumbItem[] = [
         <SettingsLayout>
             <div class="space-y-6">
                 <HeadingSmall title="Appearance settings" description="Update your account's appearance settings" />
-                <AppearanceTabs />
+                <AppearancePicker :themes="['kontorfix']" storage-prefix="kontorfix" layout="rows" :groups="['mode', 'tableDensity']" />
             </div>
         </SettingsLayout>
     </AppLayout>

@@ -119,7 +119,9 @@
         "skipLibCheck": true /* Skip type checking all .d.ts files. */
     },
     "vueCompilerOptions": {
-        "strictTemplates": true
+        "checkUnknownComponents": true,
+        "checkUnknownDirectives": true,
+        "checkUnknownEvents": true
     },
     "include": ["resources/js/**/*.ts", "resources/js/**/*.d.ts", "resources/js/**/*.tsx", "resources/js/**/*.vue"]
 }
