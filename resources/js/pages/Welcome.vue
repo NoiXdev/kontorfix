@@ -58,66 +58,69 @@ const features = [
                 </nav>
             </header>
 
-            <!-- Hero -->
-            <main class="grid flex-1 items-center gap-12 py-10 lg:grid-cols-[1.05fr_0.95fr] lg:py-16">
-                <div>
-                    <p class="kf-rise font-mono text-xs tracking-[0.2em] text-[var(--kf-verdigris-text)] uppercase" style="animation-delay: 60ms">
-                        Selbst gehostete Paket-Registry
-                    </p>
-                    <h1
-                        class="kf-rise mt-5 font-display text-5xl leading-[1.02] font-extrabold tracking-tight text-balance sm:text-6xl"
-                        style="animation-delay: 120ms"
-                    >
-                        Ein Kontor für<br /><span class="text-primary-on-wash">Ihre Pakete.</span>
-                    </h1>
-                    <p class="kf-rise mt-6 max-w-xl text-lg leading-relaxed text-muted-foreground" style="animation-delay: 200ms">
-                        Composer- und npm-Pakete zentral verwalten, an Kunden ausliefern und hinter der eigenen Domain absichern — mit modernem Login
-                        und feiner Rechteverwaltung.
-                    </p>
-                    <div class="kf-rise mt-9 flex flex-wrap items-center gap-3" style="animation-delay: 280ms">
-                        <Button size="lg" as-child>
-                            <Link :href="route('login')">Anmelden</Link>
-                        </Button>
-                        <Button variant="outline" size="lg" as-child>
-                            <a href="#features">Was drinsteckt</a>
-                        </Button>
-                    </div>
-                </div>
-
-                <!-- Code vignette -->
-                <div class="kf-rise" style="animation-delay: 360ms">
-                    <div class="overflow-hidden rounded-xl border border-border bg-card shadow-lg">
-                        <div class="flex items-center gap-2 border-b border-border px-4 py-3">
-                            <span class="size-3 rounded-full bg-border" aria-hidden="true" />
-                            <span class="size-3 rounded-full bg-border" aria-hidden="true" />
-                            <span class="size-3 rounded-full bg-border" aria-hidden="true" />
-                            <span class="ml-2 font-mono text-xs text-muted-foreground">composer.json</span>
+            <main class="flex flex-1 flex-col">
+                <!-- Hero. `grid-cols-1` and `min-w-0` let the code window scroll inside its column instead of widening the page. -->
+                <div class="grid flex-1 grid-cols-1 items-center gap-12 py-10 lg:grid-cols-[1.05fr_0.95fr] lg:py-16">
+                    <div class="min-w-0">
+                        <p class="kf-rise font-mono text-xs tracking-[0.2em] text-[var(--kf-verdigris-text)] uppercase" style="animation-delay: 60ms">
+                            Selbst gehostete Paket-Registry
+                        </p>
+                        <h1
+                            class="kf-rise mt-5 font-display text-5xl leading-[1.02] font-extrabold tracking-tight text-balance sm:text-6xl"
+                            style="animation-delay: 120ms"
+                        >
+                            Ein Kontor für<br /><span class="text-primary-on-wash">Ihre Pakete.</span>
+                        </h1>
+                        <p class="kf-rise mt-6 max-w-xl text-lg leading-relaxed text-muted-foreground" style="animation-delay: 200ms">
+                            Composer- und npm-Pakete zentral verwalten, an Kunden ausliefern und hinter der eigenen Domain absichern — mit modernem
+                            Login und feiner Rechteverwaltung.
+                        </p>
+                        <div class="kf-rise mt-9 flex flex-wrap items-center gap-3" style="animation-delay: 280ms">
+                            <Button size="lg" as-child>
+                                <Link :href="route('login')">Anmelden</Link>
+                            </Button>
+                            <Button variant="outline" size="lg" as-child>
+                                <a href="#features">Was drinsteckt</a>
+                            </Button>
                         </div>
-                        <pre class="overflow-x-auto px-5 py-4 font-mono text-[13px] leading-relaxed text-foreground"><code>{
+                    </div>
+
+                    <!-- Code vignette -->
+                    <div class="kf-rise min-w-0" style="animation-delay: 360ms">
+                        <div class="overflow-hidden rounded-xl border border-border bg-card shadow-lg">
+                            <div class="flex items-center gap-2 border-b border-border px-4 py-3">
+                                <span class="size-3 rounded-full bg-border" aria-hidden="true" />
+                                <span class="size-3 rounded-full bg-border" aria-hidden="true" />
+                                <span class="size-3 rounded-full bg-border" aria-hidden="true" />
+                                <span class="ml-2 font-mono text-xs text-muted-foreground">composer.json</span>
+                            </div>
+                            <pre class="overflow-x-auto px-5 py-4 font-mono text-[13px] leading-relaxed text-foreground"><code>{
   <span class="text-[var(--kf-verdigris-text)]">"repositories"</span>: [
     { <span class="text-[var(--kf-verdigris-text)]">"type"</span>: <span class="text-primary-on-wash">"composer"</span>,
       <span class="text-[var(--kf-verdigris-text)]">"url"</span>: <span class="text-primary-on-wash">"https://packages.ihrkunde.de"</span> }
   ]
 }</code></pre>
-                        <div class="border-t border-border px-5 py-3 font-mono text-xs text-muted-foreground">
-                            <span>~ $</span> composer require <span class="text-foreground">ihrkunde/paket</span>
+                            <div class="border-t border-border px-5 py-3 font-mono text-xs text-muted-foreground">
+                                <span>~ $</span> composer require <span class="text-foreground">ihrkunde/paket</span>
+                            </div>
                         </div>
                     </div>
                 </div>
-            </main>
 
-            <!-- Features -->
-            <section id="features" class="grid gap-4 pt-4 pb-16 sm:grid-cols-2 lg:grid-cols-4">
-                <article
-                    v-for="f in features"
-                    :key="f.title"
-                    class="rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/40"
-                >
-                    <component :is="f.icon" class="size-6 text-primary-on-wash" :stroke-width="1.75" aria-hidden="true" />
-                    <h3 class="mt-4 font-display text-lg font-bold">{{ f.title }}</h3>
-                    <p class="mt-1.5 text-sm leading-relaxed text-muted-foreground">{{ f.body }}</p>
-                </article>
-            </section>
+                <!-- Features -->
+                <section id="features" aria-labelledby="features-title" class="grid gap-4 pt-4 pb-16 sm:grid-cols-2 lg:grid-cols-4">
+                    <h2 id="features-title" class="sr-only">Was drinsteckt</h2>
+                    <article
+                        v-for="f in features"
+                        :key="f.title"
+                        class="rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/40"
+                    >
+                        <component :is="f.icon" class="size-6 text-primary-on-wash" :stroke-width="1.75" aria-hidden="true" />
+                        <h3 class="mt-4 font-display text-lg font-bold">{{ f.title }}</h3>
+                        <p class="mt-1.5 text-sm leading-relaxed text-muted-foreground">{{ f.body }}</p>
+                    </article>
+                </section>
+            </main>
 
             <!-- Foot -->
             <footer class="flex flex-col items-center justify-between gap-2 border-t border-border py-6 text-sm text-muted-foreground sm:flex-row">
