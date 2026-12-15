@@ -5,8 +5,10 @@ import {
     availabilityLabel,
     availabilityNote,
     availabilityOf,
+    DETACH_FAILED,
     detachDialog,
     editAvailabilityLabel,
+    editingAfterExpand,
     editorErrors,
     endsImmediately,
     expiryConsequence,
@@ -369,5 +371,50 @@ describe('the Pakete tab copy', () => {
 
     it('says Registry, never Gruppe', () => {
         expect(JSON.stringify(PACKAGES_TAB_COPY)).not.toContain('Gruppe');
+    });
+});
+
+describe('editingAfterExpand', () => {
+    const rows = [
+        { id: 'note', manageable: true },
+        { id: 'plain', manageable: true },
+        { id: 'owner', manageable: false },
+    ];
+
+    it('closes the editor when its row is closed', () => {
+        expect(editingAfterExpand(rows, ['note', 'plain'], ['note'], 'plain')).toBeNull();
+    });
+
+    it('closes the editor on Escape, which closes every row', () => {
+        expect(editingAfterExpand(rows, ['note', 'plain'], [], 'plain')).toBeNull();
+    });
+
+    it('leaves a note row alone when it is closed without an editor', () => {
+        // The note is never hidden: closing such a row changes nothing.
+        expect(editingAfterExpand(rows, ['note'], [], null)).toBeNull();
+    });
+
+    it('opens the editor on a manageable row that is opened', () => {
+        expect(editingAfterExpand(rows, ['note'], ['note', 'plain'], null)).toBe('plain');
+    });
+
+    it('moves the one editor to the row that is opened', () => {
+        expect(editingAfterExpand(rows, ['note', 'plain'], ['note', 'plain', 'note2'], 'plain')).toBe('plain');
+        expect(editingAfterExpand([...rows, { id: 'other', manageable: true }], ['plain'], ['plain', 'other'], 'plain')).toBe('other');
+    });
+
+    it('does nothing for a row this operator may not manage', () => {
+        expect(editingAfterExpand(rows, [], ['owner'], null)).toBeNull();
+        expect(editingAfterExpand(rows, ['plain'], ['plain', 'owner'], 'plain')).toBe('plain');
+    });
+
+    it('reads numeric keys as the string ids they are', () => {
+        expect(editingAfterExpand([{ id: '7', manageable: true }], [], [7], null)).toBe('7');
+    });
+});
+
+describe('DETACH_FAILED', () => {
+    it('says the removal did not happen', () => {
+        expect(DETACH_FAILED).toBe('Das Paket konnte nicht aus der Registry entfernt werden.');
     });
 });

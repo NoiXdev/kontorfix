@@ -15,6 +15,7 @@ import {
     availabilityNote,
     availabilityOf,
     editAvailabilityLabel,
+    editingAfterExpand,
     editorErrors,
     endsImmediately,
     expiryConsequence,
@@ -98,9 +99,6 @@ const columns: DataTableColumn[] = [
     { key: 'availability', label: copy.columns.availability },
 ];
 
-// Rows whose note the operator folded away with the caret (see `onExpandedKeys`).
-const folded = ref<string[]>([]);
-
 // --- Availability editor, one row at a time ---
 const editingId = ref<string | null>(null);
 const editedUntil = ref('');
@@ -111,7 +109,6 @@ const submittedId = ref<string | null>(null);
 function editAvailability(pkg: AssignedPackage) {
     editingId.value = pkg.id;
     editedUntil.value = pkg.available_until ?? '';
-    folded.value = folded.value.filter((id) => id !== pkg.id);
 }
 
 function cancelAvailability() {
@@ -158,35 +155,21 @@ function saveAvailability(pkg: AssignedPackage) {
 // --- What opens under a row ---
 //
 // The note and the editor are brix's expanded panel under their package, so the main row gives
-// up its separator and the note never reads as the next package's. A row with a note is open
-// unless the operator folded it with the caret; a row being edited is open.
-const expandedKeys = computed(() =>
-    props.packages.filter((pkg) => editingId.value === pkg.id || (noteFor(pkg) !== null && !folded.value.includes(pkg.id))).map((pkg) => pkg.id),
-);
+// up its separator and the note never reads as the next package's. A row is open while its
+// editor is open or while it has a note; a note is never hidden.
+const expandedKeys = computed(() => props.packages.filter((pkg) => editingId.value === pkg.id || noteFor(pkg) !== null).map((pkg) => pkg.id));
 
-/**
- * The caret and Escape ask for a new set of open rows. Closing a row folds its note and closes
- * its editor. Opening a row unfolds its note; a row with no note has only its editor to show,
- * so it opens that, where the operator may edit, and nothing otherwise.
- */
+// The caret and Escape only open or close the editor (`editingAfterExpand`).
 function onExpandedKeys(next: (string | number)[]) {
-    const open = new Set(next.map(String));
-    const was = new Set(expandedKeys.value);
-
-    for (const pkg of props.packages) {
-        if (was.has(pkg.id) && !open.has(pkg.id)) {
-            if (editingId.value === pkg.id) {
-                cancelAvailability();
-            }
-            if (!folded.value.includes(pkg.id)) {
-                folded.value = [...folded.value, pkg.id];
-            }
-        } else if (!was.has(pkg.id) && open.has(pkg.id)) {
-            folded.value = folded.value.filter((id) => id !== pkg.id);
-            if (noteFor(pkg) === null && pkg.manageable) {
-                editAvailability(pkg);
-            }
-        }
+    const editing = editingAfterExpand(props.packages, expandedKeys.value, next, editingId.value);
+    if (editing === editingId.value) {
+        return;
+    }
+    const pkg = props.packages.find((row) => row.id === editing);
+    if (pkg === undefined) {
+        cancelAvailability();
+    } else {
+        editAvailability(pkg);
     }
 }
 

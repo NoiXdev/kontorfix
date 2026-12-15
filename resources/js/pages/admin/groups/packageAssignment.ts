@@ -391,3 +391,34 @@ export function detachDialog(
         cancelLabel: 'Abbrechen',
     };
 }
+
+/** The dialog's answer when the server refuses or fails the removal. */
+export const DETACH_FAILED = 'Das Paket konnte nicht aus der Registry entfernt werden.';
+
+/**
+ * Which row's availability editor is open after the table asks for a new set of open rows
+ * (its caret, or Escape, which closes every row).
+ *
+ * A row is open in the table while its editor is open or while it has a note, and a note is
+ * never hidden: it is the diagnosis of a failing build. So closing a row only closes its
+ * editor, and opening a row opens the editor, where this operator may manage the row, and does
+ * nothing otherwise. One editor at a time.
+ */
+export function editingAfterExpand(
+    rows: readonly { id: string; manageable: boolean }[],
+    wasOpen: readonly string[],
+    nextOpen: readonly (string | number)[],
+    editingId: string | null,
+): string | null {
+    const next = new Set(nextOpen.map(String));
+    const was = new Set(wasOpen);
+    let editing = editingId !== null && next.has(editingId) ? editingId : null;
+
+    for (const row of rows) {
+        if (!was.has(row.id) && next.has(row.id) && row.manageable) {
+            editing = row.id;
+        }
+    }
+
+    return editing;
+}
