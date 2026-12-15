@@ -97,10 +97,9 @@ class SecurityHeaders
             // carries this nonce. Everything else is a same-origin Vite bundle.
             $vendor['script-src'] ?? "script-src 'self'".($nonce !== null ? " 'nonce-{$nonce}'" : ''),
             // Inertia's progress bar appends a <style> element and Vue writes style
-            // attributes; neither can carry a nonce. fonts.bunny.net serves the webfont
-            // stylesheet the layout links.
-            $vendor['style-src'] ?? "style-src 'self' 'unsafe-inline' https://fonts.bunny.net",
-            "font-src 'self' data: https://fonts.bunny.net",
+            // attributes; neither can carry a nonce.
+            $vendor['style-src'] ?? "style-src 'self' 'unsafe-inline'",
+            "font-src 'self' data:",
             "img-src 'self' data: blob:",
             // Inertia XHR plus the Reverb websocket, which may run on its own host/port.
             'connect-src '.$this->connectSources($request),

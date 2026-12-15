@@ -128,3 +128,13 @@ it('emits an insecure websocket origin only when reverb is configured for one', 
     expect($this->get('/login')->headers->get('Content-Security-Policy'))
         ->toContain("connect-src 'self' ws://ws.internal:8080");
 });
+
+it('allows no third-party font host', function () {
+    config(['security.csp' => 'enforce']);
+    $user = User::factory()->create(['organization_id' => Organization::factory()->create()->id]);
+    $policy = $this->actingAs($user)->get('/settings/profile')->headers->get('Content-Security-Policy');
+
+    expect($policy)->not->toContain('fonts.bunny.net')
+        ->and($policy)->toContain("font-src 'self' data:")
+        ->and($policy)->toContain("style-src 'self' 'unsafe-inline'");
+});
