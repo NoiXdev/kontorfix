@@ -73,6 +73,7 @@ watch(
     () => props.open,
     (open) => {
         if (open) {
+            previewStale.value = true;
             seed();
         }
     },
@@ -104,7 +105,15 @@ function submit() {
 const pickerError = computed(() => props.errors.package_id ?? props.errors.organization_id);
 const pickerPlacement = computed(() => pickerErrorPlacement(props.mode));
 const canSave = computed(() => canSaveLicence(props.mode, id.value, props.saving));
-const previewLines = computed(() => (props.preview === null ? null : licencePreviewLines(props.preview)));
+// A host keeps its last preview between opens, so the box stays hidden after an open until the
+// host hands down its next answer (or clears it before fetching).
+const previewStale = ref(props.open);
+watch(
+    () => props.preview,
+    () => (previewStale.value = false),
+);
+
+const previewLines = computed(() => (props.preview === null || previewStale.value ? null : licencePreviewLines(props.preview)));
 
 function onPick(value: string | number | null) {
     id.value = value === null ? null : String(value);
@@ -142,12 +151,20 @@ function onPick(value: string | number | null) {
                 </FormField>
             </div>
 
-            <Callout v-if="previewLines" :tone="previewLines.danger ? 'danger' : 'neutral'" hide-icon class="text-xs">
-                <p>{{ previewLines.summary }}</p>
+            <!-- Red only where it matters: the summary once a registry would be emptied, and the
+                 emptied registries' own lines. -->
+            <div v-if="previewLines" class="rounded-md border border-border p-3 text-xs">
+                <p :class="previewLines.danger ? 'text-destructive' : 'text-muted-foreground'">{{ previewLines.summary }}</p>
                 <ul v-if="previewLines.rows.length > 0" class="mt-1 space-y-0.5">
-                    <li v-for="(line, index) in previewLines.rows" :key="props.preview?.registries[index]?.id ?? index">{{ line }}</li>
+                    <li
+                        v-for="(line, index) in previewLines.rows"
+                        :key="props.preview?.registries[index]?.id ?? index"
+                        :class="props.preview?.registries[index]?.emptied ? 'text-destructive' : 'text-muted-foreground'"
+                    >
+                        {{ line }}
+                    </li>
                 </ul>
-            </Callout>
+            </div>
 
             <p class="text-xs text-muted-foreground">{{ LICENCE_EXPLANATION }}</p>
         </div>

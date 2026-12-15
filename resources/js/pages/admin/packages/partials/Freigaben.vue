@@ -393,11 +393,9 @@ const majorOptions = computed(() => props.majorLines.map((major) => ({ value: ma
                                 <!-- The PRIMARY value is what this row actually SERVES — the configured
                                      bounds narrowed (or emptied) by the organization's licence, computed
                                      server-side (see freigaben.ts's AssignmentRow docblock). A licence that
-                                     empties the row entirely is stated in the danger tone rather than
+                                     empties the row entirely is stated in the danger text rather than
                                      rendered as an (impossible) bounds pair. -->
-                                <Callout v-if="row.emptied_by_licence" tone="danger" hide-icon class="font-sans text-xs">
-                                    {{ FREIGABEN_COPY.emptiedByLicence }}
-                                </Callout>
+                                <span v-if="row.emptied_by_licence" class="font-sans text-destructive">{{ FREIGABEN_COPY.emptiedByLicence }}</span>
                                 <template v-else>
                                     {{ boundsLabel(row.effective_version_min, row.effective_version_max) }}
                                     <!-- A saved bounds pair that admits nothing stays visible here, not just
@@ -569,7 +567,7 @@ const majorOptions = computed(() => props.majorLines.map((major) => ({ value: ma
                                 class="max-w-32 font-mono"
                             />
                         </div>
-                        <Callout v-if="editorPreviewIsWarning" tone="danger" hide-icon class="text-xs">{{ editorPreview }}</Callout>
+                        <Callout v-if="editorPreviewIsWarning" tone="warning" hide-icon class="text-xs">{{ editorPreview }}</Callout>
                         <p v-else class="text-xs text-muted-foreground">{{ editorPreview }}</p>
                     </div>
                 </FormField>

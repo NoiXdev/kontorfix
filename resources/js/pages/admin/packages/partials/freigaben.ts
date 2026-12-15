@@ -374,7 +374,7 @@ export const FREIGABEN_COPY = {
     license: 'Organisation freigeben',
     notShared: 'Dieses Paket ist nicht freigegeben. Aktivieren Sie zuerst „Für andere Organisationen freigeben".',
     nothingLicensable:
-        'Keine Organisation zum Lizenzieren verfügbar — entweder halten alle bereits eine Lizenz, oder keine liegt in Ihrem ' + 'aktuellen Bereich.',
+        'Keine Organisation zum Lizenzieren verfügbar — entweder halten alle bereits eine Lizenz, oder keine liegt in Ihrem aktuellen Bereich.',
     expired: 'abgelaufen',
     licencePicker: 'Organisation',
 } as const;
