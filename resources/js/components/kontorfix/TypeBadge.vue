@@ -1,28 +1,29 @@
 <script setup lang="ts">
-import { cn } from '@/lib/utils';
+import { Badge } from '@noix-dev/brix-vue';
 import { computed } from 'vue';
 
 const props = defineProps<{
     type: 'composer' | 'npm' | 'python' | 'docker';
 }>();
 
-const classes = computed(
-    () =>
-        ({
-            composer: 'bg-copper/15 text-copper-hi border-copper/30',
-            npm: 'bg-verdigris/15 text-verdigris border-verdigris/30',
-            python: 'bg-sky-500/15 text-sky-600 border-sky-500/30 dark:text-sky-400',
-            // Neutral, matching plate 2's `pill-neutral`: unlike the other three ecosystems,
-            // a Docker repository is a Package like any other one row down (see
-            // DockerTags.vue) — it needs a badge, not the accent that would suggest another
-            // distinguishing property.
-            docker: 'bg-muted text-muted-foreground border-border',
-        })[props.type],
-);
+// A hue per ecosystem, drawn by brix from the theme's roles. The `tone` prop is not used: a
+// tone names a state, and an ecosystem is a category.
+//   composer: `teal` is the theme's own primary pair (copper in kontorfix).
+//   npm:      `orange` is the second brand ramp, which kontorfix binds to verdigris.
+//   python:   `blue`. The `info` tone would be the better word, but kontorfix binds no info
+//             role, so it would fall back to primary and look like composer.
+//   docker:   `neutral`. A Docker repository is a Package like any other one row down (see
+//             DockerTags.vue), so it gets no accent that would suggest another property.
+const hues = {
+    composer: 'teal',
+    npm: 'orange',
+    python: 'blue',
+    docker: 'neutral',
+} as const;
+
+const hue = computed(() => hues[props.type]);
 </script>
 
 <template>
-    <span :class="cn('inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-xs font-medium', classes)">
-        {{ type }}
-    </span>
+    <Badge :hue="hue" class="font-mono">{{ type }}</Badge>
 </template>

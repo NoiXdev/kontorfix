@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Badge } from '@noix-dev/brix-vue';
+
 /**
  * The marker for a package released to other organizations.
  *
@@ -13,8 +15,9 @@
  * renders only for a caller who may change the flag, so the header badge is the only place
  * everyone else learns the package is shared at all.
  *
- * Verdigris, matching the package listing's original marker — deliberately not the amber
- * used for `verwaist`: sharing is a normal state, not a warning.
+ * Verdigris, matching the package listing's original marker. The theme binds verdigris as
+ * `--brand-alt`, and brix `Badge` draws that ramp under its `orange` hue. Deliberately a hue
+ * and not a `warning` tone: sharing is a normal state, not a warning.
  *
  * The TOOLTIP is a prop because the same fact reads from two sides. The default is the
  * operator's — what they may do with the package. On the customer portal the same badge
@@ -29,10 +32,5 @@ withDefaults(defineProps<{ title?: string }>(), {
 </script>
 
 <template>
-    <span
-        class="inline-flex items-center rounded-md border border-verdigris/30 bg-verdigris/15 px-2 py-0.5 font-sans text-xs font-medium text-verdigris"
-        :title="title"
-    >
-        geteilt
-    </span>
+    <Badge hue="orange" :title="title">geteilt</Badge>
 </template>

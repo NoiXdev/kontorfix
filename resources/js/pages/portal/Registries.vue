@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link } from '@inertiajs/vue3';
+import { Badge, EmptyState } from '@noix-dev/brix-vue';
 import { Package } from 'lucide-vue-next';
-import { registryPackageCount } from './portalPackages';
+import { lapsedBadge, registryPackageCount } from './portalPackages';
 
 interface RegistryRow {
     id: string;
@@ -36,38 +36,32 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Registries', href: `/c/${props.
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
-            <div class="flex items-center justify-between">
-                <h1 class="text-xl font-semibold">Registries</h1>
-            </div>
+            <h1 class="text-xl font-semibold">Registries</h1>
 
             <div v-if="props.registries.length > 0" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <!-- The whole card is the link, so the focus ring sits on the card itself. -->
                 <Link
                     v-for="registry in props.registries"
                     :key="registry.id"
                     :href="route('portal.registries.show', [props.orgSlug, registry.id])"
-                    class="block rounded-xl transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden"
+                    class="block rounded-xl border border-border bg-card p-5 text-card-foreground transition-colors hover:border-primary/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-hidden"
                 >
-                    <Card class="h-full transition-colors hover:border-verdigris/40">
-                        <CardHeader>
-                            <CardTitle>{{ registry.name }}</CardTitle>
-                        </CardHeader>
-                        <CardContent class="space-y-3">
-                            <p class="font-mono text-sm break-all text-muted-foreground">{{ registry.url }}</p>
-                            <p class="flex items-center gap-2 text-sm text-muted-foreground">
-                                <Package class="size-4" />
-                                <!-- The sentence lives in the tested module, not here: it is a
-                                     factual claim about what this registry delivers, and it was
-                                     the German on this page that nothing could check. -->
-                                {{ registryPackageCount(registry.served_count, registry.assigned_count) }}
-                            </p>
-                        </CardContent>
-                    </Card>
+                    <h2 class="text-base font-semibold">{{ registry.name }}</h2>
+                    <p class="mt-3 font-mono text-sm break-all text-muted-foreground">{{ registry.url }}</p>
+                    <p class="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                        <Package class="size-4" aria-hidden="true" />
+                        <!-- The sentence lives in the tested module, not here: it is a
+                             factual claim about what this registry delivers, and it was
+                             the German on this page that nothing could check. -->
+                        <span>{{ registryPackageCount(registry.served_count, registry.assigned_count) }}</span>
+                        <Badge v-if="lapsedBadge(registry.served_count, registry.assigned_count)" tone="warning">
+                            {{ lapsedBadge(registry.served_count, registry.assigned_count) }}
+                        </Badge>
+                    </p>
                 </Link>
             </div>
 
-            <div v-else class="rounded-xl border border-sidebar-border/70 px-4 py-8 text-center text-muted-foreground dark:border-sidebar-border">
-                Noch keine Registries verfügbar.
-            </div>
+            <EmptyState v-else hide-title description="Noch keine Registries verfügbar." />
         </div>
     </AppLayout>
 </template>
