@@ -27,6 +27,7 @@ import {
 } from '@noix-dev/brix-vue';
 import { Trash2 } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
+import { useUrlTab } from '@/composables/useUrlTab';
 import { installCell, installCommandCopyLabel, type PortalPackageType } from './portalInstall';
 import { badgesFor, packageCountLabel, SHARED_BADGE_TITLE } from './portalPackages';
 import {
@@ -34,14 +35,13 @@ import {
     abilityLabel,
     fixedAbilityNote,
     newTokenCallout,
-    registryTabFromQuery,
     registryTableEmpty,
     REVOKE_DIALOG_LABELS,
+    REGISTRY_TABS,
     revokeDialog,
     tokenCountLabel,
     TOKEN_EXPIRY_CHOICES,
     withExpiry,
-    withRegistryTab,
     type RegistryTab,
     type TokenExpiryChoice,
 } from './portalTokens';
@@ -144,20 +144,7 @@ const tabs: { value: RegistryTab; label: string }[] = [
     { value: 'tokens', label: 'Zugriffstokens' },
 ];
 
-const tab = ref<RegistryTab>(registryTabFromQuery(typeof window === 'undefined' ? '' : window.location.search));
-
-function onTab(value: string) {
-    const next = registryTabFromQuery(`?tab=${value}`);
-    tab.value = next;
-
-    // Inertia keeps its own page object in `history.state`; handing it back unchanged keeps
-    // Back and Forward restoring this page.
-    window.history.replaceState(
-        window.history.state,
-        '',
-        `${window.location.pathname}${withRegistryTab(window.location.search, next)}${window.location.hash}`,
-    );
-}
+const tab = useUrlTab<RegistryTab>(() => REGISTRY_TABS, 'einrichtung');
 
 // Packages and tokens each get their own useTableState instance with a distinct prefix
 // ('pkg' / 'tok'), or both tables would read and write the same sort/direction/q query keys.
@@ -371,7 +358,14 @@ const breadcrumbs: BreadcrumbItem[] = [
 
             <!-- force-mount: the Einrichtung tab holds the token a customer just minted for the
                  snippets, and unmounting it on a tab switch would drop that choice. -->
-            <Tabs :items="tabs" :model-value="tab" kind="tabs" list-label="Bereiche dieser Registry" force-mount @update:model-value="onTab">
+            <Tabs
+                :items="tabs"
+                :model-value="tab"
+                kind="tabs"
+                list-label="Bereiche dieser Registry"
+                force-mount
+                @update:model-value="tab = $event as RegistryTab"
+            >
                 <template #einrichtung>
                     <RegistrySetup
                         :snippets="props.snippets"

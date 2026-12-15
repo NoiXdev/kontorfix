@@ -4,6 +4,7 @@
  * Extracted for the reason `portalSetup.ts` gives: there is no component runner on this
  * frontend, so a sentence or a rule left inside a `.vue` file is one nothing verifies.
  */
+import { tabFromQuery, tabQuery, withTab } from '@/lib/urlTabs';
 import { NO_FILTER_MATCH } from './portalPackages';
 import { orgTokensEmptyMessage, revokeConfirmation } from './portalSetup';
 
@@ -119,14 +120,12 @@ export type RegistryTab = (typeof REGISTRY_TABS)[number];
 
 /** The tab a `?tab=` query names; anything unknown opens the first one. */
 export function registryTabFromQuery(search: string): RegistryTab {
-    const tab = new URLSearchParams(search).get('tab');
-
-    return REGISTRY_TABS.find((known) => known === tab) ?? 'einrichtung';
+    return tabFromQuery(search, REGISTRY_TABS, 'einrichtung');
 }
 
 /** The query that reopens `tab`; the default tab needs none. */
 export function registryTabQuery(tab: RegistryTab): string {
-    return tab === 'einrichtung' ? '' : `?tab=${tab}`;
+    return tabQuery(tab, 'einrichtung');
 }
 
 /**
@@ -134,15 +133,5 @@ export function registryTabQuery(tab: RegistryTab): string {
  * Every other key stays, so the tables' own `pkg_*` and `tok_*` state is not lost on a switch.
  */
 export function withRegistryTab(search: string, tab: RegistryTab): string {
-    const params = new URLSearchParams(search);
-    params.delete('tab');
-
-    const wanted = new URLSearchParams(registryTabQuery(tab)).get('tab');
-    if (wanted !== null) {
-        params.set('tab', wanted);
-    }
-
-    const query = params.toString();
-
-    return query === '' ? '' : `?${query}`;
+    return withTab(search, tab, 'einrichtung');
 }
