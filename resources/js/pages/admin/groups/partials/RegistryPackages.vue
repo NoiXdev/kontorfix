@@ -23,6 +23,7 @@ import {
     PACKAGES_TAB_COPY,
     type AssignedPackage,
     type NameHolding,
+    withoutPick,
 } from '../packageAssignment';
 import { TAB_HEADINGS } from '../registryPage';
 import DetachPackageDialog from './DetachPackageDialog.vue';
@@ -86,8 +87,10 @@ function addPackages() {
 }
 
 // The quick-create already attached the package to this registry, so the table catches up now
-// rather than on the next visit.
-function onCreated() {
+// rather than on the next visit. The picker also pushed it into the picks, which would show it
+// as a pending add, so it is dropped from them.
+function onCreated(pkg: { id: string }) {
+    packagesToAdd.value = withoutPick(packagesToAdd.value, pkg.id);
     router.reload({ only: ['packages', 'stats'] });
 }
 

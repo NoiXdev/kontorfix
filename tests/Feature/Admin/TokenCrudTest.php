@@ -145,3 +145,19 @@ it('still redirects to the index when the referer is another registry page', fun
         ->post('/admin/tokens', ['name' => 'elsewhere', 'organization_id' => $org->id, 'group_id' => $group->id])
         ->assertRedirect(route('admin.tokens.index'));
 });
+
+it('sends an unconfirmed mint from a registry page back to that page after the password prompt', function () {
+    $org = Organization::factory()->create();
+    $group = Group::factory()->for($org)->create();
+    $admin = User::factory()->operator()->create(['role' => UserRole::Admin]);
+    $show = route('admin.groups.show', $group);
+
+    $this->withSession(['auth.password_confirmed_at' => null])
+        ->actingAs($admin)
+        ->from($show)
+        ->post('/admin/tokens', ['name' => 'kadenz-ci', 'organization_id' => $org->id, 'group_id' => $group->id])
+        ->assertRedirect(route('password.confirm'))
+        ->assertSessionHas('url.intended', $show);
+
+    expect(RegistryToken::where('name', 'kadenz-ci')->exists())->toBeFalse();
+});

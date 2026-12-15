@@ -316,6 +316,14 @@ export const PACKAGES_TAB_COPY = {
     cancel: 'Abbrechen',
 } as const;
 
+/**
+ * The picks without `id`. A quick-created package is attached by the create request itself, so it
+ * must not stay behind as a pending pick.
+ */
+export function withoutPick<T extends { id: string }>(picks: T[], id: string): T[] {
+    return picks.filter((p) => p.id !== id);
+}
+
 /** The assign button: plain while nothing is picked, then how many packages it adds. */
 export function addPackagesLabel(count: number): string {
     return count > 0 ? `${count} Paket(e) hinzufügen` : 'Hinzufügen';

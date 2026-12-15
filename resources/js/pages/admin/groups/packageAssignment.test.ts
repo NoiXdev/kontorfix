@@ -10,6 +10,7 @@ import {
     editAvailabilityLabel,
     editingAfterExpand,
     editorErrors,
+    withoutPick,
     endsImmediately,
     expiryConsequence,
     formatDay,
@@ -416,5 +417,16 @@ describe('editingAfterExpand', () => {
 describe('DETACH_FAILED', () => {
     it('says the removal did not happen', () => {
         expect(DETACH_FAILED).toBe('Das Paket konnte nicht aus der Registry entfernt werden.');
+    });
+});
+
+describe('withoutPick', () => {
+    it('drops the quick-created package and keeps the other picks', () => {
+        const picks = [{ id: 'a' }, { id: 'new' }, { id: 'b' }];
+        expect(withoutPick(picks, 'new')).toEqual([{ id: 'a' }, { id: 'b' }]);
+    });
+
+    it('leaves the picks alone when the id is not among them', () => {
+        expect(withoutPick([{ id: 'a' }], 'x')).toEqual([{ id: 'a' }]);
     });
 });
