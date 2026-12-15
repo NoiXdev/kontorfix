@@ -1,22 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import {
     abandonedSentence,
+    ABANDONMENT_FORM,
+    DANGER_ZONE,
     deletePackageDialog,
     dependenciesHeading,
+    DIST_TABLE_LABEL,
     distKind,
     elsewhereNote,
     hasActiveFilters,
     INDEX_COLUMNS,
     indexEmptyMessage,
     mirrorLine,
+    PACKAGE_TABS_LABEL,
     packageCountLabel,
     packageTabs,
     pageRangeLabel,
     pageToRepair,
     readmeFallback,
+    REGISTRY_TABLE_LABEL,
+    replacementPlaceholder,
+    SHARE_FORM,
+    SOURCE_FORM,
     statFigures,
     syncedToast,
     syncFailedToast,
+    tokenLabel,
+    tokenState,
     versionCountLabel,
     versionUsage,
 } from './adminPackages';
@@ -243,5 +253,70 @@ describe('version tab words', () => {
     it('names a dist by its kind', () => {
         expect(distKind('bdist_wheel')).toBe('wheel');
         expect(distKind('sdist')).toBe('sdist');
+    });
+});
+
+describe('accessible names', () => {
+    it('names the tab bar and the two tables', () => {
+        expect(PACKAGE_TABS_LABEL).toBe('Bereiche dieses Pakets');
+        expect(DIST_TABLE_LABEL).toBe('Distributionen');
+        expect(REGISTRY_TABLE_LABEL).toBe('Registries');
+    });
+});
+
+describe('Quelle tab words', () => {
+    it("keeps today's sentences", () => {
+        expect(SOURCE_FORM).toEqual({
+            publishNote:
+                'Dieses Paket wird nicht aus einem Repository gespiegelt — die Repository-URL dient nur als Referenz. Feld leeren und speichern, um sie zu entfernen.',
+            url: 'Repository-URL',
+            urlPlaceholder: 'https://git.example.com/vendor/paket.git',
+            storedToken: 'Gespeicherter Token',
+            saveAndSync: 'Speichern & neu synchronisieren',
+            save: 'Speichern',
+        });
+    });
+
+    it('says an empty token field keeps the stored one only when there is one', () => {
+        expect(tokenLabel(true)).toBe('Token einfügen (leer = unverändert)');
+        expect(tokenLabel(false)).toBe('Token einfügen');
+    });
+
+    it('says whether a token is stored, and that it is kept encrypted', () => {
+        expect(tokenState(true)).toBe('Ein Token ist hinterlegt. Wird verschlüsselt gespeichert.');
+        expect(tokenState(false)).toBe('Kein Token hinterlegt. Wird verschlüsselt gespeichert.');
+    });
+});
+
+describe('Verwaltung tab words', () => {
+    it('suggests a replacement in the shape of each package type', () => {
+        expect(replacementPlaceholder('composer')).toBe('vendor/paket');
+        expect(replacementPlaceholder('npm')).toBe('@scope/name');
+        expect(replacementPlaceholder('python')).toBe('projektname');
+        expect(replacementPlaceholder('docker')).toBe('registry.example.com/team/bild');
+    });
+
+    it("keeps today's abandonment and share sentences", () => {
+        expect(ABANDONMENT_FORM).toEqual({
+            toggle: 'Paket als verwaist markieren',
+            replacement: 'Empfohlener Ersatz (optional)',
+            reason: 'Begründung (optional)',
+            reasonPlaceholder: 'Wird nicht mehr gepflegt, siehe …',
+            save: 'Speichern',
+        });
+        expect(SHARE_FORM).toEqual({
+            toggle: 'Für andere Organisationen freigeben',
+            description:
+                'Ein geteiltes Paket kann jeder Registry der Instanz zugeordnet werden, nicht nur denen der besitzenden Organisation. Nur für Pakete der Betreiber-Organisation möglich.',
+            save: 'Speichern',
+        });
+    });
+
+    it('words the danger zone as the mockup does (V32)', () => {
+        expect(DANGER_ZONE).toEqual({
+            title: 'Paket löschen',
+            text: 'Entfernt alle Versionen und Dateien. Builds, die es beziehen, erhalten danach einen 404.',
+            action: 'Paket löschen …',
+        });
     });
 });

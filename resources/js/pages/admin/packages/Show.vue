@@ -3,12 +3,6 @@ import ActivityTimeline from '@/components/kontorfix/ActivityTimeline.vue';
 import SharedBadge from '@/components/kontorfix/SharedBadge.vue';
 import StatusPill from '@/components/kontorfix/StatusPill.vue';
 import TypeBadge from '@/components/kontorfix/TypeBadge.vue';
-// The Quelle and Verwaltung tabs keep their old controls until they are rebuilt (Task 8).
-import { Button as LegacyButton } from '@/components/ui/button';
-import { Input as LegacyInput } from '@/components/ui/input';
-import { Label as LegacyLabel } from '@/components/ui/label';
-import { SearchableSelect } from '@/components/ui/searchable-select';
-import { Switch } from '@/components/ui/switch';
 import { useOperatorChannel, type PackagePayload } from '@/composables/useOperatorChannel';
 import { usePackageSyncStatus } from '@/composables/usePackageSyncStatus';
 import { useUrlTab } from '@/composables/useUrlTab';
@@ -31,8 +25,10 @@ import {
     Label,
     Prose,
     SearchSelect,
+    SelectField,
     StatSummary,
     StatTile,
+    SwitchField,
     Table,
     TableBody,
     TableCell,
@@ -43,11 +39,12 @@ import {
     Tabs,
 } from '@noix-dev/brix-vue';
 import { ExternalLink } from 'lucide-vue-next';
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import {
     abandonedSentence,
     dependenciesHeading,
     DIST_COLUMNS,
+    DIST_TABLE_LABEL,
     distKind,
     downloadCount,
     INSTALL_SNIPPET_LABEL,
@@ -61,11 +58,14 @@ import {
     readmeFallback,
     REPLACEMENT_LEAD,
     RESYNC_LABEL,
+    SOURCE_FORM,
     STAT_LABELS,
     statFigures,
     SYNC_FAILED_TITLE,
     SYNC_STALE_NOTE,
     syncedAtLine,
+    tokenLabel,
+    tokenState,
     VERSION_LABEL,
     versionCountLabel,
     VERSIONS_EMPTY,
@@ -74,7 +74,9 @@ import {
 } from './adminPackages';
 import Freigaben from './partials/Freigaben.vue';
 import type { AssignableGroup, AssignmentRow, LicensableOrganization, OrganizationLicenceRow } from './partials/freigaben';
+import PackageAdministration from './partials/PackageAdministration.vue';
 import PackageRegistries from './partials/PackageRegistries.vue';
+import { credentialChoices, credentialFromChoice, NO_CREDENTIAL_CHOICE, PRIVATE_REPOSITORY_LABEL, TOKEN_PLACEHOLDER } from './packageForm';
 
 interface Dependencies {
     runtime: Record<string, string>;
@@ -262,6 +264,16 @@ const readmeFallbackParts = computed(() => readmeFallback(props.package.type));
 
 const installationHref = tabQuery<PackageTab>('installation', 'uebersicht');
 
+// The README fallback's link switches tabs in place, and the link's own panel unmounts with it.
+// Focus goes to the Installation panel (brix's tab panels are focusable), not to the document.
+const tabsRef = ref<{ $el: HTMLElement } | null>(null);
+
+async function openInstallationTab() {
+    tab.value = 'installation';
+    await nextTick();
+    tabsRef.value?.$el.querySelector<HTMLElement>('[data-testid="tabpanel-installation"]')?.focus();
+}
+
 // --- Header figures (V28: withheld figures read "—" for a receiving viewer) ---
 const figures = computed(() => statFigures(props.stats, !props.can_manage_assignments));
 
@@ -272,10 +284,7 @@ const freigabenVersions = computed(() =>
     props.package.type === 'python' ? props.pythonDists.map((d) => d.version) : props.versions.map((v) => v.version),
 );
 
-const credentialOptions = computed(() => [
-    { value: '', label: 'Kein Token / öffentlich' },
-    ...props.gitCredentials.map((c) => ({ value: c.id, label: `${c.name} (${c.provider})` })),
-]);
+const credentialOptions = computed(() => credentialChoices(props.gitCredentials));
 
 const sourceForm = useForm({
     repository_url: props.package.repository_url ?? '',
@@ -302,8 +311,10 @@ function saveSource() {
 // Retries a sync without touching the stored source — the only other way was re-submitting
 // the form above with the same values. Offered on the Quelle tab for git-sourced packages and
 // in the header's mirror line for mirror packages (V33); the server refuses only a
-// publish-based package, with 409. The post re-renders the page with `sync_status` back at
-// `pending`, which re-arms the polling below (its seed is a getter).
+// publish-based package, with 409. The server sets the package back to `pending` before it
+// queues the job, so the re-render carries a non-terminal status and the seed watcher in
+// usePackageSyncStatus re-arms the polling below. Before it did, the status came back as the
+// old `synced`/`failed`, polling stood down, and only a broadcast receiver saw the new run.
 const resyncForm = useForm({});
 
 function resyncPackage() {
@@ -358,45 +369,6 @@ function saveMirror() {
     });
 }
 
-// --- Abandonment ---
-const isAbandoned = computed(() => props.package.abandoned_at !== null);
-
-const abandonmentForm = useForm({
-    abandoned: isAbandoned.value,
-    replacement_package: props.package.replacement_package ?? '',
-    abandonment_reason: props.package.abandonment_reason ?? '',
-});
-
-// Clearing the switch discards the dependent fields — same pattern as Form.vue's
-// onPrivateToggle for the repository token.
-function onAbandonedToggle() {
-    if (!abandonmentForm.abandoned) {
-        abandonmentForm.replacement_package = '';
-        abandonmentForm.abandonment_reason = '';
-    }
-}
-
-watch(() => abandonmentForm.abandoned, onAbandonedToggle);
-
-function saveAbandonment() {
-    abandonmentForm
-        .transform((d) => ({
-            abandoned: d.abandoned,
-            replacement_package: d.abandoned ? d.replacement_package || null : null,
-            abandonment_reason: d.abandoned ? d.abandonment_reason || null : null,
-        }))
-        .put(route('admin.packages.abandonment', props.package.id), { preserveScroll: true });
-}
-
-// --- Shared ---
-// Rendered at all only when props.canSharePackages — the capability the server passed,
-// not a rule re-derived here (see the prop's doc comment above).
-const sharedForm = useForm({ shared: props.package.shared });
-
-function saveShared() {
-    sharedForm.put(route('admin.packages.shared', props.package.id), { preserveScroll: true });
-}
-
 // The displayed sync status. Local state, so neither source below mutates the prop.
 //
 // The broadcast used to be the only source, and it is the one that can be missed: creating
@@ -407,9 +379,9 @@ function saveShared() {
 // when realtime is off (no Reverb key at build time) or the account may not subscribe.
 //
 // The seed is passed as a getter, not a snapshot: Inertia sets `preserveState: true` for
-// post/put/patch/delete, so clicking "Erneut synchronisieren" re-renders this page with
-// `sync_status` back at `pending` without remounting the component. Reading the prop once
-// would have left the badge frozen on the previous terminal value.
+// post/put/patch/delete, so „Jetzt synchronisieren“ re-renders this page with `sync_status`
+// back at `pending` (the server's resync sets it) without remounting the component. Reading
+// the prop once would have left the badge frozen on the previous terminal value.
 const {
     status: syncStatus,
     error: syncError,
@@ -450,7 +422,7 @@ useOperatorChannel({
         <div class="flex flex-1 flex-col gap-6 p-4">
             <header class="flex flex-col gap-3">
                 <div class="flex flex-wrap items-center gap-3">
-                    <h1 class="font-mono text-2xl font-semibold break-all">{{ props.package.name }}</h1>
+                    <h1 class="font-mono text-2xl font-semibold break-words">{{ props.package.name }}</h1>
                     <TypeBadge :type="props.package.type" />
                     <StatusPill :status="syncStatus" />
                     <!-- Spec §6 wants the marker on the detail page, not only in the listing.
@@ -471,7 +443,7 @@ useOperatorChannel({
                         :href="props.package.repository_url"
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="inline-flex min-w-0 items-center gap-1.5 break-all text-primary-on-wash hover:underline"
+                        class="inline-flex min-w-0 items-center gap-1.5 break-words text-primary-on-wash hover:underline"
                     >
                         <ExternalLink class="size-3.5 shrink-0" />
                         {{ props.package.repository_url }}
@@ -556,7 +528,14 @@ useOperatorChannel({
                 <p v-if="props.package.abandonment_reason">{{ props.package.abandonment_reason }}</p>
             </Callout>
 
-            <Tabs :items="tabs" :model-value="tab" kind="tabs" :list-label="PACKAGE_TABS_LABEL" @update:model-value="tab = $event as PackageTab">
+            <Tabs
+                ref="tabsRef"
+                :items="tabs"
+                :model-value="tab"
+                kind="tabs"
+                :list-label="PACKAGE_TABS_LABEL"
+                @update:model-value="tab = $event as PackageTab"
+            >
                 <template #uebersicht>
                     <div class="pt-4">
                         <!-- Stored HTML is sanitised at write time by ReadmeRenderer: raw HTML is
@@ -572,7 +551,7 @@ useOperatorChannel({
                             }}<a
                                 :href="installationHref"
                                 class="font-medium text-primary-on-wash hover:underline"
-                                @click.prevent="tab = 'installation'"
+                                @click.prevent="openInstallationTab"
                                 >{{ readmeFallbackParts.link }}</a
                             >{{ readmeFallbackParts.after }}
                         </p>
@@ -616,78 +595,76 @@ useOperatorChannel({
 
                 <template v-if="canEditSource" #quelle>
                     <div class="pt-4">
-                        <form
-                            class="flex max-w-xl flex-col gap-4 rounded-xl border border-sidebar-border/70 p-4 dark:border-sidebar-border"
-                            @submit.prevent="saveSource"
-                        >
-                            <p v-if="!isGitSourced" class="rounded-md bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
-                                Dieses Paket wird nicht aus einem Repository gespiegelt — die Repository-URL dient nur als Referenz. Feld leeren und
-                                speichern, um sie zu entfernen.
-                            </p>
+                        <Card class="max-w-xl">
+                            <CardContent>
+                                <form class="flex flex-col gap-4" @submit.prevent="saveSource">
+                                    <p v-if="!isGitSourced" class="text-sm text-muted-foreground">{{ SOURCE_FORM.publishNote }}</p>
 
-                            <div class="grid gap-2">
-                                <LegacyLabel for="src_url">Repository-URL</LegacyLabel>
-                                <LegacyInput
-                                    id="src_url"
-                                    v-model="sourceForm.repository_url"
-                                    placeholder="https://git.example.com/vendor/paket.git"
-                                    autocomplete="off"
-                                    class="font-mono"
-                                />
-                                <p v-if="sourceForm.errors.repository_url" class="text-sm text-destructive">{{ sourceForm.errors.repository_url }}</p>
-                            </div>
+                                    <FormField v-slot="{ attrs }" :label="SOURCE_FORM.url" :error="sourceForm.errors.repository_url">
+                                        <Input
+                                            v-bind="attrs"
+                                            v-model="sourceForm.repository_url"
+                                            :placeholder="SOURCE_FORM.urlPlaceholder"
+                                            autocomplete="off"
+                                            class="font-mono"
+                                        />
+                                    </FormField>
 
-                            <label class="flex items-center gap-2 text-sm">
-                                <Switch v-model="sourceForm.is_private" />
-                                Privates Repository (Token nötig)
-                            </label>
+                                    <SwitchField v-model="sourceForm.is_private" side="start" :label="PRIVATE_REPOSITORY_LABEL" />
 
-                            <template v-if="sourceForm.is_private">
-                                <div v-if="props.gitCredentials.length" class="grid gap-2">
-                                    <LegacyLabel for="src_cred">Gespeicherter Token</LegacyLabel>
-                                    <SearchableSelect id="src_cred" v-model="sourceForm.git_credential_id" :options="credentialOptions" />
-                                </div>
-                                <div v-if="!sourceForm.git_credential_id" class="grid gap-2">
-                                    <LegacyLabel for="src_token"
-                                        >Token einfügen{{ props.package.has_repository_token ? ' (leer = unverändert)' : '' }}</LegacyLabel
-                                    >
-                                    <LegacyInput
-                                        id="src_token"
-                                        v-model="sourceForm.repository_token"
-                                        type="password"
-                                        placeholder="z. B. GitHub PAT (ghp_…)"
-                                        autocomplete="off"
-                                        class="font-mono"
-                                    />
-                                    <p class="text-xs text-muted-foreground">
-                                        {{ props.package.has_repository_token ? 'Ein Token ist hinterlegt.' : 'Kein Token hinterlegt.' }}
-                                        Wird verschlüsselt gespeichert.
-                                    </p>
-                                </div>
-                            </template>
+                                    <template v-if="sourceForm.is_private">
+                                        <FormField v-if="props.gitCredentials.length" v-slot="{ attrs }" :label="SOURCE_FORM.storedToken">
+                                            <SelectField
+                                                v-bind="attrs"
+                                                class="max-w-xs"
+                                                :model-value="sourceForm.git_credential_id || NO_CREDENTIAL_CHOICE"
+                                                :options="credentialOptions"
+                                                @update:model-value="
+                                                    (choice: string) => (sourceForm.git_credential_id = credentialFromChoice(choice))
+                                                "
+                                            />
+                                        </FormField>
+                                        <FormField
+                                            v-if="!sourceForm.git_credential_id"
+                                            v-slot="{ attrs }"
+                                            :label="tokenLabel(props.package.has_repository_token)"
+                                            :hint="tokenState(props.package.has_repository_token)"
+                                        >
+                                            <Input
+                                                v-bind="attrs"
+                                                v-model="sourceForm.repository_token"
+                                                type="password"
+                                                :placeholder="TOKEN_PLACEHOLDER"
+                                                autocomplete="off"
+                                                class="font-mono"
+                                            />
+                                        </FormField>
+                                    </template>
 
-                            <div class="flex items-center gap-3">
-                                <LegacyButton type="submit" :disabled="sourceForm.processing">
-                                    {{ isGitSourced ? 'Speichern & neu synchronisieren' : 'Speichern' }}
-                                </LegacyButton>
-                                <LegacyButton
-                                    v-if="isGitSourced"
-                                    type="button"
-                                    variant="outline"
-                                    :disabled="resyncForm.processing"
-                                    @click="resyncPackage"
-                                >
-                                    Jetzt synchronisieren
-                                </LegacyButton>
-                            </div>
-                        </form>
+                                    <div class="flex flex-wrap items-center gap-3">
+                                        <Button type="submit" :loading="sourceForm.processing">
+                                            {{ isGitSourced ? SOURCE_FORM.saveAndSync : SOURCE_FORM.save }}
+                                        </Button>
+                                        <Button
+                                            v-if="isGitSourced"
+                                            type="button"
+                                            variant="outline"
+                                            :loading="resyncForm.processing"
+                                            @click="resyncPackage"
+                                        >
+                                            {{ RESYNC_LABEL }}
+                                        </Button>
+                                    </div>
+                                </form>
+                            </CardContent>
+                        </Card>
                     </div>
                 </template>
 
                 <template v-if="props.package.type === 'python'" #distributionen>
                     <div class="pt-4">
                         <div class="rounded-xl border border-border bg-card px-2">
-                            <Table aria-label="Distributionen">
+                            <Table :aria-label="DIST_TABLE_LABEL">
                                 <TableHeader>
                                     <TableRow>
                                         <TableHead v-for="column in DIST_COLUMNS" :key="column">{{ column }}</TableHead>
@@ -781,71 +758,7 @@ useOperatorChannel({
 
                 <template v-if="props.can_manage_assignments" #verwaltung>
                     <div class="pt-4">
-                        <form
-                            class="flex max-w-xl flex-col gap-4 rounded-xl border border-sidebar-border/70 p-4 dark:border-sidebar-border"
-                            @submit.prevent="saveAbandonment"
-                        >
-                            <label class="flex items-center gap-2 text-sm">
-                                <Switch v-model="abandonmentForm.abandoned" />
-                                Paket als verwaist markieren
-                            </label>
-
-                            <template v-if="abandonmentForm.abandoned">
-                                <div class="grid gap-2">
-                                    <LegacyLabel for="abandon_replacement">Empfohlener Ersatz (optional)</LegacyLabel>
-                                    <LegacyInput
-                                        id="abandon_replacement"
-                                        v-model="abandonmentForm.replacement_package"
-                                        :placeholder="{ composer: 'vendor/paket', npm: '@scope/name', python: 'projektname' }[props.package.type]"
-                                        autocomplete="off"
-                                        class="font-mono"
-                                    />
-                                    <p v-if="abandonmentForm.errors.replacement_package" class="text-sm text-destructive">
-                                        {{ abandonmentForm.errors.replacement_package }}
-                                    </p>
-                                </div>
-
-                                <div class="grid gap-2">
-                                    <LegacyLabel for="abandon_reason">Begründung (optional)</LegacyLabel>
-                                    <textarea
-                                        id="abandon_reason"
-                                        v-model="abandonmentForm.abandonment_reason"
-                                        rows="3"
-                                        placeholder="Wird nicht mehr gepflegt, siehe …"
-                                        class="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden"
-                                    />
-                                    <p v-if="abandonmentForm.errors.abandonment_reason" class="text-sm text-destructive">
-                                        {{ abandonmentForm.errors.abandonment_reason }}
-                                    </p>
-                                </div>
-                            </template>
-
-                            <div>
-                                <LegacyButton type="submit" :disabled="abandonmentForm.processing">Speichern</LegacyButton>
-                            </div>
-                        </form>
-
-                        <form
-                            v-if="props.canSharePackages"
-                            class="mt-4 flex max-w-xl flex-col gap-4 rounded-xl border border-sidebar-border/70 p-4 dark:border-sidebar-border"
-                            @submit.prevent="saveShared"
-                        >
-                            <label class="flex items-start gap-2 text-sm">
-                                <Switch v-model="sharedForm.shared" class="mt-1" />
-                                <span>
-                                    Für andere Organisationen freigeben
-                                    <span class="block text-xs text-muted-foreground">
-                                        Ein geteiltes Paket kann jeder Registry der Instanz zugeordnet werden, nicht nur denen der besitzenden
-                                        Organisation. Nur für Pakete der Betreiber-Organisation möglich.
-                                    </span>
-                                </span>
-                            </label>
-                            <p v-if="sharedForm.errors.shared" class="text-sm text-destructive">{{ sharedForm.errors.shared }}</p>
-
-                            <div>
-                                <LegacyButton type="submit" :disabled="sharedForm.processing">Speichern</LegacyButton>
-                            </div>
-                        </form>
+                        <PackageAdministration :package="props.package" :can-share-packages="props.canSharePackages" />
                     </div>
                 </template>
             </Tabs>

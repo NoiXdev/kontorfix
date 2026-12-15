@@ -2,6 +2,7 @@
 
 use App\Enums\PackageSourceMode;
 use App\Enums\PackageType;
+use App\Enums\SyncStatus;
 use App\Enums\UserRole;
 use App\Jobs\SyncMirrorPackage;
 use App\Jobs\SyncPackage;
@@ -36,6 +37,25 @@ it('queues a sync for a git-sourced package', function () {
         ->assertSessionHas('success', 'Synchronisierung wurde eingereiht.');
 
     Queue::assertPushed(SyncPackage::class, fn (SyncPackage $job): bool => $job->package->is($package));
+});
+
+it('puts a finished package back to pending so the page follows the new run', function () {
+    Queue::fake();
+    $package = Package::factory()->create([
+        'type' => PackageType::Composer,
+        'source_mode' => PackageSourceMode::Git,
+        'sync_status' => SyncStatus::Failed,
+        'sync_error' => 'Repository nicht erreichbar.',
+    ]);
+
+    $this->actingAs(resyncOperator())
+        ->post(route('admin.packages.resync', $package))
+        ->assertRedirect();
+
+    // The page re-renders with this status; a terminal one would leave its polling asleep.
+    $package->refresh();
+    expect($package->sync_status)->toBe(SyncStatus::Pending)
+        ->and($package->sync_error)->toBeNull();
 });
 
 it('refuses a publish-based package and queues nothing', function () {

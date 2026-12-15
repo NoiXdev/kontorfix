@@ -193,7 +193,7 @@ export const MIRROR_FORM = {
     cancel: 'Abbrechen',
 } as const;
 
-/** The header's resync button (V33: mirror packages too). */
+/** The resync button, in the header's mirror line (V33) and on the Quelle tab for git. */
 export const RESYNC_LABEL = 'Jetzt synchronisieren';
 
 export function abandonedSentence(day: string): string {
@@ -224,6 +224,9 @@ export const INSTALL_SNIPPET_LABEL = 'Paket installieren';
 /** No registry this viewer can see means no address, so no command. */
 export const NO_INSTALL_COMMAND = 'Dieses Paket ist keiner Registry zugeordnet, daher gibt es keinen Installationsbefehl.';
 
+/** The registries table's accessible name. */
+export const REGISTRY_TABLE_LABEL = 'Registries';
+
 export const REGISTRY_COLUMNS = ['Name', 'Pfad'] as const;
 
 export const NO_REGISTRY = 'Keiner Registry zugeordnet.';
@@ -251,9 +254,70 @@ export function dependenciesHeading(kind: 'runtime' | 'dev', n: number): string 
 
 export const NO_DEPENDENCIES = 'Keine';
 
+/** The distributions table's accessible name. */
+export const DIST_TABLE_LABEL = 'Distributionen';
+
 /** „Hochgeladen“ is new (V29): `uploaded_at` was sent but never shown. */
 export const DIST_COLUMNS = ['Datei', 'Version', 'Typ', 'Größe', 'Downloads', 'Hochgeladen'] as const;
 
 export function distKind(filetype: string): string {
     return filetype === 'bdist_wheel' ? 'wheel' : 'sdist';
 }
+
+// ---------------------------------------------------------------------------------------------
+// The write tabs: Quelle (Show) and Verwaltung (Show and DockerTags)
+// ---------------------------------------------------------------------------------------------
+
+/** The Quelle tab. The switch label and the token placeholder come from packageForm.ts. */
+export const SOURCE_FORM = {
+    publishNote:
+        'Dieses Paket wird nicht aus einem Repository gespiegelt — die Repository-URL dient nur als Referenz. Feld leeren und speichern, um sie zu entfernen.',
+    url: 'Repository-URL',
+    urlPlaceholder: 'https://git.example.com/vendor/paket.git',
+    storedToken: 'Gespeicherter Token',
+    saveAndSync: 'Speichern & neu synchronisieren',
+    save: 'Speichern',
+} as const;
+
+/** With a stored token, an empty field keeps it. */
+export function tokenLabel(hasToken: boolean): string {
+    return hasToken ? 'Token einfügen (leer = unverändert)' : 'Token einfügen';
+}
+
+export function tokenState(hasToken: boolean): string {
+    return `${hasToken ? 'Ein Token ist hinterlegt.' : 'Kein Token hinterlegt.'} Wird verschlüsselt gespeichert.`;
+}
+
+export const ABANDONMENT_FORM = {
+    toggle: 'Paket als verwaist markieren',
+    replacement: 'Empfohlener Ersatz (optional)',
+    reason: 'Begründung (optional)',
+    reasonPlaceholder: 'Wird nicht mehr gepflegt, siehe …',
+    save: 'Speichern',
+} as const;
+
+const REPLACEMENT_PLACEHOLDERS: Record<string, string> = {
+    composer: 'vendor/paket',
+    npm: '@scope/name',
+    python: 'projektname',
+    docker: 'registry.example.com/team/bild',
+};
+
+/** An example replacement in the shape the server accepts for this type. */
+export function replacementPlaceholder(type: string): string {
+    return REPLACEMENT_PLACEHOLDERS[type] ?? '';
+}
+
+export const SHARE_FORM = {
+    toggle: 'Für andere Organisationen freigeben',
+    description:
+        'Ein geteiltes Paket kann jeder Registry der Instanz zugeordnet werden, nicht nur denen der besitzenden Organisation. Nur für Pakete der Betreiber-Organisation möglich.',
+    save: 'Speichern',
+} as const;
+
+/** V32: the package page and the Docker repository page can delete the package. */
+export const DANGER_ZONE = {
+    title: 'Paket löschen',
+    text: 'Entfernt alle Versionen und Dateien. Builds, die es beziehen, erhalten danach einen 404.',
+    action: 'Paket löschen …',
+} as const;

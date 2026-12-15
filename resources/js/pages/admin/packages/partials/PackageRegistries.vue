@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from '@noix-dev/brix-vue';
-import { elsewhereNote, NO_REGISTRY, REGISTRY_COLUMNS } from '../adminPackages';
+import { elsewhereNote, NO_REGISTRY, REGISTRY_COLUMNS, REGISTRY_TABLE_LABEL } from '../adminPackages';
 
 /**
  * The registries a package is in, as far as this viewer can see them, plus a count of the rest.
@@ -23,7 +23,7 @@ const props = defineProps<{
 
 <template>
     <div class="rounded-xl border border-border bg-card px-2">
-        <Table aria-label="Registries">
+        <Table :aria-label="REGISTRY_TABLE_LABEL">
             <TableHeader>
                 <TableRow>
                     <TableHead v-for="column in REGISTRY_COLUMNS" :key="column">{{ column }}</TableHead>

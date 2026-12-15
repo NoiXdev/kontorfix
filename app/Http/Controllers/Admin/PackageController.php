@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\PackageSourceMode;
 use App\Enums\PackageType;
 use App\Enums\RetentionRuleType;
+use App\Enums\SyncStatus;
 use App\Http\Controllers\Concerns\GuardsMirrorSourceAssignment;
 use App\Http\Controllers\Concerns\GuardsPackageAttachment;
 use App\Http\Controllers\Concerns\ScopesToAdministeredOrgs;
@@ -1760,13 +1761,20 @@ class PackageController extends Controller
             : 'Freigabe für andere Organisationen aufgehoben.');
     }
 
+    /**
+     * Deleting from the package's own page (V32) cannot go back(): that page is gone and would
+     * answer 404. It goes to the index instead. From anywhere else (the index with its filters
+     * and page) the user returns where they were. Paths are compared, so `?tab=…` still counts.
+     */
     public function destroy(Package $package): RedirectResponse
     {
         $this->assertCanTouchPackage($package);
 
+        $fromOwnPage = parse_url(url()->previous(), PHP_URL_PATH) === parse_url(route('admin.packages.show', $package), PHP_URL_PATH);
+
         $package->delete();
 
-        return back()->with('success', 'Paket gelöscht.');
+        return ($fromOwnPage ? redirect()->route('admin.packages.index') : back())->with('success', 'Paket gelöscht.');
     }
 
     /**
@@ -1782,6 +1790,12 @@ class PackageController extends Controller
         // syncing from anywhere — git-sourced and mirror-sourced packages both have
         // something to resync against, so only isPublishSourced() is refused.
         abort_if($package->isPublishSourced(), 409, 'Dieses Paket ist publish-basiert und kann nicht synchronisiert werden.');
+
+        // Back to pending before the job is queued: the page re-renders with this status, and
+        // only a non-terminal one re-arms its sync-status polling (usePackageSyncStatus). Left
+        // at the old `synced`/`failed`, the badge followed the new run only for a viewer who
+        // receives the broadcast. Every path of both jobs ends in Synced or Failed again.
+        $package->update(['sync_status' => SyncStatus::Pending, 'sync_error' => null]);
 
         if ($package->isMirrorSourced()) {
             SyncMirrorPackage::dispatch($package);
