@@ -23,8 +23,8 @@ import {
     FormField,
     Input,
     SelectField,
-    SwitchField,
     Stepper,
+    SwitchField,
 } from '@noix-dev/brix-vue';
 import { computed, nextTick, ref, watch } from 'vue';
 
@@ -44,10 +44,12 @@ const props = defineProps<{
 // When a setup token is configured, the wizard stays locked until it is presented.
 const tokenInput = ref('');
 const unlocking = ref(false);
-const tokenError = computed(() => (usePage().props.errors as Record<string, string> | undefined)?.token);
+const page = usePage();
+const tokenError = computed(() => (page.props.errors as Record<string, string> | undefined)?.token);
 
 function unlock() {
-    if (tokenInput.value.trim() === '') {
+    // Enter in the field submits the form even while the button is disabled.
+    if (unlocking.value || tokenInput.value.trim() === '') {
         return;
     }
     // POST, never a query parameter: the token grants the whole instance, and a URL is
@@ -57,7 +59,9 @@ function unlock() {
         route('setup.unlock'),
         { token: tokenInput.value.trim() },
         {
-            preserveState: false,
+            // A wrong token keeps what was typed beneath its error; a right one re-renders the
+            // unlocked wizard from scratch.
+            preserveState: 'errors',
             onStart: () => (unlocking.value = true),
             onFinish: () => (unlocking.value = false),
         },
@@ -149,7 +153,8 @@ watch(
     },
 );
 
-async function next() {
+/** Checks the current step's required fields, shows what is missing and focuses the first. */
+async function stepIsComplete(): Promise<boolean> {
     const missing = missingRequired(step.value, form.data());
     clientErrors.value = requiredErrors(missing);
 
@@ -157,10 +162,16 @@ async function next() {
         await nextTick();
         document.getElementById(missing[0])?.focus();
 
-        return;
+        return false;
     }
 
-    goTo(step.value + 1);
+    return true;
+}
+
+async function next() {
+    if (await stepIsComplete()) {
+        goTo(step.value + 1);
+    }
 }
 
 /** Derives the registry slug from its name until the user edits the slug by hand. */
@@ -235,6 +246,13 @@ async function sendTestMail() {
             }),
         });
 
+        // The throttle answers 429 with an English, untranslatable body.
+        if (response.status === 429) {
+            mailTestResult.value = { ok: false, message: 'Bitte warten Sie einen Moment, bevor Sie erneut eine Testmail senden.' };
+
+            return;
+        }
+
         const data = await response.json();
 
         mailTestResult.value = {
@@ -266,9 +284,11 @@ function submit() {
 }
 
 // Enter in a field means „Weiter“ on the first steps and the final submit on the last one.
-function onSubmit() {
+async function onSubmit() {
     if (isLastStep.value) {
-        submit();
+        if (await stepIsComplete()) {
+            submit();
+        }
     } else {
         next();
     }
