@@ -1,19 +1,43 @@
 <script setup lang="ts">
-import DataTable from '@/components/kontorfix/DataTable.vue';
 import SharedBadge from '@/components/kontorfix/SharedBadge.vue';
 import StatusPill from '@/components/kontorfix/StatusPill.vue';
 import TypeBadge from '@/components/kontorfix/TypeBadge.vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { SearchableSelect } from '@/components/ui/searchable-select';
-import AppLayout from '@/layouts/AppLayout.vue';
 import { useOperatorChannel, type PackagePayload } from '@/composables/useOperatorChannel';
 import { useRegistryTypes } from '@/composables/useRegistryTypes';
 import { useTableState, type ColumnDef } from '@/composables/useTableState';
+import AppLayout from '@/layouts/AppLayout.vue';
+import { mergeQuery } from '@/lib/listingQuery';
+import { SYNC_STATUS_OPTIONS } from '@/lib/syncStatus';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/vue3';
+import { toast } from '@noix-dev/brix-core';
+import {
+    Badge,
+    Button,
+    DataTable,
+    EmptyState,
+    FilterBar,
+    PageHeader,
+    Pagination,
+    ResultCount,
+    SearchField,
+    SearchSelect,
+    type DataTableColumn,
+    type TableSort,
+} from '@noix-dev/brix-vue';
 import { Plus, Trash2 } from 'lucide-vue-next';
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import {
+    hasActiveFilters,
+    INDEX_COLUMNS,
+    indexEmptyMessage,
+    packageCountLabel,
+    pageRangeLabel,
+    pageToRepair,
+    syncedToast,
+    syncFailedToast,
+} from './adminPackages';
+import DeletePackageDialog from './partials/DeletePackageDialog.vue';
 
 interface PackageRow {
     id: string;
@@ -34,11 +58,16 @@ interface GroupOption {
     slug: string;
 }
 
+// Laravel's LengthAwarePaginator, 25 per page. `from`/`to` are null on a page without rows.
 interface Paginated<T> {
     data: T[];
     links: { url: string | null; label: string; active: boolean }[];
     current_page: number;
     last_page: number;
+    total: number;
+    per_page: number;
+    from: number | null;
+    to: number | null;
 }
 
 interface Filters {
@@ -59,62 +88,125 @@ const props = defineProps<{
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Pakete', href: '/admin/packages' }];
 
-// Type metadata (labels) comes from the shared single source.
+// Type metadata (labels) comes from the shared single source; only instance-enabled types are
+// offered in the filter.
 const { options: typeOptionsFor } = useRegistryTypes();
-// Only instance-enabled types are offered in the filter.
 const typeOptions = computed(() => typeOptionsFor(props.registryTypes));
+const statusOptions = SYNC_STATUS_OPTIONS.map((option) => ({ value: option.value, label: option.label }));
+const groupOptions = computed(() => props.groups.map((g) => ({ value: g.id, label: g.name })));
 
-const filterQ = ref(props.filters.q ?? '');
-const filterType = ref(props.filters.type ?? '');
-const filterStatus = ref(props.filters.status ?? '');
-const filterGroup = ref(props.filters.group ?? '');
-
-const hasActiveFilters = computed(() => filterQ.value !== '' || filterType.value !== '' || filterStatus.value !== '' || filterGroup.value !== '');
-
-function applyFilters() {
-    // Sort/direction are not among the refs this filter bar owns — they live in `table`
-    // below — so they are read back from the current URL rather than reset, or changing a
-    // filter while a sort is active would silently drop it back to the default order.
-    const current = new URLSearchParams(window.location.search);
-
-    router.get(
-        route('admin.packages.index'),
-        {
-            q: filterQ.value,
-            type: filterType.value,
-            status: filterStatus.value,
-            group: filterGroup.value,
-            sort: current.get('sort') || undefined,
-            direction: current.get('direction') || undefined,
-        },
-        { preserveState: true, preserveScroll: true, replace: true },
-    );
-}
-
-let debounceTimer: ReturnType<typeof setTimeout> | undefined;
-watch(filterQ, () => {
-    clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(applyFilters, 250);
+// This listing paginates (25/page), so sorting or filtering the current page client-side would
+// only reorder the 25 rows already on it. The whitelist and the ordering live in
+// PackageController::index; mode 'server' hands back `packages.data` untouched. The filters
+// live in `useTableState` too: it writes only its own keys through `mergeQuery`, so a filter
+// keeps the sort, a sort keeps the filters, and both drop `page`. Search waits 250 ms there.
+// `match` is never asked in server mode; the server filtered already.
+const serverMatch = () => true;
+const table = useTableState<PackageRow>({
+    rows: () => props.packages.data,
+    columns: [...INDEX_COLUMNS] as ColumnDef<PackageRow>[],
+    mode: 'server',
+    defaultSort: props.filters.sort ? { key: props.filters.sort, direction: props.filters.direction } : undefined,
+    filters: {
+        type: { label: 'Typ', options: [], match: serverMatch },
+        status: { label: 'Status', options: [], match: serverMatch },
+        group: { label: 'Registry', options: [], match: serverMatch },
+    },
 });
-watch([filterType, filterStatus, filterGroup], applyFilters);
 
-function resetFilters() {
-    filterQ.value = '';
-    filterType.value = '';
-    filterStatus.value = '';
-    filterGroup.value = '';
+// The actions cell is brix's own trailing column, so the head lists the data columns only.
+// `sortable` is opt-in there, the reverse of `ColumnDef`.
+const headColumns: DataTableColumn[] = INDEX_COLUMNS.filter((column) => column.key !== 'actions').map((column) => ({
+    key: column.key,
+    label: column.label,
+    sortable: column.sortable !== false,
+    // The status cell carries the sync error under the badge; it wraps instead of widening.
+    ...(column.key === 'sync_status' ? { class: 'whitespace-normal break-words', minWidth: '10rem' } : {}),
+}));
+
+const sort = computed<TableSort>(() => (table.sortKey.value === null ? null : { column: table.sortKey.value, direction: table.sortDirection.value }));
+
+function pressSort(next: TableSort) {
+    if (next !== null) {
+        table.toggleSort(next.column);
+    }
 }
 
-// Live hint for sync events via the operator channel.
-const liveHint = ref<{ message: string; failed: boolean } | null>(null);
-let hintTimer: ReturnType<typeof setTimeout> | undefined;
-
-function showHint(message: string, failed: boolean) {
-    liveHint.value = { message, failed };
-    clearTimeout(hintTimer);
-    hintTimer = setTimeout(() => (liveHint.value = null), 5000);
+function filterModel(name: 'type' | 'status' | 'group') {
+    return computed({
+        get: () => table.filterValues[name].value || null,
+        set: (value: string | number | null) => table.setFilter(name, value === null ? '' : String(value)),
+    });
 }
 
+const typeFilter = filterModel('type');
+const statusFilter = filterModel('status');
+const groupFilter = filterModel('group');
+
+// What the bar holds now, for "Zurücksetzen" ...
+const barFiltered = computed(() =>
+    hasActiveFilters({
+        q: table.search.value,
+        type: table.filterValues.type.value,
+        status: table.filterValues.status.value,
+        group: table.filterValues.group.value,
+    }),
+);
+
+// ... and what the server answered, for the empty row: the rows are the answer to these.
+const empty = computed(() =>
+    indexEmptyMessage(
+        hasActiveFilters({
+            q: props.filters.q ?? '',
+            type: props.filters.type ?? '',
+            status: props.filters.status ?? '',
+            group: props.filters.group ?? '',
+        }),
+    ),
+);
+
+const countLabel = computed(() => packageCountLabel(props.packages));
+
+// --- Pages (V21). A page the list no longer has (the last row of the last page deleted, an
+// old link) is moved to the last page that exists, replacing the history entry. brix's pager
+// asks for the same page when its inputs change, so both roads go through `repair`, which
+// sends one visit per target. ---
+let repairing: number | null = null;
+
+function visitPage(page: number, replace: boolean) {
+    router.get(route('admin.packages.index'), mergeQuery({ page: page > 1 ? String(page) : undefined }), {
+        preserveState: true,
+        replace,
+        onFinish: () => {
+            if (replace) {
+                repairing = null;
+            }
+        },
+    });
+}
+
+function repair() {
+    const target = pageToRepair(props.packages.current_page, props.packages.last_page, props.packages.data.length);
+    if (target === null || target === repairing) {
+        return;
+    }
+    repairing = target;
+    visitPage(target, true);
+}
+
+function onPage(page: number) {
+    if (page === pageToRepair(props.packages.current_page, props.packages.last_page, props.packages.data.length)) {
+        repair();
+        return;
+    }
+    visitPage(page, false);
+}
+
+onMounted(repair);
+watch(() => props.packages, repair);
+
+// --- Live sync updates for super-admins (the composable decides who may subscribe), shown as
+// toasts (V20), which gives them a live region. Only rows on this page change. ---
 function applyStatus(p: PackagePayload) {
     const row = props.packages.data.find((pkg) => pkg.id === p.id);
     if (row) {
@@ -123,45 +215,25 @@ function applyStatus(p: PackagePayload) {
     }
 }
 
-// The composable decides whether this account may subscribe at all.
 useOperatorChannel({
     onSynced: (p) => {
         applyStatus(p);
-        showHint(`${p.name} synchronisiert`, false);
+        toast.success(syncedToast(p.name));
     },
     onFailed: (p) => {
         applyStatus(p);
-        showHint(`${p.name}: Sync fehlgeschlagen`, true);
+        toast.error(syncFailedToast(p.name));
     },
 });
 
-function destroyPackage(id: string) {
-    router.delete(route('admin.packages.destroy', id), {
-        onBefore: () => confirm('Paket wirklich löschen?'),
-    });
+// --- Delete (V22). `deleteTarget` stays set while the dialog closes, so its words stay. ---
+const deleteOpen = ref(false);
+const deleteTarget = ref<{ id: string; name: string } | null>(null);
+
+function askDelete(row: PackageRow) {
+    deleteTarget.value = { id: row.id, name: row.name };
+    deleteOpen.value = true;
 }
-
-// This listing paginates (25/page), so sorting the current page client-side would only
-// reorder the 25 rows already on it — page 2 would keep names that belong on page 1. The
-// column whitelist and the actual ordering live in PackageController::index (server-side);
-// mode: 'server' tells useTableState to hand back `packages.data` untouched instead of
-// re-sorting it, and defaultSort only reflects the server's answer so the header arrow is
-// never a promise the client can't keep.
-const columns: ColumnDef<PackageRow>[] = [
-    { key: 'name', label: 'Name' },
-    { key: 'type', label: 'Typ' },
-    { key: 'sync_status', label: 'Status' },
-    { key: 'groups_count', label: 'Gruppen' },
-    { key: 'synced_at', label: 'Zuletzt synchronisiert' },
-    { key: 'actions', label: 'Aktionen', sortable: false },
-];
-
-const table = useTableState<PackageRow>({
-    rows: () => props.packages.data,
-    columns,
-    mode: 'server',
-    defaultSort: props.filters.sort ? { key: props.filters.sort, direction: props.filters.direction } : undefined,
-});
 </script>
 
 <template>
@@ -169,110 +241,103 @@ const table = useTableState<PackageRow>({
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
-            <div
-                v-if="liveHint"
-                class="fixed top-16 right-4 z-50 rounded-md border px-4 py-2 text-sm shadow-lg"
-                :class="
-                    liveHint.failed
-                        ? 'border-destructive/30 bg-destructive/10 text-destructive'
-                        : 'border-verdigris/30 bg-verdigris/15 text-verdigris'
-                "
-            >
-                {{ liveHint.message }}
-            </div>
-
-            <div class="flex items-center justify-between">
-                <h1 class="text-xl font-semibold">Pakete</h1>
-                <Button as-child>
-                    <Link :href="route('admin.packages.create')">
-                        <Plus class="size-4" />
-                        Paket hinzufügen
-                    </Link>
-                </Button>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-3">
-                <Input
-                    v-model="filterQ"
-                    type="search"
-                    placeholder="Name suchen…"
-                    autocomplete="off"
-                    class="h-10 w-full sm:w-64"
-                    aria-label="Nach Name suchen"
-                />
-                <SearchableSelect
-                    v-model="filterType"
-                    class="w-40"
-                    placeholder="Alle Typen"
-                    :options="[{ value: '', label: 'Alle Typen' }, ...typeOptions]"
-                />
-                <SearchableSelect
-                    v-model="filterStatus"
-                    class="w-40"
-                    placeholder="Alle Status"
-                    :options="[
-                        { value: '', label: 'Alle Status' },
-                        { value: 'pending', label: 'pending' },
-                        { value: 'syncing', label: 'syncing' },
-                        { value: 'synced', label: 'synced' },
-                        { value: 'failed', label: 'failed' },
-                    ]"
-                />
-                <SearchableSelect
-                    v-model="filterGroup"
-                    class="w-52"
-                    placeholder="Alle Registries"
-                    :options="[{ value: '', label: 'Alle Registries' }, ...props.groups.map((g) => ({ value: g.id, label: g.name }))]"
-                />
-                <button
-                    v-if="hasActiveFilters"
-                    type="button"
-                    class="text-sm text-muted-foreground underline-offset-4 hover:underline"
-                    @click="resetFilters"
-                >
-                    Zurücksetzen
-                </button>
-            </div>
-
-            <DataTable :columns="columns" :state="table" :show-filter-bar="false" empty-message="Noch keine Pakete angelegt.">
-                <template #default="{ rows }">
-                    <tr
-                        v-for="pkg in rows"
-                        :key="pkg.id"
-                        class="border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border"
-                    >
-                        <td class="px-4 py-3 font-mono">
-                            <div class="flex items-center gap-2">
-                                <Link :href="route('admin.packages.show', pkg.id)" class="hover:underline">{{ pkg.name }}</Link>
-                                <span
-                                    v-if="pkg.is_abandoned"
-                                    class="inline-flex items-center rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-sans text-xs font-medium text-amber-700 dark:text-amber-400"
-                                >
-                                    verwaist
-                                </span>
-                            </div>
-                        </td>
-                        <td class="px-4 py-3">
-                            <div class="flex items-center gap-2">
-                                <TypeBadge :type="pkg.type" />
-                                <SharedBadge v-if="pkg.shared" />
-                            </div>
-                        </td>
-                        <td class="px-4 py-3">
-                            <span :title="pkg.sync_status === 'failed' ? (pkg.sync_error ?? undefined) : undefined">
-                                <StatusPill :status="pkg.sync_status" />
-                            </span>
-                        </td>
-                        <td class="px-4 py-3">{{ pkg.groups_count }}</td>
-                        <td class="px-4 py-3 text-muted-foreground">{{ pkg.synced_at ?? '—' }}</td>
-                        <td class="px-4 py-3">
-                            <Button variant="ghost" size="icon" @click="destroyPackage(pkg.id)" aria-label="Paket löschen">
-                                <Trash2 class="size-4 text-destructive" />
-                            </Button>
-                        </td>
-                    </tr>
+            <PageHeader title="Pakete">
+                <template #actions>
+                    <Button as-child>
+                        <Link :href="route('admin.packages.create')">
+                            <Plus class="size-4" />
+                            Paket hinzufügen
+                        </Link>
+                    </Button>
                 </template>
-            </DataTable>
+            </PageHeader>
+
+            <div class="flex flex-col gap-3">
+                <FilterBar label="Pakete filtern">
+                    <template #search>
+                        <SearchField
+                            :model-value="table.search.value"
+                            placeholder="Name suchen…"
+                            aria-label="Nach Name suchen"
+                            @update:model-value="(value) => table.setSearch(value ?? '')"
+                        />
+                    </template>
+                    <SearchSelect v-model="typeFilter" :options="typeOptions" placeholder="Alle Typen" aria-label="Typ" class="w-40" />
+                    <SearchSelect v-model="statusFilter" :options="statusOptions" placeholder="Alle Status" aria-label="Status" class="w-44" />
+                    <SearchSelect v-model="groupFilter" :options="groupOptions" placeholder="Alle Registries" aria-label="Registry" class="w-52" />
+                    <template #actions>
+                        <Button v-if="barFiltered" variant="ghost" size="sm" @click="table.reset()">Zurücksetzen</Button>
+                    </template>
+                    <template #count>
+                        <ResultCount :shown="props.packages.data.length" :total="props.packages.total" :label="countLabel" />
+                    </template>
+                </FilterBar>
+
+                <DataTable
+                    :columns="headColumns"
+                    :rows="props.packages.data"
+                    :row-key="(pkg: PackageRow) => pkg.id"
+                    :sort="sort"
+                    sort-cycle="asc-desc"
+                    :column-menu="false"
+                    :empty-text="empty.title"
+                    aria-label="Pakete"
+                    @update:sort="pressSort"
+                >
+                    <template #cell:name="{ row }">
+                        <div class="flex flex-wrap items-center gap-2 font-mono">
+                            <Link :href="route('admin.packages.show', row.id)" class="font-medium text-primary-on-wash hover:underline">{{
+                                row.name
+                            }}</Link>
+                            <Badge v-if="row.is_abandoned" tone="warning" class="font-sans">verwaist</Badge>
+                        </div>
+                    </template>
+                    <template #cell:type="{ row }">
+                        <div class="flex items-center gap-2">
+                            <TypeBadge :type="row.type" />
+                            <SharedBadge v-if="row.shared" />
+                        </div>
+                    </template>
+                    <template #cell:sync_status="{ row }">
+                        <!-- The error is on view, not in a tooltip (V22): small danger text that wraps. -->
+                        <div class="flex flex-col items-start gap-1">
+                            <StatusPill :status="row.sync_status" />
+                            <span
+                                v-if="row.sync_status === 'failed' && row.sync_error"
+                                class="text-xs break-words whitespace-normal text-destructive"
+                                >{{ row.sync_error }}</span
+                            >
+                        </div>
+                    </template>
+                    <template #cell:groups_count="{ row }">{{ row.groups_count }}</template>
+                    <template #cell:synced_at="{ row }">
+                        <span class="text-muted-foreground">{{ row.synced_at ?? '—' }}</span>
+                    </template>
+                    <template #actions="{ row }">
+                        <Button variant="ghost" size="icon" aria-label="Paket löschen" @click="askDelete(row)">
+                            <Trash2 class="size-4 text-destructive" />
+                        </Button>
+                    </template>
+                    <!-- brix's EmptyState always draws a description (its own words when given
+                         none), so the unfiltered empty list, which has no hint, is the plain row. -->
+                    <template v-if="empty.hint !== null" #empty>
+                        <EmptyState variant="no-results" title-as="h2" :title="empty.title" :description="empty.hint" />
+                    </template>
+                    <template v-if="props.packages.last_page > 1" #footer>
+                        <Pagination
+                            :current-page="props.packages.current_page"
+                            :last-page="props.packages.last_page"
+                            :total="props.packages.total"
+                            :per-page="props.packages.per_page"
+                            :range-label="pageRangeLabel"
+                            page-buttons
+                            @update:page="onPage"
+                        />
+                    </template>
+                </DataTable>
+            </div>
         </div>
+
+        <DeletePackageDialog v-model:open="deleteOpen" :target="deleteTarget" />
     </AppLayout>
 </template>
