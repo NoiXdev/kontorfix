@@ -70,31 +70,147 @@ export function modesFor(sourceModes: SourceModeMap, type: string): { value: str
     return sourceModes[type] ?? [];
 }
 
-/** Rendered/offered only for a type with more than one allowed mode (today: Python).
- * Composer is always git, npm always publish — offering either a choice would offer one the
- * server refuses. Shared between Form.vue (which renders the selector) and Create.vue (which
+/** Rendered/offered only for a type with more than one allowed mode (today Composer, npm and
+ * Python; Docker is publish only), and then only with the modes the server allows. Shared between Form.vue (which renders the selector) and Create.vue (which
  * drops the field from the submitted payload when there is no real choice to make). */
 export function canChooseSourceMode(sourceModes: SourceModeMap, type: string): boolean {
     return modesFor(sourceModes, type).length > 1;
 }
 
-/** A type whose only/default mode is git (Composer today) is always git-mode, regardless of
- * what `sourceModeValue` happens to hold (its selector is hidden for such a type, so nothing
- * sets it deliberately). Derived from modesFor rather than a hardcoded 'composer' check, so
- * this stays correct if allowedFor() ever changes which type that is. Shared between Form.vue
- * (which drives the git-only fields and the probe action) and Create.vue (which gates
- * submission on it). */
-export function isGitMode(sourceModes: SourceModeMap, type: string, sourceModeValue: string): boolean {
-    return modesFor(sourceModes, type)[0]?.value === 'git' || sourceModeValue === 'git';
+/**
+ * The mode the form is really in: `value` when the type allows it, else the type's first
+ * (default) allowed mode, else `''` for a type with none.
+ *
+ * Every mode question goes through this. Answering from the type's default first is what made
+ * Composer + „Mirror (fremde Registry)" show the git fields: Composer's default is git, so the
+ * explicit choice was never read. A value the type refuses (a `publish` left over from another
+ * type) reads as the default, which is also what the selector shows.
+ */
+export function effectiveSourceMode(sourceModes: SourceModeMap, type: string, value: string): string {
+    const modes = modesFor(sourceModes, type);
+    if (modes.some((m) => m.value === value)) {
+        return value;
+    }
+    return modes[0]?.value ?? '';
 }
 
-/** Mirror is never a type's default/only mode (PackageSourceMode::allowedFor() always lists
- * Git or Publish first), so — unlike isGitMode() above — this needs no "type's only mode"
- * fallback: the explicit submitted value is the only way to be in mirror mode. Kept as its
- * own named predicate anyway, mirroring isGitMode()'s shape, so Form.vue and Create.vue read
- * the same way for both mutually exclusive source kinds. */
+/** The mode a type starts on: its first allowed one, as PackageSourceMode::allowedFor() orders
+ * them. Used for the form's initial value and on every type change. */
+export function initialSourceMode(sourceModes: SourceModeMap, type: string): string {
+    return modesFor(sourceModes, type)[0]?.value ?? '';
+}
+
+/** Whether the form shows the git fields and gates „Anlegen" on a git probe. Shared between
+ * Form.vue and Create.vue. */
+export function isGitMode(sourceModes: SourceModeMap, type: string, sourceModeValue: string): boolean {
+    return effectiveSourceMode(sourceModes, type, sourceModeValue) === 'git';
+}
+
+/** Whether the form shows the mirror fields and gates „Anlegen" on a mirror probe. Mirror is
+ * never a type's default (allowedFor() lists Git or Publish first), so in practice only an
+ * explicit choice gets here. Shared between Form.vue and Create.vue. */
 export function isMirrorMode(sourceModes: SourceModeMap, type: string, sourceModeValue: string): boolean {
-    return modesFor(sourceModes, type)[0]?.value === 'mirror' || sourceModeValue === 'mirror';
+    return effectiveSourceMode(sourceModes, type, sourceModeValue) === 'mirror';
+}
+
+const SOURCE_MODE_SENTENCES: Record<string, string> = {
+    publish: 'Publish (Push) legt Versionen beim Upload an.',
+    git: 'Git-Mirror spiegelt Tags aus einem Repository.',
+    mirror: 'Mirror übernimmt Versionen aus einer anderen Registry.',
+};
+
+/** The help under „Quelle": one sentence per mode on offer, in the order offered. It used to
+ * name Publish and Git for every type, Composer included, which cannot publish. */
+export function sourceModeHelp(modes: readonly string[]): string {
+    return modes
+        .map((mode) => SOURCE_MODE_SENTENCES[mode])
+        .filter((sentence): sentence is string => sentence !== undefined)
+        .join(' ');
+}
+
+export const NAME_PLACEHOLDERS: Record<PackageFormData['type'], string> = {
+    composer: 'vendor/paket',
+    npm: '@scope/name',
+    python: 'projektname',
+    docker: 'meinapp',
+};
+
+/** The command that creates versions of a publish-mode package, for the publish note. */
+export function uploadCommand(type: string): string {
+    if (type === 'npm') {
+        return 'npm publish';
+    }
+    return type === 'docker' ? 'docker push' : 'twine upload';
+}
+
+/** V23: the registry list is called what the rest of the console calls it. */
+export const REGISTRIES_LABEL = 'Registries';
+export const NO_REGISTRIES = 'Keine Registries vorhanden.';
+
+/** The name field's hint while the probe fills it in. */
+export const NAME_FROM_PROBE = 'Wird beim „Prüfen" automatisch aus dem Repository übernommen.';
+
+export const PROBE_BUTTON = 'Prüfen';
+export const PROBE_BUTTON_BUSY = 'Prüfe…';
+
+export const PRIVATE_REPOSITORY_LABEL = 'Privates Repository (Token nötig)';
+export const STORED_TOKEN_HELP = 'Verwaltete Git-Tokens unter „Git-Tokens" (org-weit wiederverwendbar). Oder unten ein Einmal-Token einfügen.';
+export const TOKEN_PLACEHOLDER = 'z. B. GitHub PAT (ghp_…)';
+export const TOKEN_HELP = 'Nur für HTTPS. Wird verschlüsselt gespeichert und für Prüfen/Sync verwendet.';
+export const NO_MIRROR_SOURCE = 'Keine passende Mirror-Quelle vorhanden. Unter „Mirror-Quellen" eine für diesen Pakettyp anlegen.';
+
+/**
+ * The stored-token select's value for „Kein Token / öffentlich". The select engine reserves
+ * `''` for "nothing chosen" and draws no option for it, so the no-token choice needs a value
+ * of its own to stay choosable after a token was picked. Credential ids are UUIDs, so this
+ * never collides with one; credentialFromChoice() maps it back to the `''` the server expects.
+ */
+export const NO_CREDENTIAL_CHOICE = 'none';
+
+export function credentialChoices(credentials: readonly GitCredentialOption[]): { value: string; label: string }[] {
+    return [
+        { value: NO_CREDENTIAL_CHOICE, label: 'Kein Token / öffentlich' },
+        ...credentials.map((c) => ({ value: c.id, label: `${c.name} (${c.provider})` })),
+    ];
+}
+
+export function credentialFromChoice(choice: string): string {
+    return choice === NO_CREDENTIAL_CHOICE ? '' : choice;
+}
+
+/** The probe result's sentences, per source kind. */
+export const PROBE_COPY = {
+    git: {
+        reachable: 'Repository erreichbar.',
+        failed: 'Repository konnte nicht gelesen werden.',
+        noVersions: 'Keine Tags gefunden — Sync läuft nach dem Anlegen trotzdem.',
+        probeFirst: 'Repository zuerst „Prüfen", dann anlegen.',
+    },
+    mirror: {
+        reachable: 'Quelle erreichbar.',
+        failed: 'Quelle konnte nicht gelesen werden.',
+        noVersions: 'Keine Versionen gefunden — Sync läuft nach dem Anlegen trotzdem.',
+        probeFirst: 'Quelle zuerst „Prüfen", dann anlegen.',
+    },
+} as const;
+
+export function versionsFound(count: number): string {
+    return `${count} Version(en) gefunden.`;
+}
+
+/**
+ * The probe callout's tone. A brix Callout draws every word in its tone's one ink, so the
+ * manifest warning or the mirror's withheld-token warning cannot be a red line inside a green
+ * box any more: a reachable source that still needs attention gets the warning tone.
+ */
+export function probeTone(result: ProbeResult): 'success' | 'warning' | 'danger' {
+    if (!result.ok) {
+        return 'danger';
+    }
+    if (result.warning || describeManifestOutcome(result)?.tone === 'warning') {
+        return 'warning';
+    }
+    return 'success';
 }
 
 /**

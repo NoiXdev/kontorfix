@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Button, PageHeader } from '@noix-dev/brix-vue';
 import { computed, provide, ref } from 'vue';
 import Form from './Form.vue';
 import {
     canChooseSourceMode,
+    initialSourceMode,
     isGitMode as computeIsGitMode,
     isMirrorMode as computeIsMirrorMode,
     packageFormKey,
@@ -31,9 +32,12 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Hinzufügen', href: route('admin.packages.create') },
 ];
 
+// The form starts on Composer, so it starts on Composer's default mode (git). It used to start
+// on `publish`, which Composer refuses: a Composer submit without touching Typ or Quelle then
+// failed on a `source_mode` error no field showed.
 const form = useForm<PackageFormData>({
     type: 'composer',
-    source_mode: 'publish',
+    source_mode: initialSourceMode(props.sourceModes, 'composer') as PackageFormData['source_mode'],
     name: '',
     repository_url: '',
     is_private: false,
@@ -66,16 +70,17 @@ function submit() {
     // Enforce the probe-first gate here too — not only via the disabled button — so a
     // git-sourced package (Composer, or an npm/Python git mirror) can never be created by
     // pressing Enter before „Prüfen" succeeded.
-    if (!canSubmit.value) {
+    // `loading` keeps the button focusable, so a second Enter while the request runs is
+    // refused here rather than by a disabled button.
+    if (!canSubmit.value || form.processing) {
         return;
     }
     form
-        // The source selector is only rendered when canChooseSourceMode is true (Composer
-        // hides it — it has exactly one allowed mode). Drop the field entirely rather than
-        // send the default 'publish' for a type that doesn't allow it: the server rejects any
-        // explicitly submitted mode a type doesn't allow (StorePackageRequest /
-        // PackageSourceMode::allowedFor), and Composer would otherwise 422 on a field the
-        // user never had a chance to touch.
+        // The source switch is only rendered when canChooseSourceMode is true (Docker has
+        // exactly one allowed mode). Drop the field entirely for such a type rather than send
+        // a value the user never had a chance to touch: the server rejects any explicitly
+        // submitted mode a type doesn't allow (StorePackageRequest /
+        // PackageSourceMode::allowedFor).
         .transform((data) => (canChooseSourceMode(props.sourceModes, data.type) ? data : { ...data, source_mode: undefined }))
         .post(route('admin.packages.store'));
 }
@@ -87,7 +92,7 @@ function submit() {
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
             <div class="mx-auto flex w-full max-w-2xl flex-col gap-4">
-                <h1 class="text-xl font-semibold">Paket hinzufügen</h1>
+                <PageHeader title="Paket hinzufügen" />
 
                 <form class="space-y-4" @submit.prevent="submit">
                     <Form
@@ -103,7 +108,7 @@ function submit() {
                         <Button as-child variant="outline">
                             <Link :href="route('admin.packages.index')">Abbrechen</Link>
                         </Button>
-                        <Button type="submit" :disabled="form.processing || !canSubmit">Anlegen</Button>
+                        <Button type="submit" :loading="form.processing" :disabled="!canSubmit">Anlegen</Button>
                     </div>
                 </form>
             </div>

@@ -1,10 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import {
+    credentialChoices,
+    credentialFromChoice,
     describeManifestOutcome,
     describeProbeFailure,
+    effectiveSourceMode,
+    initialSourceMode,
     isGitMode,
     isMirrorMode,
+    NAME_PLACEHOLDERS,
+    NO_CREDENTIAL_CHOICE,
+    NO_REGISTRIES,
+    PROBE_COPY,
     PROBE_RETRY_MESSAGE,
+    probeTone,
+    REGISTRIES_LABEL,
+    sourceModeHelp,
+    uploadCommand,
+    versionsFound,
     type ProbeResponseLike,
     type ProbeResult,
     type SourceModeMap,
@@ -118,9 +131,8 @@ describe('describeProbeFailure', () => {
 });
 
 describe('isGitMode / isMirrorMode', () => {
-    // Composer's only allowed mode is git — its selector is hidden entirely (canChooseSourceMode
-    // is false), so nothing ever sets `source_mode` for it deliberately; isGitMode must still
-    // answer true from the type's default alone.
+    // A value the type does not allow (here: none at all) falls back to the type's first
+    // allowed mode, which for Composer is git — so isGitMode answers true from the default.
     it('treats composer as git-mode even with no explicit source_mode', () => {
         expect(isGitMode(sourceModes, 'composer', '')).toBe(true);
         expect(isMirrorMode(sourceModes, 'composer', '')).toBe(false);
@@ -142,6 +154,120 @@ describe('isGitMode / isMirrorMode', () => {
     it('is git-mode for a python package with source_mode explicitly set to git', () => {
         expect(isGitMode(sourceModes, 'python', 'git')).toBe(true);
         expect(isMirrorMode(sourceModes, 'python', 'git')).toBe(false);
+    });
+
+    // The reported bug (V24): Composer + „Mirror (fremde Registry)" showed the git fields,
+    // because the type's default answered isGitMode before the explicit choice was read.
+    it('is mirror-mode and not git-mode for composer with mirror explicitly chosen', () => {
+        expect(isGitMode(sourceModes, 'composer', 'mirror')).toBe(false);
+        expect(isMirrorMode(sourceModes, 'composer', 'mirror')).toBe(true);
+    });
+
+    // `publish` is not a Composer mode: the type's default (git) stands in for it.
+    it('treats a mode the type does not allow as the type default', () => {
+        expect(isGitMode(sourceModes, 'composer', 'publish')).toBe(true);
+        expect(isMirrorMode(sourceModes, 'docker', 'mirror')).toBe(false);
+    });
+});
+
+describe('effectiveSourceMode / initialSourceMode', () => {
+    it('keeps a value the type allows', () => {
+        expect(effectiveSourceMode(sourceModes, 'composer', 'mirror')).toBe('mirror');
+        expect(effectiveSourceMode(sourceModes, 'python', 'git')).toBe('git');
+    });
+
+    it('falls back to the type default, else to nothing', () => {
+        expect(effectiveSourceMode(sourceModes, 'composer', 'publish')).toBe('git');
+        expect(effectiveSourceMode(sourceModes, 'docker', 'mirror')).toBe('publish');
+        expect(effectiveSourceMode(sourceModes, 'unknown', 'git')).toBe('');
+    });
+
+    // The form used to start on `publish`, which Composer — the initial type — refuses.
+    it('starts each type on its first allowed mode', () => {
+        expect(initialSourceMode(sourceModes, 'composer')).toBe('git');
+        expect(initialSourceMode(sourceModes, 'npm')).toBe('publish');
+        expect(initialSourceMode(sourceModes, 'unknown')).toBe('');
+    });
+});
+
+describe('sourceModeHelp', () => {
+    it('explains only the modes on offer, in their order', () => {
+        expect(sourceModeHelp(['git', 'mirror'])).toBe(
+            'Git-Mirror spiegelt Tags aus einem Repository. Mirror übernimmt Versionen aus einer anderen Registry.',
+        );
+        expect(sourceModeHelp(['publish', 'mirror'])).toBe(
+            'Publish (Push) legt Versionen beim Upload an. Mirror übernimmt Versionen aus einer anderen Registry.',
+        );
+    });
+
+    it('skips a mode it has no sentence for', () => {
+        expect(sourceModeHelp(['publish', 'later'])).toBe('Publish (Push) legt Versionen beim Upload an.');
+    });
+});
+
+describe('form copy', () => {
+    it('names a placeholder per type', () => {
+        expect(NAME_PLACEHOLDERS).toEqual({ composer: 'vendor/paket', npm: '@scope/name', python: 'projektname', docker: 'meinapp' });
+    });
+
+    it('names the upload command of a publish type', () => {
+        expect(uploadCommand('npm')).toBe('npm publish');
+        expect(uploadCommand('docker')).toBe('docker push');
+        expect(uploadCommand('python')).toBe('twine upload');
+    });
+
+    // V23: one word for the field and its empty state.
+    it('calls the group list Registries', () => {
+        expect(REGISTRIES_LABEL).toBe('Registries');
+        expect(NO_REGISTRIES).toBe('Keine Registries vorhanden.');
+    });
+
+    it('keeps the probe sentences', () => {
+        expect(PROBE_COPY.git.reachable).toBe('Repository erreichbar.');
+        expect(PROBE_COPY.git.failed).toBe('Repository konnte nicht gelesen werden.');
+        expect(PROBE_COPY.git.noVersions).toBe('Keine Tags gefunden — Sync läuft nach dem Anlegen trotzdem.');
+        expect(PROBE_COPY.git.probeFirst).toBe('Repository zuerst „Prüfen", dann anlegen.');
+        expect(PROBE_COPY.mirror.reachable).toBe('Quelle erreichbar.');
+        expect(PROBE_COPY.mirror.failed).toBe('Quelle konnte nicht gelesen werden.');
+        expect(PROBE_COPY.mirror.noVersions).toBe('Keine Versionen gefunden — Sync läuft nach dem Anlegen trotzdem.');
+        expect(PROBE_COPY.mirror.probeFirst).toBe('Quelle zuerst „Prüfen", dann anlegen.');
+        expect(versionsFound(14)).toBe('14 Version(en) gefunden.');
+    });
+});
+
+describe('credentialChoices / credentialFromChoice', () => {
+    // The select engine reserves '' for "nothing chosen" and draws no option for it, so
+    // „Kein Token / öffentlich" needs a value of its own to stay choosable.
+    it('offers no token first, under a value the engine draws', () => {
+        const choices = credentialChoices([{ id: 'c1', name: 'ci-gitlab', provider: 'GitLab' }]);
+
+        expect(choices).toEqual([
+            { value: NO_CREDENTIAL_CHOICE, label: 'Kein Token / öffentlich' },
+            { value: 'c1', label: 'ci-gitlab (GitLab)' },
+        ]);
+        expect(NO_CREDENTIAL_CHOICE).not.toBe('');
+    });
+
+    it('maps the no-token choice back to an empty credential', () => {
+        expect(credentialFromChoice(NO_CREDENTIAL_CHOICE)).toBe('');
+        expect(credentialFromChoice('c1')).toBe('c1');
+    });
+});
+
+describe('probeTone', () => {
+    const ok: ProbeResult = { ok: true, versions: [], manifest: 'ok', manifest_file: 'composer.json', name: 'acme/demo' };
+
+    it('is danger for a failed probe and success for a clean one', () => {
+        expect(probeTone({ ok: false, versions: [] })).toBe('danger');
+        expect(probeTone(ok)).toBe('success');
+        expect(probeTone({ ...ok, manifest: 'missing', name: null })).toBe('success');
+    });
+
+    // The callout draws every word in one ink, so a warning line inside a success box would
+    // read as success: the box takes the warning tone instead.
+    it('is warning when the manifest could not be read or the mirror warns', () => {
+        expect(probeTone({ ...ok, manifest: 'unreadable', name: null })).toBe('warning');
+        expect(probeTone({ ok: true, versions: [], warning: 'Token nicht gesendet.' })).toBe('warning');
     });
 });
 
