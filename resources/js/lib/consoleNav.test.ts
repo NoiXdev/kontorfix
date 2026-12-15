@@ -29,7 +29,19 @@ describe('consoleNav', () => {
         expect(titles(nav)).toEqual(['Übersicht', 'Registry', 'Zugriff', 'Verwaltung', 'System', 'Portal']);
         expect(labelsIn(nav, 'Übersicht')).toEqual(['Dashboard', 'Status']);
         expect(labelsIn(nav, 'Zugriff')).toContain('Webhooks');
-        expect(childLabels(nav, 'System', 'System')).toEqual(['E-Mail', 'Storage']);
+        expect(childLabels(nav, 'System', 'System')).toEqual(['Allgemein', 'E-Mail', 'Storage']);
+    });
+
+    it('gives every row a destination, since a group row links nowhere in brix', () => {
+        const leaves = (nodes: NavNode[]): NavNode[] =>
+            nodes.flatMap((n) => ('section' in n ? leaves(n.children) : n.children?.length ? leaves(n.children) : [n]));
+        const groups = (nodes: NavNode[]): NavNode[] =>
+            nodes.flatMap((n) => ('section' in n ? groups(n.children) : n.children?.length ? [n, ...groups(n.children)] : []));
+        const nav = consoleNav({ console: true, super: true }, '/portal');
+
+        expect(leaves(nav).every((n) => 'to' in n && typeof n.to === 'string' && n.to !== '')).toBe(true);
+        expect(groups(nav).every((n) => !('to' in n))).toBe(true);
+        expect(entry(leaves(nav), 'Allgemein')).toMatchObject({ to: '/admin/system' });
     });
 
     it('links the portal entry to the given home', () => {

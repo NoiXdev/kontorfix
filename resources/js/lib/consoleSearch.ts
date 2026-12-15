@@ -114,3 +114,92 @@ export async function fetchSearch(url: string, query: string, signal?: AbortSign
 
     return (await response.json()) as SearchResults;
 }
+
+// What the search window draws while a query runs. The caller hands in a reactive object.
+export interface SearchState {
+    sections: ResultSection[];
+    pending: boolean;
+    failed: boolean;
+}
+
+export type SearchFetcher = (query: string, signal: AbortSignal) => Promise<SearchResults>;
+
+export interface SearchRunner {
+    // Runs `query`, aborting the one before it; '' clears the rows without a request.
+    run(query: string): Promise<void>;
+    // Runs the last query again (the window's "Try again").
+    retry(): Promise<void>;
+    // Aborts what runs and clears the state, for a closed window or an unmounted shell.
+    reset(): void;
+}
+
+// One request at a time: a newer query aborts the older one. An aborted request (or one that
+// resolves after it was superseded) touches nothing, so it neither flips `failed` nor clears the
+// newer request's `pending`; only a real failure of the request still running sets `failed`.
+export function createSearchRunner(fetcher: SearchFetcher, state: SearchState): SearchRunner {
+    let running: AbortController | undefined;
+    let last = '';
+
+    function stop(): void {
+        running?.abort();
+        running = undefined;
+    }
+
+    async function run(query: string): Promise<void> {
+        stop();
+        last = query;
+
+        if (query === '') {
+            state.sections = [];
+            state.pending = false;
+            state.failed = false;
+            return;
+        }
+
+        const controller = new AbortController();
+        running = controller;
+        state.pending = true;
+
+        try {
+            const results = await fetcher(query, controller.signal);
+            if (running !== controller) {
+                return;
+            }
+            state.sections = searchSections(results);
+            state.failed = false;
+        } catch {
+            if (controller.signal.aborted || running !== controller) {
+                return;
+            }
+            state.sections = [];
+            state.failed = true;
+        } finally {
+            if (running === controller) {
+                running = undefined;
+                state.pending = false;
+            }
+        }
+    }
+
+    return {
+        run,
+        retry: () => run(last),
+        reset() {
+            stop();
+            last = '';
+            state.sections = [];
+            state.pending = false;
+            state.failed = false;
+        },
+    };
+}
+
+// ⌘K on macOS, Ctrl+K elsewhere; a held key does not toggle the window again and again.
+export function isSearchShortcut(event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'repeat'>): boolean {
+    return event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey) && !event.repeat;
+}
+
+// The keycaps the search trigger shows for the platform's modifier.
+export function searchShortcutKeys(platform: string): string[] {
+    return /Mac|iPhone|iPad/.test(platform) ? ['⌘', 'K'] : ['Ctrl', 'K'];
+}

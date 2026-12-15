@@ -1,4 +1,5 @@
 import type { NavItem } from '@/types';
+import type { NavNode } from '@noix-dev/brix-vue';
 
 /**
  * Path helpers for deciding which sidebar section holds the page you are on.
@@ -68,4 +69,35 @@ export function isNavItemActive(current: string, item: NavItem): boolean {
  */
 export function sectionHoldsCurrentPage(current: string, items: NavItem[]): boolean {
     return items.some((item) => isWithin(current, item.href) || (item.children ?? []).some((child) => isWithin(current, child.href)));
+}
+
+/**
+ * The `to` of the navigation row that holds the page at `url`, for `NavSidebar`'s `current`.
+ *
+ * brix matches `current` against a row's `to` exactly, so handing it `page.url` would light no
+ * row on a filtered listing (`/admin/packages?sort=name`) or a detail page
+ * (`/admin/packages/01a0…`). This picks the row whose path the page lives within, the longest
+ * one when several do, so `/admin/oci/sweeper` never loses to a shorter neighbour. Only string
+ * paths take part: an absolute address (another origin) matches nothing.
+ */
+export function navCurrent(nodes: readonly NavNode[], url: string): string | undefined {
+    let best: string | undefined;
+
+    const visit = (list: readonly NavNode[]): void => {
+        for (const node of list) {
+            if ('section' in node) {
+                visit(node.children);
+            } else if (node.children?.length) {
+                visit(node.children);
+            } else if (typeof node.to === 'string' && node.to.startsWith('/') && isWithin(url, node.to)) {
+                if (best === undefined || normalisePath(node.to).length > normalisePath(best).length) {
+                    best = node.to;
+                }
+            }
+        }
+    };
+
+    visit(nodes);
+
+    return best;
 }

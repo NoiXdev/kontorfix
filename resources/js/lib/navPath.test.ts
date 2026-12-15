@@ -1,6 +1,7 @@
 import type { NavItem } from '@/types';
 import { describe, expect, it } from 'vitest';
-import { isNavItemActive, isWithin, normalisePath, sectionHoldsCurrentPage } from './navPath';
+import { consoleNav } from './consoleNav';
+import { isNavItemActive, isWithin, navCurrent, normalisePath, sectionHoldsCurrentPage } from './navPath';
 
 describe('normalisePath', () => {
     it('drops the query string, which the listings now write to', () => {
@@ -87,7 +88,14 @@ describe('isNavItemActive', () => {
 
 describe('sectionHoldsCurrentPage', () => {
     const items: NavItem[] = [
-        { title: 'System', href: '/admin/system', children: [{ title: 'E-Mail', href: '/admin/mail' }, { title: 'Storage', href: '/admin/storage' }] },
+        {
+            title: 'System',
+            href: '/admin/system',
+            children: [
+                { title: 'E-Mail', href: '/admin/mail' },
+                { title: 'Storage', href: '/admin/storage' },
+            ],
+        },
         { title: 'Speicherbereinigung', href: '/admin/oci/sweeper' },
         { title: 'Aktivität', href: '/admin/activity' },
     ];
@@ -107,5 +115,43 @@ describe('sectionHoldsCurrentPage', () => {
 
     it('stays closed for an unrelated page', () => {
         expect(sectionHoldsCurrentPage('/admin/packages', items)).toBe(false);
+    });
+});
+
+describe('navCurrent', () => {
+    const nav = consoleNav({ console: true, super: true }, 'https://kontorfix.test/portal');
+
+    it('picks the row of the page itself', () => {
+        expect(navCurrent(nav, '/dashboard')).toBe('/dashboard');
+    });
+
+    it('keeps the row lit on a filtered listing', () => {
+        expect(navCurrent(nav, '/admin/packages?sort=name&direction=desc')).toBe('/admin/packages');
+    });
+
+    it('keeps the row lit on a detail page beneath it', () => {
+        expect(navCurrent(nav, '/admin/packages/01a0b1')).toBe('/admin/packages');
+    });
+
+    it('finds a row inside a group', () => {
+        expect(navCurrent(nav, '/admin/mail')).toBe('/admin/mail');
+        expect(navCurrent(nav, '/admin/system')).toBe('/admin/system');
+    });
+
+    it('does not take a sibling that only shares a prefix', () => {
+        expect(navCurrent([{ label: 'Dashboard', to: '/dashboard' }], '/dashboard-archive')).toBeUndefined();
+    });
+
+    it('prefers the longest matching row', () => {
+        const nodes = [
+            { label: 'OCI', to: '/admin/oci' },
+            { label: 'Sweeper', to: '/admin/oci/sweeper' },
+        ];
+        expect(navCurrent(nodes, '/admin/oci/sweeper')).toBe('/admin/oci/sweeper');
+        expect(navCurrent(nodes, '/admin/oci/other')).toBe('/admin/oci');
+    });
+
+    it('lights nothing for a page outside the navigation', () => {
+        expect(navCurrent(nav, '/settings/profile')).toBeUndefined();
     });
 });

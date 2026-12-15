@@ -91,13 +91,15 @@ export function consoleNav(can: Can, portalHome: string): NavNode[] {
             children: [
                 {
                     label: 'System',
-                    to: '/admin/system',
                     icon: SettingsIcon,
                     // E-Mail and Storage live in here as a sub-menu: both are instance-wide
                     // settings pages one step below "System" in the console's own hierarchy,
                     // and flattening them alongside it crowded the section for what is, day
                     // to day, rarely touched configuration.
+                    // A brix group's own `to` is never drawn (the group row only opens and
+                    // shuts), so the System page itself is the group's first row.
                     children: [
+                        { label: 'Allgemein', to: '/admin/system', icon: SettingsIcon },
                         { label: 'E-Mail', to: '/admin/mail', icon: MailIcon },
                         { label: 'Storage', to: '/admin/storage', icon: Database },
                     ],
