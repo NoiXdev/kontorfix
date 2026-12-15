@@ -172,6 +172,7 @@ it('still ships everything the image and the asset build need', function () {
         // above stops at `*.test.ts` instead of swallowing the directory it lives in.
         'resources/js/composables/useTableState.ts',
         'resources/views/app.blade.php',
+        'lang/de/auth.php',
         'docker/entrypoint.sh',
         'package.json',
         'package-lock.json',
@@ -191,7 +192,7 @@ it('excludes every root entry that is not deliberately shipped', function () {
     // to this list has to be a deliberate, reviewed act.
     $shipped = [
         'app', 'artisan', 'bootstrap', 'components.json', 'composer.json', 'composer.lock',
-        'config', 'database', 'docker', 'eslint.config.js', 'package-lock.json',
+        'config', 'database', 'docker', 'eslint.config.js', 'lang', 'package-lock.json',
         'package.json', 'phpstan.neon', 'phpunit.xml', 'public', 'resources', 'routes',
         'tsconfig.json', 'vite.config.ts',
         'CHANGELOG.md', 'CONTRIBUTING.md', 'LICENSE', 'README.md', 'SECURITY.md',
