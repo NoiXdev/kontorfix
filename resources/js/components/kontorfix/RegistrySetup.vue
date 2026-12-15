@@ -1,16 +1,36 @@
 <script setup lang="ts">
-import InputError from '@/components/InputError.vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { SearchableSelect } from '@/components/ui/searchable-select';
+import { abilityChoices, expiresAtFor, fixedAbilityNote, TOKEN_EXPIRY_CHOICES, type TokenExpiryChoice } from '@/pages/portal/portalTokens';
 import { type SharedData } from '@/types';
 import { useForm, usePage } from '@inertiajs/vue3';
-import { Check, Copy, Plus } from 'lucide-vue-next';
+import {
+    Button,
+    CodeSnippet,
+    FormField,
+    Input,
+    Select,
+    SelectContent,
+    SelectField,
+    SelectGroup,
+    SelectItem,
+    SelectLabel,
+    SelectTrigger,
+    SelectValue,
+} from '@noix-dev/brix-vue';
+import { Plus } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
 import { type ParameterValue, type RouteList } from 'ziggy-js';
 import { dockerDomainNote, dockerOrgSetupSnippet, dockerSetupSnippet, dockerStepTitle, type OrgDockerGroup, type SetupAudience } from './dockerSetup';
-import { noEcosystemMessage, offersMinting, offersPublishing, stepsForEcosystems } from './registrySetup';
+import {
+    copyStepLabel,
+    existingTokenChoice,
+    noEcosystemMessage,
+    offersMinting,
+    offersPublishing,
+    stepsForEcosystems,
+    tokenChoice,
+    tokenFromChoice,
+    tokenReuseHint,
+} from './registrySetup';
 
 interface Snippets {
     // composer/auth/npm/pip: present for a single registry's snippet set (for(Group)) and,
@@ -98,18 +118,12 @@ const props = defineProps<{
 
 const mayMint = computed(() => offersMinting(props.mayMint));
 
-// The explicit return type keeps `value` as the literal union `form.ability` is typed as,
-// rather than the widened `string` a plain object literal infers — SearchableSelect's
-// `v-model` needs the two to line up exactly. Same shape as portal/Registry.vue's own
-// options list, which gates on the same prop.
-const abilityOptions = computed((): { value: 'read' | 'publish'; label: string }[] =>
-    offersPublishing(props.mayPublish)
-        ? [
-              { value: 'read', label: 'Lesen' },
-              { value: 'publish', label: 'Veröffentlichen' },
-          ]
-        : [{ value: 'read', label: 'Lesen' }],
-);
+// V15: a picker only when there is a choice. `offersPublishing()` keeps the console's omitted
+// prop meaning yes; a plain member in the portal gets the fixed „Recht: Lesen“ note instead
+// of a menu with one option.
+const abilityOptions = computed(() => abilityChoices(offersPublishing(props.mayPublish)));
+const offersAbilityPicker = computed(() => abilityOptions.value.length > 1);
+const abilityNote = computed(() => fixedAbilityNote(offersPublishing(props.mayPublish)));
 
 /**
  * The token stand-in the server writes into every snippet, so that substituting a freshly
@@ -136,7 +150,14 @@ const activeToken = ref('');
 const page = usePage<SharedData>();
 const plainTextToken = computed(() => page.props.flash?.plainTextToken ?? null);
 
+// One ref on purpose: a later control outside this box (V19) opens the same form by setting it.
 const showCreate = ref((props.personalTokens?.length ?? 0) === 0);
+
+// V16: kept beside the form rather than in it, so „Nie“ posts exactly the payload it always
+// did and only a chosen expiry adds `expires_at`.
+const expiry = ref<TokenExpiryChoice>('never');
+// `expires_at` is not a key of the form's data, so its server error is read through a wider type.
+const expiresError = computed(() => (form.errors as Record<string, string | undefined>).expires_at);
 
 const form = useForm({
     name: '',
@@ -159,13 +180,20 @@ watch(plainTextToken, (value) => {
 function createAndInsert() {
     pendingName.value = form.name;
     awaitingToken.value = true;
-    form.transform((data) => ({ ...data, ...(props.storePayload ?? {}) })).post(route(props.storeRoute, props.storeRouteParams), {
-        preserveScroll: true,
-        onSuccess: () => form.reset('name'),
-        onError: () => {
-            awaitingToken.value = false;
+    const expiresAt = expiresAtFor(expiry.value, new Date());
+    form.transform((data) => ({ ...data, ...(props.storePayload ?? {}), ...(expiresAt === null ? {} : { expires_at: expiresAt }) })).post(
+        route(props.storeRoute, props.storeRouteParams),
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                form.reset('name');
+                expiry.value = 'never';
+            },
+            onError: () => {
+                awaitingToken.value = false;
+            },
         },
-    });
+    );
 }
 
 /**
@@ -278,115 +306,111 @@ const steps = computed<Step[]>(() =>
         .filter((s): s is Step => s !== null),
 );
 
-const copiedKey = ref<string | null>(null);
+// The chooser speaks `tokenChoice()` values; `activeToken` stays '' for "no token", which is
+// what the substitution above reads.
+const chooserValue = computed({
+    get: () => tokenChoice(activeToken.value),
+    set: (value: string) => {
+        activeToken.value = tokenFromChoice(value);
+    },
+});
 
-async function copy(text: string, key: string) {
-    try {
-        await navigator.clipboard.writeText(text);
-        copiedKey.value = key;
-        setTimeout(() => {
-            if (copiedKey.value === key) {
-                copiedKey.value = null;
-            }
-        }, 2000);
-    } catch {
-        copiedKey.value = null;
+function onChooserChange(value: unknown) {
+    if (typeof value === 'string') {
+        chooserValue.value = value;
     }
-}
-
-function selectSession(value: string) {
-    activeToken.value = value;
 }
 </script>
 
 <template>
     <div class="flex flex-col gap-4">
-        <div class="rounded-xl border border-sidebar-border/70 p-4 dark:border-sidebar-border">
-            <div class="flex flex-col gap-2">
-                <Label>Token für die Snippets</Label>
-                <div class="flex flex-wrap items-center gap-2">
-                    <select
-                        class="flex h-10 min-w-56 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden"
-                        :value="activeToken"
-                        @change="selectSession(($event.target as HTMLSelectElement).value)"
-                    >
-                        <option value="">Platzhalter ({{ PLACEHOLDER }})</option>
-                        <optgroup v-if="sessionTokens.length" label="In dieser Sitzung erstellt (einsatzbereit)">
-                            <option v-for="t in sessionTokens" :key="t.value" :value="t.value">{{ t.name }}</option>
-                        </optgroup>
-                        <optgroup v-if="personalTokens && personalTokens.length" label="Vorhandene Tokens (Wert verborgen)">
-                            <option v-for="t in personalTokens" :key="t.id" value="" disabled>{{ t.name }} · {{ t.ability }}</option>
-                        </optgroup>
-                    </select>
-                    <Button v-if="mayMint" variant="outline" size="sm" type="button" @click="showCreate = !showCreate">
-                        <Plus class="size-4" />
-                        Token erstellen
-                    </Button>
-                </div>
-                <!-- Same `v-if` as the button it describes: it ends by telling the reader
-                     to create a token, which is advice with nothing to act on once the
-                     button above it is hidden. -->
-                <p v-if="mayMint" class="text-xs text-muted-foreground">
-                    Aus Sicherheitsgründen wird ein Token nur einmal im Klartext angezeigt. Vorhandene Tokens lassen sich daher nicht erneut einsetzen
-                    — erstellen Sie ein neues, um es direkt in die Snippets zu übernehmen.
-                </p>
-                <!-- Absent for the console and the per-registry portal tab, which never pass
-                     it: a token minted THERE carries that one registry's id and reaches
-                     nowhere else. Task 7's organization-wide tab passes
-                     orgTokenScopeWarning() here, because a token minted there carries no
-                     group at all. -->
-                <p v-if="mayMint && tokenScopeNote" class="text-xs font-medium text-copper-hi">
-                    {{ tokenScopeNote }}
-                </p>
+        <div class="rounded-xl border border-border bg-card p-4 text-card-foreground">
+            <div class="flex flex-wrap items-end gap-2">
+                <FormField v-slot="{ attrs }" label="Token für die Snippets" class="min-w-56 flex-1">
+                    <!-- Composed rather than SelectField: the two runs of options are groups
+                         under their own labels, which SelectField's flat list cannot draw. -->
+                    <Select :model-value="chooserValue" @update:model-value="onChooserChange">
+                        <SelectTrigger v-bind="attrs" class="w-full">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem :value="tokenChoice('')">Platzhalter ({{ PLACEHOLDER }})</SelectItem>
+                            <SelectGroup v-if="sessionTokens.length">
+                                <SelectLabel>In dieser Sitzung erstellt (einsatzbereit)</SelectLabel>
+                                <SelectItem v-for="t in sessionTokens" :key="t.value" :value="t.value">{{ t.name }}</SelectItem>
+                            </SelectGroup>
+                            <!-- Listed so the reader sees why their token is not offered: the
+                                 server never sends a token's value twice. Disabled, never a choice. -->
+                            <SelectGroup v-if="personalTokens && personalTokens.length">
+                                <SelectLabel>Vorhandene Tokens (Wert verborgen)</SelectLabel>
+                                <SelectItem v-for="t in personalTokens" :key="t.id" :value="existingTokenChoice(t.id)" disabled>
+                                    {{ t.name }} · {{ t.ability }}
+                                </SelectItem>
+                            </SelectGroup>
+                        </SelectContent>
+                    </Select>
+                </FormField>
+                <Button v-if="mayMint" variant="outline" type="button" :aria-expanded="showCreate" @click="showCreate = !showCreate">
+                    <Plus class="size-4" data-icon="inline-start" />
+                    Token erstellen
+                </Button>
             </div>
+            <!-- Same `v-if` as the button it describes: it ends by telling the reader to create
+                 a token, which is advice with nothing to act on once the button is hidden. -->
+            <p v-if="mayMint" class="mt-2 text-xs text-muted-foreground">{{ tokenReuseHint() }}</p>
+            <!-- Absent for the console and the per-registry portal tab, which never pass it: a
+                 token minted THERE carries that one registry's id and reaches nowhere else. The
+                 organization-wide tab passes orgTokenScopeWarning() here, because a token
+                 minted there carries no group at all. -->
+            <p v-if="mayMint && tokenScopeNote" class="mt-2 text-xs font-semibold text-warning-on-wash">
+                {{ tokenScopeNote }}
+            </p>
 
-            <form v-if="mayMint && showCreate" class="mt-4 grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end" @submit.prevent="createAndInsert">
-                <div class="grid gap-1.5">
-                    <Label for="setup_token_name">Name</Label>
-                    <Input id="setup_token_name" v-model="form.name" placeholder="ci-token" autocomplete="off" />
-                    <InputError :message="form.errors.name" />
-                </div>
-                <div class="grid gap-1.5">
-                    <Label for="setup_token_ability">Recht</Label>
-                    <SearchableSelect
-                        id="setup_token_ability"
-                        v-model="form.ability"
-                        class="min-w-40"
-                        :options="abilityOptions"
-                    />
-                </div>
-                <Button type="submit" :disabled="form.processing || !form.name">Erstellen &amp; einsetzen</Button>
+            <form
+                v-if="mayMint && showCreate"
+                class="mt-4 flex flex-wrap items-end gap-3 border-t border-dashed border-border pt-4"
+                @submit.prevent="createAndInsert"
+            >
+                <FormField v-slot="{ attrs }" id="setup_token_name" label="Name" :error="form.errors.name" class="w-52">
+                    <Input v-bind="attrs" v-model="form.name" placeholder="ci-token" autocomplete="off" />
+                </FormField>
+                <FormField v-slot="{ attrs }" label="Läuft ab" :error="expiresError" class="w-40">
+                    <SelectField v-bind="attrs" v-model="expiry" :options="TOKEN_EXPIRY_CHOICES" />
+                </FormField>
+                <FormField
+                    v-if="offersAbilityPicker"
+                    v-slot="{ attrs }"
+                    id="setup_token_ability"
+                    label="Recht"
+                    :error="form.errors.ability"
+                    class="w-40"
+                >
+                    <SelectField v-bind="attrs" v-model="form.ability" :options="abilityOptions" />
+                </FormField>
+                <Button type="submit" :disabled="!form.name" :loading="form.processing">Erstellen &amp; einsetzen</Button>
+                <p v-if="!offersAbilityPicker && abilityNote" class="self-center text-xs text-muted-foreground">{{ abilityNote }}</p>
             </form>
         </div>
 
         <div class="grid gap-4">
-            <!-- The organization may serve nothing: `types` is empty, every registry
-                 endpoint answers 404, and there is no instruction here that would work. It
-                 says so rather than falling back to a set of ecosystems nobody enabled —
-                 see stepsForEcosystems() and noEcosystemMessage() in registrySetup.ts. -->
-            <p
-                v-if="!steps.length"
-                class="rounded-xl border border-sidebar-border/70 px-4 py-3 text-sm text-muted-foreground dark:border-sidebar-border"
-            >
+            <!-- The organization may serve nothing: `types` is empty, every registry endpoint
+                 answers 404, and there is no instruction here that would work. It says so rather
+                 than falling back to a set of ecosystems nobody enabled — see
+                 stepsForEcosystems() and noEcosystemMessage() in registrySetup.ts. -->
+            <p v-if="!steps.length" class="rounded-xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
                 {{ noEcosystemMessage() }}
             </p>
-            <div v-for="step in steps" :key="step.key" class="rounded-xl border border-sidebar-border/70 dark:border-sidebar-border">
-                <div class="flex items-center justify-between gap-4 border-b border-sidebar-border/70 px-4 py-3 dark:border-sidebar-border">
-                    <h3 class="font-medium">{{ step.title }}</h3>
-                    <Button variant="outline" size="sm" @click="copy(step.content, step.key)">
-                        <component :is="copiedKey === step.key ? Check : Copy" class="size-4" />
-                        {{ copiedKey === step.key ? 'Kopiert!' : 'Kopieren' }}
-                    </Button>
-                </div>
-                <pre class="overflow-x-auto px-4 py-3 font-mono text-sm">{{ step.content }}</pre>
-                <!-- Plate 3, rewritten: a registry without its own hostname is no longer a
-                     dead end — the commands above address it on the instance host — so this
-                     sits UNDER the block as a note rather than replacing it. Its wording
-                     differs by audience; see dockerSetup.ts's dockerDomainNote(). -->
-                <p v-if="step.note" class="border-t border-sidebar-border/70 px-4 py-3 text-sm text-muted-foreground dark:border-sidebar-border">
-                    {{ step.note }}
-                </p>
-            </div>
+            <!-- CodeSnippet has no title slot, so the title sits above it. Its own copy button
+                 copies `step.content` whole, token substituted, and says so when the clipboard
+                 refuses. -->
+            <section v-for="step in steps" :key="step.key" class="grid gap-2">
+                <h3 class="text-sm font-semibold">{{ step.title }}</h3>
+                <CodeSnippet :code="step.content" :label="copyStepLabel(step.title)" />
+                <!-- A registry without its own hostname is no dead end: the commands above
+                     address it on the instance host, so this is a note under the block. Its
+                     wording differs by audience; see dockerSetup.ts's dockerDomainNote(). -->
+                <p v-if="step.note" class="text-sm text-muted-foreground">{{ step.note }}</p>
+            </section>
         </div>
     </div>
 </template>

@@ -69,3 +69,50 @@ export function noEcosystemMessage(): string {
         'sobald mindestens ein Typ freigegeben ist — bis dahin beantwortet die Registry jede Client-Anfrage mit 404.'
     );
 }
+
+/**
+ * The sentence under the token chooser, shown only beside the „Token erstellen“ button it
+ * ends by recommending. Moved out of the template unchanged so it is tested.
+ */
+export function tokenReuseHint(): string {
+    return (
+        'Aus Sicherheitsgründen wird ein Token nur einmal im Klartext angezeigt. Vorhandene Tokens lassen sich daher nicht ' +
+        'erneut einsetzen — erstellen Sie ein neues, um es direkt in die Snippets zu übernehmen.'
+    );
+}
+
+/**
+ * The token chooser's value for „Platzhalter (<token>)“.
+ *
+ * The chooser is a brix `Select`, whose engine reserves `''` for "nothing chosen" and draws no
+ * option for it, so the placeholder needs a value of its own. The component keeps holding `''`
+ * for "no token" (`activeToken`), which is what the `<token>` substitution reads; these three
+ * functions translate between the two at the chooser's edge and nowhere else.
+ */
+export const PLACEHOLDER_CHOICE = 'placeholder';
+
+const EXISTING_PREFIX = 'existing:';
+
+/** The chooser's value for the active token: the token itself, or the placeholder's. */
+export function tokenChoice(activeToken: string): string {
+    return activeToken === '' ? PLACEHOLDER_CHOICE : activeToken;
+}
+
+/**
+ * The active token a chooser value stands for: '' for the placeholder and for an existing
+ * token, whose value the server never sends again (those items are disabled, so this is a
+ * guard, not a path a person can take).
+ */
+export function tokenFromChoice(choice: string): string {
+    return choice === PLACEHOLDER_CHOICE || choice.startsWith(EXISTING_PREFIX) ? '' : choice;
+}
+
+/** A value for an existing token's item: unique per token, never a usable token. */
+export function existingTokenChoice(id: string): string {
+    return `${EXISTING_PREFIX}${id}`;
+}
+
+/** The copy button's name for one setup step, so each button on the page is told apart. */
+export function copyStepLabel(title: string): string {
+    return `${title} kopieren`;
+}

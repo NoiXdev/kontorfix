@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { noEcosystemMessage, offersMinting, offersPublishing, stepsForEcosystems } from './registrySetup';
+import {
+    copyStepLabel,
+    existingTokenChoice,
+    noEcosystemMessage,
+    offersMinting,
+    offersPublishing,
+    PLACEHOLDER_CHOICE,
+    stepsForEcosystems,
+    tokenChoice,
+    tokenFromChoice,
+    tokenReuseHint,
+} from './registrySetup';
 
 describe('offersMinting', () => {
     it('offers minting when the caller does not ask about it', () => {
@@ -99,5 +110,44 @@ describe('noEcosystemMessage', () => {
         expect(noEcosystemMessage()).not.toContain('Registry →');
         expect(noEcosystemMessage()).not.toContain('Organisation →');
         expect(noEcosystemMessage()).not.toContain('/admin');
+    });
+});
+
+describe('tokenReuseHint', () => {
+    it('keeps the sentence the template used to hold', () => {
+        expect(tokenReuseHint()).toBe(
+            'Aus Sicherheitsgründen wird ein Token nur einmal im Klartext angezeigt. Vorhandene Tokens lassen sich daher nicht ' +
+                'erneut einsetzen — erstellen Sie ein neues, um es direkt in die Snippets zu übernehmen.',
+        );
+    });
+});
+
+describe('token chooser values', () => {
+    it('gives the placeholder a value of its own, because the select reserves the empty one', () => {
+        expect(tokenChoice('')).toBe(PLACEHOLDER_CHOICE);
+        expect(PLACEHOLDER_CHOICE).not.toBe('');
+    });
+
+    it('uses a session token as its own value', () => {
+        expect(tokenChoice('kfx_abc')).toBe('kfx_abc');
+        expect(tokenFromChoice('kfx_abc')).toBe('kfx_abc');
+    });
+
+    it('turns the placeholder back into no token, so the snippets keep <token>', () => {
+        expect(tokenFromChoice(PLACEHOLDER_CHOICE)).toBe('');
+        expect(tokenFromChoice(tokenChoice(''))).toBe('');
+    });
+
+    it('never turns an existing token into a value for the snippets', () => {
+        const choice = existingTokenChoice('01HX');
+        expect(choice).not.toBe('');
+        expect(choice).not.toBe(existingTokenChoice('01HY'));
+        expect(tokenFromChoice(choice)).toBe('');
+    });
+});
+
+describe('copyStepLabel', () => {
+    it('names the step it copies', () => {
+        expect(copyStepLabel('npm einrichten')).toBe('npm einrichten kopieren');
     });
 });
