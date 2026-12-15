@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import {
+    abilityChoices,
+    expiresAtFor,
+    fixedAbilityNote,
+    REGISTRY_TABS,
+    registryTabFromQuery,
+    registryTabQuery,
+    revokeDialog,
+    TOKEN_EXPIRY_CHOICES,
+} from './portalTokens';
+
+describe('TOKEN_EXPIRY_CHOICES', () => {
+    it('offers never, 30, 90 and 365 days in that order', () => {
+        expect(TOKEN_EXPIRY_CHOICES).toEqual([
+            { value: 'never', label: 'Nie' },
+            { value: '30', label: '30 Tage' },
+            { value: '90', label: '90 Tage' },
+            { value: '365', label: '365 Tage' },
+        ]);
+    });
+});
+
+describe('expiresAtFor', () => {
+    it('is null for never', () => {
+        expect(expiresAtFor('never', new Date(2026, 11, 15))).toBeNull();
+    });
+
+    it('adds the days to today', () => {
+        expect(expiresAtFor('30', new Date(2026, 11, 15))).toBe('2027-01-14');
+    });
+
+    it('crosses a month end', () => {
+        expect(expiresAtFor('30', new Date(2026, 0, 15))).toBe('2026-02-14');
+        expect(expiresAtFor('30', new Date(2026, 0, 31))).toBe('2026-03-02');
+    });
+
+    it('crosses a leap day', () => {
+        expect(expiresAtFor('365', new Date(2027, 11, 15))).toBe('2028-12-14');
+        expect(expiresAtFor('90', new Date(2028, 0, 1))).toBe('2028-03-31');
+    });
+
+    it('pads month and day', () => {
+        expect(expiresAtFor('90', new Date(2026, 5, 1))).toBe('2026-08-30');
+    });
+
+    it('does not depend on the time of day', () => {
+        expect(expiresAtFor('30', new Date(2026, 11, 15, 23, 59, 59))).toBe('2027-01-14');
+    });
+});
+
+describe('abilityChoices', () => {
+    it('offers reading and publishing to someone who may publish', () => {
+        expect(abilityChoices(true)).toEqual([
+            { value: 'read', label: 'Lesen' },
+            { value: 'publish', label: 'Veröffentlichen' },
+        ]);
+    });
+
+    it('offers only reading otherwise', () => {
+        expect(abilityChoices(false)).toEqual([{ value: 'read', label: 'Lesen' }]);
+    });
+});
+
+describe('fixedAbilityNote', () => {
+    it('says the right is reading when nothing else is possible', () => {
+        expect(fixedAbilityNote(false)).toBe('Recht: Lesen');
+    });
+
+    it('is null when there is a choice', () => {
+        expect(fixedAbilityNote(true)).toBeNull();
+    });
+});
+
+describe('revokeDialog', () => {
+    it('names the token and says what revoking does', () => {
+        expect(revokeDialog('CI')).toEqual({
+            title: 'Token wirklich widerrufen?',
+            subject: 'CI',
+            description: 'Er funktioniert danach sofort nicht mehr. Builds, die ihn nutzen, schlagen fehl.',
+        });
+    });
+});
+
+describe('registry tabs', () => {
+    it('lists the three tabs', () => {
+        expect(REGISTRY_TABS).toEqual(['einrichtung', 'pakete', 'tokens']);
+    });
+
+    it('reads a known tab from the query', () => {
+        expect(registryTabFromQuery('?tab=pakete')).toBe('pakete');
+        expect(registryTabFromQuery('tab=tokens')).toBe('tokens');
+        expect(registryTabFromQuery('?x=1&tab=tokens')).toBe('tokens');
+    });
+
+    it('defaults to einrichtung for anything unknown', () => {
+        expect(registryTabFromQuery('?tab=foo')).toBe('einrichtung');
+        expect(registryTabFromQuery('')).toBe('einrichtung');
+        expect(registryTabFromQuery('?tab=')).toBe('einrichtung');
+    });
+
+    it('writes no query for the default tab', () => {
+        expect(registryTabQuery('einrichtung')).toBe('');
+        expect(registryTabQuery('pakete')).toBe('?tab=pakete');
+        expect(registryTabQuery('tokens')).toBe('?tab=tokens');
+    });
+});

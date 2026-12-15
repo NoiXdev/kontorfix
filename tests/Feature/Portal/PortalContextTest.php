@@ -212,3 +212,42 @@ it('sends an account with no home organization from the dashboard to that same p
         ->assertOk()
         ->assertInertia(fn ($page) => $page->component('portal/NoOrganization'));
 });
+
+it('sends an account with no home organization but a pivot membership to that portal', function () {
+    $org = Organization::factory()->create(['slug' => 'acme', 'name' => 'Acme GmbH']);
+    $user = User::factory()->create(['organization_id' => null]);
+    $user->organizations()->attach($org->id, ['role' => 'member']);
+
+    $this->actingAs($user)->get('/portal')->assertRedirect('/c/acme');
+    $this->actingAs($user)->get('/dashboard')->assertRedirect('/c/acme');
+});
+
+it('picks the first pivot organization by name, the order the portal switcher uses', function () {
+    $zeta = Organization::factory()->create(['slug' => 'zeta', 'name' => 'Zeta AG']);
+    $alpha = Organization::factory()->create(['slug' => 'alpha', 'name' => 'Alpha GmbH']);
+    $user = User::factory()->create(['organization_id' => null]);
+    $user->organizations()->attach([$zeta->id => ['role' => 'member'], $alpha->id => ['role' => 'member']]);
+
+    $this->actingAs($user)->get('/portal')->assertRedirect('/c/alpha');
+});
+
+it('skips a pivot organization whose portal is off when another one is on', function () {
+    $off = Organization::factory()->create(['slug' => 'alpha', 'name' => 'Alpha GmbH', 'portal_enabled' => false]);
+    $on = Organization::factory()->create(['slug' => 'zeta', 'name' => 'Zeta AG']);
+    $user = User::factory()->create(['organization_id' => null]);
+    $user->organizations()->attach([$off->id => ['role' => 'member'], $on->id => ['role' => 'member']]);
+
+    $this->actingAs($user)->get('/portal')->assertRedirect('/c/zeta');
+});
+
+it('names the first pivot organization by name when every portal is off', function () {
+    $zeta = Organization::factory()->create(['slug' => 'zeta', 'name' => 'Zeta AG', 'portal_enabled' => false]);
+    $alpha = Organization::factory()->create(['slug' => 'alpha', 'name' => 'Alpha GmbH', 'portal_enabled' => false]);
+    $user = User::factory()->create(['organization_id' => null]);
+    $user->organizations()->attach([$zeta->id => ['role' => 'member'], $alpha->id => ['role' => 'member']]);
+
+    $this->actingAs($user)->get('/portal')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->component('portal/PortalDisabled')
+            ->where('organization', 'Alpha GmbH'));
+});

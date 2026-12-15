@@ -16,7 +16,7 @@
  * everything is fine while one of their registries answers 404, which is the whole defect the
  * per-registry entry was introduced for.
  */
-import { formatDay } from '@/pages/admin/groups/packageAssignment';
+import { formatDay } from '@/lib/dates';
 
 /**
  * The customer's reading of the `geteilt` badge, passed to `SharedBadge` in place of its
@@ -347,4 +347,15 @@ export function licenceNote(entry: PortalRegistryEntry): string | null {
     const sentence = 'Neuere Version verfügbar — nicht von Ihrer Lizenz abgedeckt.';
 
     return entry.licence.highest_permitted === null ? sentence : `${entry.licence.highest_permitted}: ${sentence}`;
+}
+
+/**
+ * The registry card's marker for packages that stopped being served: how many of the
+ * assignments it holds no longer reach the customer's build. Null when none did, so the
+ * card shows nothing rather than "0 abgelaufen".
+ */
+export function lapsedBadge(served: number, assigned: number): string | null {
+    const lapsed = assigned - served;
+
+    return lapsed > 0 ? `${lapsed} abgelaufen` : null;
 }

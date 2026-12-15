@@ -178,3 +178,27 @@ it('mints an org-wide token when no group_id is submitted, for the Einrichtung t
     expect($token->organization_id)->toBe($org->id)
         ->and($token->group_id)->toBeNull();
 });
+
+it('stores the chosen expiry on a minted token', function () {
+    $group = Group::factory()->for($this->orgA)->create();
+    $expiry = now()->addDays(30)->toDateString();
+
+    $this->actingAs($this->member)->from("/c/{$this->orgA->slug}/registries")
+        ->post("/c/{$this->orgA->slug}/tokens", [
+            'name' => 'CI', 'group_id' => $group->id, 'ability' => 'read', 'expires_at' => $expiry,
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('plainTextToken');
+
+    expect(RegistryToken::first()->expires_at->toDateString())->toBe($expiry);
+});
+
+it('stores no expiry on a token minted without one', function () {
+    $group = Group::factory()->for($this->orgA)->create();
+
+    $this->actingAs($this->member)->from("/c/{$this->orgA->slug}/registries")
+        ->post("/c/{$this->orgA->slug}/tokens", ['name' => 'CI', 'group_id' => $group->id, 'ability' => 'read'])
+        ->assertSessionHas('plainTextToken');
+
+    expect(RegistryToken::first()->expires_at)->toBeNull();
+});

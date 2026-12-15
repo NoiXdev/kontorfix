@@ -38,6 +38,10 @@
  * operator looking at a lapsed row has to be told what their customer is seeing right now
  * and what actually ends it. All of those texts live here.
  */
+import { formatDay } from '@/lib/dates';
+
+// Moved to lib/dates.ts; re-exported so existing importers keep working.
+export { formatDay };
 
 /** One row of the registry's package table, as Admin\GroupController::show() sends it. */
 export interface AssignedPackage {
@@ -98,13 +102,6 @@ export interface Availability {
     state: AvailabilityState;
     /** The day itself, `DD.MM.YYYY`, or null when the assignment is open-ended. */
     day: string | null;
-}
-
-/** `2026-12-31` → `31.12.2026`. String surgery, so no timezone can shift the day. */
-export function formatDay(day: string): string {
-    const parts = day.slice(0, 10).split('-');
-
-    return parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}` : day;
 }
 
 /**

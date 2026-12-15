@@ -223,11 +223,30 @@ class PackageController extends Controller
         // `users.organization_id` is nullable and RegisteredUserController::store() creates
         // a self-registered account without one, so "no home organization" is a state the
         // application really produces — reading ->slug off it would be a 500 on the first
-        // page such an account is sent to. It gets a page saying an operator still has to
-        // assign it, which is what the user-centric portal effectively gave it before: a
-        // 200 with nothing in it.
+        // page such an account is sent to.
+        //
+        // Such an account may still hold pivot memberships (an operator attached it to an
+        // organization without making that its home). Those ARE portals it can reach, so it
+        // goes to the first of them in the order `portal.switchable` uses (by name, portal on
+        // first), and only an account with no membership at all gets the page saying an
+        // operator still has to assign it. When every membership has its portal off it gets
+        // PortalDisabled for the first of them by name, the same dead end a home organization
+        // with its portal off leads to.
         if ($organization === null) {
-            return Inertia::render('portal/NoOrganization');
+            $memberships = Organization::whereIn('id', $request->user()->accessibleOrganizationIds())
+                ->orderBy('name')->get();
+
+            if ($memberships->isEmpty()) {
+                return Inertia::render('portal/NoOrganization');
+            }
+
+            $target = $memberships->firstWhere('portal_enabled', true);
+
+            if ($target === null) {
+                return Inertia::render('portal/PortalDisabled', ['organization' => $memberships->first()->name]);
+            }
+
+            return redirect()->route('portal.packages.index', $target->slug);
         }
 
         // The admin console's sidebar scope, when it points at an organization other than

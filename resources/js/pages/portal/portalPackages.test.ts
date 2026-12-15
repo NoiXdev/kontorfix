@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     badgesFor,
+    lapsedBadge,
     lapsedNote,
     licenceNote,
     noteFor,
@@ -290,5 +291,21 @@ describe('SHARED_BADGE_TITLE', () => {
         // bereitgestellt." passed every negative assertion while putting the claim straight
         // back. On a constant the exact form costs nothing.
         expect(SHARED_BADGE_TITLE).toBe('Vom Betreiber bereitgestellt.');
+    });
+});
+
+describe('lapsedBadge', () => {
+    it('counts the registries that stopped serving the package', () => {
+        expect(lapsedBadge(2, 3)).toBe('1 abgelaufen');
+        expect(lapsedBadge(0, 4)).toBe('4 abgelaufen');
+    });
+
+    it('is null where everything assigned is served', () => {
+        expect(lapsedBadge(3, 3)).toBeNull();
+        expect(lapsedBadge(0, 0)).toBeNull();
+    });
+
+    it('is null rather than negative if served exceeds assigned', () => {
+        expect(lapsedBadge(5, 3)).toBeNull();
     });
 });
