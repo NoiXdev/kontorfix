@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import BrandLink from '@/components/kontorfix/BrandLink.vue';
 import type { SharedData } from '@/types';
 import { Head, Link, usePage } from '@inertiajs/vue3';
+import { Button } from '@noix-dev/brix-vue';
 import { Boxes, RefreshCw, ShieldCheck, Webhook } from 'lucide-vue-next';
 import { computed } from 'vue';
 
 const page = usePage<SharedData>();
-const user = computed(() => page.props.auth?.user ?? null);
 const registrationEnabled = computed(() => page.props.registrationEnabled === true);
 
 const features = [
@@ -35,98 +36,71 @@ const features = [
 <template>
     <Head title="Kontorfix — ein Kontor für Ihre Pakete" />
 
-    <div class="relative min-h-screen overflow-hidden bg-ink text-paper">
-        <!-- Atmosphere: copper glow + giant, pale warehouse gable -->
+    <div class="relative min-h-screen overflow-hidden bg-background text-foreground">
+        <!-- Atmosphere: a soft primary glow and a large, faint warehouse gable, both from theme roles -->
         <div class="kf-glow" aria-hidden="true" />
-        <svg class="kf-gable" viewBox="0 0 96 96" aria-hidden="true">
-            <path d="M18 78V54h12V42h12V30h12v12h12v12h12v24H18Z" fill="#D07A45" />
+        <svg class="kf-gable text-primary" viewBox="0 0 96 96" aria-hidden="true">
+            <path d="M18 78V54h12V42h12V30h12v12h12v12h12v24H18Z" fill="currentColor" />
         </svg>
 
         <div class="relative mx-auto flex min-h-screen max-w-6xl flex-col px-6">
             <!-- Head -->
-            <header class="flex items-center justify-between py-6">
-                <div class="flex items-center gap-2.5">
-                    <svg viewBox="0 0 96 96" class="size-9" role="img" aria-label="Kontorfix">
-                        <rect width="96" height="96" rx="20" fill="#151F2E" />
-                        <circle cx="48" cy="21.5" r="3" fill="#7FB5A2" />
-                        <path d="M18 78V54h12V42h12V30h12v12h12v12h12v24H18Z" fill="#D07A45" />
-                        <rect x="43" y="60" width="10" height="18" fill="#151F2E" />
-                    </svg>
-                    <span class="font-display text-xl font-extrabold tracking-tight lowercase"> kontor<span class="text-copper">fix</span> </span>
-                </div>
+            <header class="flex items-center justify-between border-b border-border py-5">
+                <BrandLink :href="route('home')" />
 
-                <nav class="flex items-center gap-2 text-sm">
-                    <Link
-                        v-if="user"
-                        :href="route('dashboard')"
-                        class="rounded-md bg-copper px-4 py-2 font-medium text-ink transition-colors hover:bg-copper-hi"
-                    >
-                        Zum Dashboard
-                    </Link>
-                    <template v-else>
-                        <Link :href="route('login')" class="rounded-md px-4 py-2 font-medium text-paper/80 transition-colors hover:text-paper">
-                            Anmelden
-                        </Link>
-                        <Link
-                            v-if="registrationEnabled"
-                            :href="route('register')"
-                            class="rounded-md bg-copper px-4 py-2 font-medium text-ink transition-colors hover:bg-copper-hi"
-                        >
-                            Konto anlegen
-                        </Link>
-                    </template>
+                <nav class="flex items-center gap-2 text-sm" aria-label="Konto">
+                    <Button variant="ghost" as-child>
+                        <Link :href="route('login')">Anmelden</Link>
+                    </Button>
+                    <Button v-if="registrationEnabled" as-child>
+                        <Link :href="route('register')">Konto anlegen</Link>
+                    </Button>
                 </nav>
             </header>
 
             <!-- Hero -->
             <main class="grid flex-1 items-center gap-12 py-10 lg:grid-cols-[1.05fr_0.95fr] lg:py-16">
                 <div>
-                    <p class="kf-rise font-mono text-xs tracking-[0.2em] text-verdigris uppercase" style="animation-delay: 60ms">
+                    <p class="kf-rise font-mono text-xs tracking-[0.2em] text-[var(--kf-verdigris-text)] uppercase" style="animation-delay: 60ms">
                         Selbst gehostete Paket-Registry
                     </p>
                     <h1
                         class="kf-rise mt-5 font-display text-5xl leading-[1.02] font-extrabold tracking-tight text-balance sm:text-6xl"
                         style="animation-delay: 120ms"
                     >
-                        Ein Kontor für<br />Ihre Pakete.
+                        Ein Kontor für<br /><span class="text-primary-on-wash">Ihre Pakete.</span>
                     </h1>
-                    <p class="kf-rise mt-6 max-w-xl text-lg leading-relaxed text-paper/70" style="animation-delay: 200ms">
+                    <p class="kf-rise mt-6 max-w-xl text-lg leading-relaxed text-muted-foreground" style="animation-delay: 200ms">
                         Composer- und npm-Pakete zentral verwalten, an Kunden ausliefern und hinter der eigenen Domain absichern — mit modernem Login
                         und feiner Rechteverwaltung.
                     </p>
                     <div class="kf-rise mt-9 flex flex-wrap items-center gap-3" style="animation-delay: 280ms">
-                        <Link
-                            :href="user ? route('dashboard') : route('login')"
-                            class="rounded-lg bg-copper px-6 py-3 font-semibold text-ink shadow-lg shadow-copper/20 transition-colors hover:bg-copper-hi"
-                        >
-                            {{ user ? 'Zum Dashboard' : 'Anmelden' }}
-                        </Link>
-                        <a
-                            href="#features"
-                            class="rounded-lg border border-white/10 px-6 py-3 font-medium text-paper/80 transition-colors hover:border-white/25 hover:text-paper"
-                        >
-                            Was drinsteckt
-                        </a>
+                        <Button size="lg" as-child>
+                            <Link :href="route('login')">Anmelden</Link>
+                        </Button>
+                        <Button variant="outline" size="lg" as-child>
+                            <a href="#features">Was drinsteckt</a>
+                        </Button>
                     </div>
                 </div>
 
                 <!-- Code vignette -->
                 <div class="kf-rise" style="animation-delay: 360ms">
-                    <div class="overflow-hidden rounded-xl border border-white/[0.08] bg-panel shadow-2xl shadow-black/40">
-                        <div class="flex items-center gap-2 border-b border-white/[0.08] px-4 py-3">
-                            <span class="size-3 rounded-full bg-[#D25B52]/70" />
-                            <span class="size-3 rounded-full bg-[#D9A441]/70" />
-                            <span class="size-3 rounded-full bg-[#6CBF8B]/70" />
-                            <span class="ml-2 font-mono text-xs text-paper/50">composer.json</span>
+                    <div class="overflow-hidden rounded-xl border border-border bg-card shadow-lg">
+                        <div class="flex items-center gap-2 border-b border-border px-4 py-3">
+                            <span class="size-3 rounded-full bg-border" aria-hidden="true" />
+                            <span class="size-3 rounded-full bg-border" aria-hidden="true" />
+                            <span class="size-3 rounded-full bg-border" aria-hidden="true" />
+                            <span class="ml-2 font-mono text-xs text-muted-foreground">composer.json</span>
                         </div>
-                        <pre class="overflow-x-auto px-5 py-4 font-mono text-[13px] leading-relaxed text-paper/85"><code>{
-  <span class="text-verdigris">"repositories"</span>: [
-    { <span class="text-verdigris">"type"</span>: <span class="text-copper">"composer"</span>,
-      <span class="text-verdigris">"url"</span>: <span class="text-copper">"https://packages.ihrkunde.de"</span> }
+                        <pre class="overflow-x-auto px-5 py-4 font-mono text-[13px] leading-relaxed text-foreground"><code>{
+  <span class="text-[var(--kf-verdigris-text)]">"repositories"</span>: [
+    { <span class="text-[var(--kf-verdigris-text)]">"type"</span>: <span class="text-primary-on-wash">"composer"</span>,
+      <span class="text-[var(--kf-verdigris-text)]">"url"</span>: <span class="text-primary-on-wash">"https://packages.ihrkunde.de"</span> }
   ]
 }</code></pre>
-                        <div class="border-t border-white/[0.08] px-5 py-3 font-mono text-xs text-paper/50">
-                            <span class="text-paper/70">~ $</span> composer require <span class="text-paper/85">ihrkunde/paket</span>
+                        <div class="border-t border-border px-5 py-3 font-mono text-xs text-muted-foreground">
+                            <span>~ $</span> composer require <span class="text-foreground">ihrkunde/paket</span>
                         </div>
                     </div>
                 </div>
@@ -137,16 +111,16 @@ const features = [
                 <article
                     v-for="f in features"
                     :key="f.title"
-                    class="rounded-xl border border-white/[0.08] bg-panel/60 p-5 transition-colors hover:border-copper/40"
+                    class="rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/40"
                 >
-                    <component :is="f.icon" class="size-6 text-copper" :stroke-width="1.75" />
+                    <component :is="f.icon" class="size-6 text-primary-on-wash" :stroke-width="1.75" aria-hidden="true" />
                     <h3 class="mt-4 font-display text-lg font-bold">{{ f.title }}</h3>
-                    <p class="mt-1.5 text-sm leading-relaxed text-paper/65">{{ f.body }}</p>
+                    <p class="mt-1.5 text-sm leading-relaxed text-muted-foreground">{{ f.body }}</p>
                 </article>
             </section>
 
             <!-- Foot -->
-            <footer class="flex flex-col items-center justify-between gap-2 border-t border-white/[0.08] py-6 text-sm text-paper/45 sm:flex-row">
+            <footer class="flex flex-col items-center justify-between gap-2 border-t border-border py-6 text-sm text-muted-foreground sm:flex-row">
                 <span class="font-mono lowercase">kontorfix — ein kontor für ihre pakete</span>
                 <span>Selbst gehostet. Ihre Daten bleiben bei Ihnen.</span>
             </footer>
@@ -162,7 +136,7 @@ const features = [
     height: 60rem;
     width: 60rem;
     transform: translateX(-50%);
-    background: radial-gradient(circle, rgba(208, 122, 69, 0.16) 0%, rgba(208, 122, 69, 0) 60%);
+    background: radial-gradient(circle, color-mix(in oklab, var(--primary) 14%, transparent) 0%, transparent 60%);
     pointer-events: none;
 }
 
