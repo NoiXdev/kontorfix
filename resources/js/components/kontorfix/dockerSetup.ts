@@ -80,6 +80,13 @@ export function dockerSetupSnippet(host: string, repositoryPrefix: string, examp
 }
 
 /**
+ * Who adds a hostname, for a reader who may not: attaching one is the instance operator's
+ * alone, because a hostname is an instance-wide claim. The one source of this sentence; the
+ * registry page's Domains tab shows it in place of its form.
+ */
+export const INSTANCE_OPERATOR_DOMAIN_SENTENCE = 'Neue Hostnamen werden vom Betreiber der Instanz eingetragen — ein Hostname gilt instanzweit.';
+
+/**
  * The note under the snippet on a registry that has no custom domain yet. Not shown at all
  * once one exists — there is nothing left to say then.
  *
@@ -102,9 +109,7 @@ export function dockerDomainNote(audience: SetupAudience, canAttachDomain = true
         return `${shared} Einen eigenen Hostnamen richtet Ihr Ansprechpartner ein.`;
     }
 
-    return canAttachDomain
-        ? `${shared} Hostnamen unter Registry → Domains hinzufügen.`
-        : `${shared} Neue Hostnamen werden vom Betreiber der Instanz eingetragen — ein Hostname gilt instanzweit.`;
+    return canAttachDomain ? `${shared} Hostnamen unter Registry → Domains hinzufügen.` : `${shared} ${INSTANCE_OPERATOR_DOMAIN_SENTENCE}`;
 }
 
 /**

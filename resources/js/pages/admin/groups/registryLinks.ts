@@ -5,6 +5,8 @@
  * No brix import and no `route()`: this module is plain data, tested by vitest.
  */
 
+import { INSTANCE_OPERATOR_DOMAIN_SENTENCE } from '@/components/kontorfix/dockerSetup';
+
 /** The Domains tab's strings, as they stood. */
 export const DOMAIN_COPY = {
     hostname: 'Hostname',
@@ -13,8 +15,8 @@ export const DOMAIN_COPY = {
     empty: 'Keine Domains hinterlegt.',
     remove: 'Domain entfernen',
     // Attaching a hostname is operator-only (a hostname is an instance-wide claim), so anyone
-    // else reads this sentence in place of the form.
-    operatorOnly: 'Neue Hostnamen werden vom Betreiber der Instanz eingetragen — ein Hostname gilt instanzweit.',
+    // else reads this sentence in place of the form. Shared with the Einrichtung tab's Docker note.
+    operatorOnly: INSTANCE_OPERATOR_DOMAIN_SENTENCE,
 } as const;
 
 /** The question before a domain leaves the registry (V42). */

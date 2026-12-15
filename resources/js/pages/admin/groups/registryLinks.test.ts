@@ -1,3 +1,4 @@
+import { INSTANCE_OPERATOR_DOMAIN_SENTENCE } from '@/components/kontorfix/dockerSetup';
 import { describe, expect, it } from 'vitest';
 import {
     DOMAIN_COPY,
@@ -22,6 +23,10 @@ describe('DOMAIN_COPY', () => {
             remove: 'Domain entfernen',
             operatorOnly: 'Neue Hostnamen werden vom Betreiber der Instanz eingetragen — ein Hostname gilt instanzweit.',
         });
+    });
+
+    it('takes the operator sentence from the Docker note’s module, so the two never drift', () => {
+        expect(DOMAIN_COPY.operatorOnly).toBe(INSTANCE_OPERATOR_DOMAIN_SENTENCE);
     });
 });
 
