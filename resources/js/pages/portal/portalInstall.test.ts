@@ -8,14 +8,20 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+    abandonedNotice,
     abbreviateCommand,
+    dependenciesHeading,
     installCardTitle,
     installCell,
     installCellLapsedNote,
     installHeading,
+    NO_DEPENDENCIES,
     prerequisiteNote,
+    README_IMAGES_NOTE,
     readmeFallbackNote,
     setupLinkLabel,
+    TAG_COLUMNS,
+    versionCountLabel,
     versionsEmptyNote,
     versionsHeading,
 } from './portalInstall';
@@ -162,5 +168,43 @@ describe('installCell', () => {
         // assignment is in force. Asserted as a whole object so the empty text is pinned
         // rather than merely unasserted.
         expect(installCell({ in_force: true, install: null })).toEqual({ command: null, text: '' });
+    });
+});
+
+describe('abandonedNotice', () => {
+    it('dates the notice as DD.MM.YYYY and leads into a named replacement', () => {
+        expect(abandonedNotice('2026-11-03', 'acme/sync-v2')).toEqual({
+            sentence: 'Dieses Paket ist seit 03.11.2026 als verwaist markiert.',
+            replacementLead: 'Empfohlener Ersatz:',
+        });
+    });
+
+    it('has no lead when no replacement is named', () => {
+        expect(abandonedNotice('2026-11-03', null)).toEqual({
+            sentence: 'Dieses Paket ist seit 03.11.2026 als verwaist markiert.',
+            replacementLead: null,
+        });
+        expect(abandonedNotice('2026-11-03', '').replacementLead).toBe(null);
+    });
+});
+
+describe('package page labels', () => {
+    it('notes that README pictures are not loaded', () => {
+        expect(README_IMAGES_NOTE).toBe('Bilder aus fremden READMEs werden nicht geladen.');
+    });
+
+    it('heads the tag table with Aktualisiert, not Gepusht', () => {
+        expect(TAG_COLUMNS).toEqual(['Tag', 'Digest', 'Aktualisiert']);
+    });
+
+    it('counts versions with the noun agreeing', () => {
+        expect(versionCountLabel(7)).toBe('7 Versionen');
+        expect(versionCountLabel(1)).toBe('1 Version');
+    });
+
+    it('heads the dependency columns with their counts', () => {
+        expect(dependenciesHeading('runtime', 2)).toBe('Abhängigkeiten (2)');
+        expect(dependenciesHeading('dev', 0)).toBe('Dev-Abhängigkeiten (0)');
+        expect(NO_DEPENDENCIES).toBe('Keine');
     });
 });

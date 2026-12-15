@@ -13,6 +13,8 @@ export default defineConfigWithVueTs(
         rules: {
             'vue/multi-word-component-names': 'off',
             '@typescript-eslint/no-explicit-any': 'off',
+            // brix `Prose` takes sanitised stored HTML through `v-html` on the component itself.
+            'vue/no-v-text-v-html-on-component': ['error', { allow: ['Prose'] }],
         },
     },
     prettier,

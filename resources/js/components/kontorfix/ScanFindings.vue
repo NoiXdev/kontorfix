@@ -1,6 +1,20 @@
 <script setup lang="ts">
-import { severityClass, severityLabel, type Severity } from '@/lib/severity';
+import { formatDay } from '@/lib/dates';
+import { severityBadge, severityCounts, type Severity } from '@/lib/severity';
+import { Badge, Disclosure, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@noix-dev/brix-vue';
 import { computed, ref } from 'vue';
+import {
+    FINDINGS_COLUMNS,
+    findingsHiddenNote,
+    findingsToggleLabel,
+    hiddenFindings,
+    NO_FIX_AVAILABLE,
+    SCAN_BLOCKED,
+    SCAN_CLEAN,
+    SCAN_NOT_CHECKED,
+    scanGraceNote,
+    scanStaleNote,
+} from './scanFindings';
 
 export interface ScanFinding {
     vulnerability_id: string;
@@ -49,71 +63,56 @@ export interface ScanCard {
 const props = defineProps<{ scan: ScanCard | null }>();
 
 const open = ref(false);
-const total = computed(() => (props.scan ? Object.values(props.scan.counts).reduce((a, b) => a + b, 0) : 0));
-// How many of the verdict's findings the capped list leaves out — clamped so a payload
-// without `findings_total` (or an older one) can only suppress the line, never invert it.
-const hidden = computed(() => (props.scan ? Math.max(0, props.scan.findings_total - props.scan.findings.length) : 0));
-const ordered: Severity[] = ['critical', 'high', 'medium', 'low', 'unknown'];
+const chips = computed(() => (props.scan ? severityCounts(props.scan.counts) : []));
+const hidden = computed(() => (props.scan ? hiddenFindings(props.scan.findings_total, props.scan.findings.length) : 0));
 </script>
 
 <template>
-    <div v-if="scan === null" class="text-sm text-muted-foreground">Noch nicht geprüft</div>
+    <div v-if="scan === null" class="text-sm text-muted-foreground">{{ SCAN_NOT_CHECKED }}</div>
 
-    <div v-else class="space-y-2 text-sm">
+    <div v-else class="flex flex-col gap-2 text-sm">
         <div class="flex flex-wrap items-center gap-2">
-            <template v-for="severity in ordered" :key="severity">
-                <span v-if="scan.counts[severity] > 0" class="rounded px-1.5 py-0.5 text-xs" :class="severityClass(severity)">
-                    {{ scan.counts[severity] }} {{ severityLabel(severity) }}
-                </span>
-            </template>
-            <span v-if="total === 0 && scan.status === 'ok'" class="text-muted-foreground">Keine bekannten Schwachstellen</span>
+            <Badge v-for="chip in chips" :key="chip.severity" v-bind="severityBadge(chip.severity)">{{ chip.label }}</Badge>
+            <span v-if="chips.length === 0 && scan.status === 'ok'" class="text-muted-foreground">{{ SCAN_CLEAN }}</span>
             <!-- `pending` and `failed` are DIFFERENT statements ("nobody has looked yet" vs.
                  "we looked and it went wrong" — ScanStatus's own docblock) and must not
                  render identically. Before this, `pending` matched none of the branches
                  here and the whole card went blank — an operator who just clicked "Jetzt
                  prüfen" saw an EMPTIER cell than the "Noch nicht geprüft" it replaced. -->
             <span v-if="scan.status === 'pending'" class="text-muted-foreground">{{ scan.status_label }}</span>
-            <span v-if="scan.status === 'failed'" class="text-destructive">{{ scan.status_label }}</span>
+            <span v-if="scan.status === 'failed'" class="text-destructive-on-wash">{{ scan.status_label }}</span>
         </div>
 
-        <p v-if="scan.blocked" class="text-destructive">Dieses Image wird von dieser Registry nicht mehr ausgeliefert.</p>
-        <p v-else-if="scan.blocks_at" class="text-amber-700 dark:text-amber-400">Ab {{ scan.blocks_at }} wird dieses Image nicht mehr ausgeliefert.</p>
+        <p v-if="scan.blocked" class="text-destructive-on-wash">{{ SCAN_BLOCKED }}</p>
+        <p v-else-if="scan.blocks_at" class="text-warning-on-wash">{{ scanGraceNote(scan.blocks_at) }}</p>
 
-        <p v-if="scan.stale" class="text-amber-700 dark:text-amber-400">
-            Letzte erfolgreiche Prüfung: {{ scan.scanned_at }} — seither ist keine Prüfung mehr gelungen<span v-if="scan.error"
-                >: {{ scan.error }}</span
-            >.
-        </p>
+        <p v-if="scan.stale" class="text-warning-on-wash">{{ scanStaleNote(scan.scanned_at, scan.error) }}</p>
 
-        <button v-if="scan.findings.length > 0" type="button" class="underline" @click="open = !open">
-            {{ open ? 'Funde ausblenden' : `${scan.findings_total} Fund(e) anzeigen` }}
-        </button>
-
-        <table v-if="open" class="w-full text-left text-xs">
-            <thead class="text-muted-foreground">
-                <tr>
-                    <th class="py-1">Schweregrad</th>
-                    <th>Kennung</th>
-                    <th>Paket</th>
-                    <th>Installiert</th>
-                    <th>Behoben in</th>
-                    <th>Bekannt seit</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr v-for="finding in scan.findings" :key="`${finding.vulnerability_id}-${finding.package_name}`" class="border-t">
-                    <td class="py-1">
-                        <span class="rounded px-1.5 py-0.5" :class="severityClass(finding.severity)">{{ finding.severity_label }}</span>
-                    </td>
-                    <td class="font-mono">{{ finding.vulnerability_id }}</td>
-                    <td>{{ finding.package_name }}</td>
-                    <td>{{ finding.installed_version ?? '—' }}</td>
-                    <td>{{ finding.fixed_version ?? 'kein Fix verfügbar' }}</td>
-                    <td>{{ finding.first_seen_at }}</td>
-                </tr>
-            </tbody>
-        </table>
-
-        <p v-if="open && hidden > 0" class="text-xs text-muted-foreground">… und {{ hidden }} weitere.</p>
+        <!-- The panel exists only while open. Its own padding indents the table under the
+             caret; the negative margin pulls the row flush with the chips above. -->
+        <Disclosure v-if="scan.findings.length > 0" v-model:open="open" :summary="findingsToggleLabel(open, scan.findings_total)" class="-mx-2.5">
+            <Table aria-label="Funde" class="text-foreground">
+                <TableHeader>
+                    <TableRow>
+                        <TableHead v-for="column in FINDINGS_COLUMNS" :key="column">{{ column }}</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    <TableRow v-for="finding in scan.findings" :key="`${finding.vulnerability_id}-${finding.package_name}`" class="last:border-b-0">
+                        <TableCell>
+                            <Badge v-bind="severityBadge(finding.severity)">{{ finding.severity_label }}</Badge>
+                        </TableCell>
+                        <TableCell class="font-mono">{{ finding.vulnerability_id }}</TableCell>
+                        <TableCell class="font-mono">{{ finding.package_name }}</TableCell>
+                        <TableCell class="font-mono">{{ finding.installed_version ?? '—' }}</TableCell>
+                        <TableCell :class="finding.fixed_version ? 'font-mono' : 'text-muted-foreground'">
+                            {{ finding.fixed_version ?? NO_FIX_AVAILABLE }}
+                        </TableCell>
+                        <TableCell>{{ formatDay(finding.first_seen_at) }}</TableCell>
+                    </TableRow>
+                </TableBody>
+            </Table>
+            <p v-if="hidden > 0" class="mt-2 text-xs text-muted-foreground">{{ findingsHiddenNote(hidden) }}</p>
+        </Disclosure>
     </div>
 </template>

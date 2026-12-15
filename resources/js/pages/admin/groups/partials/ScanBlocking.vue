@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { createPreviewEngine, type PreviewRequest } from '@/composables/previewEngine';
 import { postPreviewJson } from '@/composables/previewTransport';
-import { SEVERITY_OPTIONS, severityClass, type Severity } from '@/lib/severity';
+import { SEVERITY_OPTIONS, severityBadge, type Severity } from '@/lib/severity';
+import { Badge, Callout } from '@noix-dev/brix-vue';
 import { useForm } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { hiddenArtifacts, parseScanPreview, scanBlockingPayload, type ScanPreview } from '../scanBlocking';
@@ -146,7 +147,7 @@ function save(): void {
 </script>
 
 <template>
-    <section class="space-y-4 rounded-xl border border-sidebar-border/70 p-4 dark:border-sidebar-border">
+    <section class="space-y-4 rounded-xl border border-border p-4">
         <header>
             <h3 class="font-medium">Auslieferung bei Schwachstellen blockieren</h3>
             <p class="text-sm text-muted-foreground">
@@ -155,9 +156,7 @@ function save(): void {
             </p>
         </header>
 
-        <p v-if="scannerDisabledHint" class="rounded border border-amber-300 bg-amber-50 p-3 text-sm dark:bg-amber-950">
-            {{ scannerDisabledHint }}
-        </p>
+        <Callout v-if="scannerDisabledHint" tone="warning">{{ scannerDisabledHint }}</Callout>
 
         <form class="flex flex-col gap-4" @submit.prevent="save">
             <div class="grid gap-4 sm:grid-cols-2">
@@ -195,9 +194,7 @@ function save(): void {
                     </p>
                     <ul class="space-y-1">
                         <li v-for="artifact in preview.artifacts" :key="artifact.digest" class="flex flex-wrap items-center gap-2">
-                            <span class="rounded px-1.5 py-0.5 text-xs" :class="severityClass(artifact.severity)">
-                                {{ artifact.severity_label }}
-                            </span>
+                            <Badge v-bind="severityBadge(artifact.severity)">{{ artifact.severity_label }}</Badge>
                             <span class="font-mono">{{ artifact.package }}</span>
                             <span class="text-muted-foreground">{{ artifact.tags.join(', ') || artifact.digest.slice(7, 19) }}</span>
                             <span>{{ artifact.vulnerability_id }}</span>

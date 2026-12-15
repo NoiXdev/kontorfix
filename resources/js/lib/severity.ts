@@ -1,3 +1,5 @@
+import type { StateTone, Tone } from '@noix-dev/brix-vue';
+
 /**
  * The five severities, in the client's terms.
  *
@@ -20,18 +22,49 @@ export function severityLabel(value: string | null | undefined): string {
     return SEVERITY_OPTIONS.find((option) => option.value === value)?.label ?? 'Unbekannt';
 }
 
-/** Tailwind classes per severity, so a badge looks the same on every surface that renders one. */
-export function severityClass(value: string | null | undefined): string {
+/**
+ * How a severity badge is drawn, as the props of a brix `Badge`, so a severity looks the same on
+ * every surface that renders one (the portal, the admin Docker page, the blocking preview).
+ *
+ * A state where brix has one, a hue where it has none:
+ *
+ * - `critical` is the `danger` tone;
+ * - `high` is the `red` hue: a step below critical, still red, but without the danger role;
+ * - `medium` is the `warning` tone;
+ * - `low` is the `blue` hue. Not the `info` tone: kontorfix binds no info role, so `info` would
+ *   fall back to the primary (copper) pair and read as a brand accent;
+ * - anything else, `unknown` and a value no scanner should send, is the `neutral` tone.
+ *
+ * Never the `orange` hue: kontorfix binds the second brand ramp to verdigris, so an "orange"
+ * badge is green-blue there.
+ */
+export type SeverityBadge = { tone: StateTone; hue?: undefined } | { tone?: undefined; hue: Tone };
+
+export function severityBadge(value: string | null | undefined): SeverityBadge {
     switch (value) {
         case 'critical':
-            return 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200';
+            return { tone: 'danger' };
         case 'high':
-            return 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-200';
+            return { hue: 'red' };
         case 'medium':
-            return 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200';
+            return { tone: 'warning' };
         case 'low':
-            return 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200';
+            return { hue: 'blue' };
         default:
-            return 'bg-muted text-muted-foreground';
+            return { tone: 'neutral' };
     }
+}
+
+/** The five severities from worst to least, the order a scan card lists its counts in. */
+export const SEVERITIES_WORST_FIRST: readonly Severity[] = ['critical', 'high', 'medium', 'low', 'unknown'];
+
+/**
+ * The count chips of one verdict, worst first, with only the severities that occur:
+ * `{ critical: 1, high: 0, … }` gives one chip "1 Kritisch".
+ */
+export function severityCounts(counts: Record<Severity, number>): { severity: Severity; label: string }[] {
+    return SEVERITIES_WORST_FIRST.filter((severity) => counts[severity] > 0).map((severity) => ({
+        severity,
+        label: `${counts[severity]} ${severityLabel(severity)}`,
+    }));
 }

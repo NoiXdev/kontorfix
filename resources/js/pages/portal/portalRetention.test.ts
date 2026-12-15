@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
     PORTAL_NO_REMOVALS,
     PORTAL_NO_RETENTION,
+    PORTAL_POLICY_LABEL,
     PORTAL_RETENTION_ADVICE,
     PORTAL_RETENTION_EXPLANATION,
     PORTAL_UPCOMING_REMOVALS,
+    removalPushedNote,
 } from './portalRetention';
 
 describe('portal retention copy', () => {
@@ -39,5 +41,16 @@ describe('portal retention copy', () => {
         ]) {
             expect(copy).not.toMatch(/\bdu\b|\bdein/i);
         }
+    });
+});
+
+describe('portal retention details', () => {
+    it('dates a pushed tag as DD.MM.YYYY, whatever time the server adds', () => {
+        expect(removalPushedNote('2026-08-02 14:05:00')).toBe('(gepusht 02.08.2026)');
+        expect(removalPushedNote('2026-08-02')).toBe('(gepusht 02.08.2026)');
+    });
+
+    it('labels the policy name', () => {
+        expect(PORTAL_POLICY_LABEL).toBe('Richtlinie:');
     });
 });

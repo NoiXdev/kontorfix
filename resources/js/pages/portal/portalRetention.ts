@@ -6,6 +6,7 @@
  * has to answer "why did my tag vanish" and "what do I do about a tag I still need" —
  * anything else is the operator's surface.
  */
+import { formatDay } from '@/lib/dates';
 
 /** The section's framing: who decides, and where the rules come from. */
 export const PORTAL_RETENTION_EXPLANATION =
@@ -29,3 +30,11 @@ export const PORTAL_UPCOMING_REMOVALS = 'Beim nächsten Lauf werden voraussichtl
 
 /** The happy empty state under an active policy. */
 export const PORTAL_NO_REMOVALS = 'Der nächste Lauf entfernt nach aktuellem Stand nichts.';
+
+/** Before the policy's name. */
+export const PORTAL_POLICY_LABEL = 'Richtlinie:';
+
+/** After a tag the next run would remove: the day it was pushed (V17, `DD.MM.YYYY`). */
+export function removalPushedNote(pushedAt: string): string {
+    return `(gepusht ${formatDay(pushedAt)})`;
+}

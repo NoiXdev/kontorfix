@@ -17,6 +17,7 @@
  * about how to obtain a package is here, where a wording mistake is a red test rather than a
  * screenshot nobody takes.
  */
+import { formatDay } from '@/lib/dates';
 
 /**
  * The four ecosystems, as `PackageType` spells them.
@@ -108,6 +109,37 @@ export function versionsHeading(type: PortalPackageType): string {
 export function versionsEmptyNote(type: PortalPackageType): string {
     return type === 'docker' ? 'Noch keine Tags gepusht.' : 'Noch keine Versionen verfügbar.';
 }
+
+/**
+ * The abandoned notice at the top of the package page, in two parts so the page can set the
+ * replacement's name in bold: the sentence with the day (V17, `DD.MM.YYYY`), and the words
+ * that lead into the replacement, or null when the operator named none.
+ */
+export function abandonedNotice(abandonedAt: string, replacement: string | null): { sentence: string; replacementLead: string | null } {
+    return {
+        sentence: `Dieses Paket ist seit ${formatDay(abandonedAt)} als verwaist markiert.`,
+        replacementLead: replacement ? 'Empfohlener Ersatz:' : null,
+    };
+}
+
+/** Under a README: what the sanitiser did to its pictures, so a missing image is no surprise. */
+export const README_IMAGES_NOTE = 'Bilder aus fremden READMEs werden nicht geladen.';
+
+/** The Docker tag table's head, in column order. "Aktualisiert", not "Gepusht": see TagRow. */
+export const TAG_COLUMNS = ['Tag', 'Digest', 'Aktualisiert'] as const;
+
+/** Beside the version picker: how many versions there are. */
+export function versionCountLabel(count: number): string {
+    return `${count} ${count === 1 ? 'Version' : 'Versionen'}`;
+}
+
+/** The heading of one dependency column of a version, with its count. */
+export function dependenciesHeading(kind: 'runtime' | 'dev', count: number): string {
+    return `${kind === 'dev' ? 'Dev-Abhängigkeiten' : 'Abhängigkeiten'} (${count})`;
+}
+
+/** A dependency column with no entries. */
+export const NO_DEPENDENCIES = 'Keine';
 
 /**
  * The command as a TABLE CELL shows it — the long one shortened, everything else untouched.
