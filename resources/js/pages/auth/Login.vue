@@ -1,18 +1,13 @@
 <script setup lang="ts">
-import InputError from '@/components/InputError.vue';
-import TextLink from '@/components/TextLink.vue';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import AuthLink from '@/components/kontorfix/AuthLink.vue';
 import AuthBase from '@/layouts/AuthLayout.vue';
 import { loginWithPasskey, passkeysSupported } from '@/lib/passkeys';
 import { type SharedData } from '@/types';
 import { Head, useForm, usePage } from '@inertiajs/vue3';
-import { Fingerprint, KeyRound, LoaderCircle } from 'lucide-vue-next';
+import { Button, Callout, Checkbox, FormField, Input, Label } from '@noix-dev/brix-vue';
 import { computed, ref } from 'vue';
 
-withDefaults(
+const props = withDefaults(
     defineProps<{
         status?: string;
         canResetPassword: boolean;
@@ -41,11 +36,15 @@ const passkeysAvailable = passkeysSupported();
 const passkeyPending = ref(false);
 const passkeyError = ref<string | null>(null);
 
+// The other ways in, under „oder“: the passkey and one link per identity provider.
+const hasOtherWays = computed(() => passkeysAvailable || props.oidcProviders.length > 0);
+
 const signInWithPasskey = async () => {
     passkeyPending.value = true;
     passkeyError.value = null;
 
     try {
+        // The remember-me box applies to the passkey sign-in too.
         const redirect = await loginWithPasskey(form.remember);
         window.location.href = redirect;
     } catch (e) {
@@ -56,93 +55,68 @@ const signInWithPasskey = async () => {
 </script>
 
 <template>
-    <AuthBase title="Log in to your account" description="Enter your email and password below to log in">
-        <Head title="Log in" />
+    <AuthBase title="Anmelden" description="Mit E-Mail und Passwort oder einem Passkey.">
+        <Head title="Anmelden" />
 
-        <div v-if="status" class="mb-4 text-center text-sm font-medium text-green-600">
-            {{ status }}
-        </div>
+        <Callout v-if="status" tone="success" role="status" class="mb-4">{{ status }}</Callout>
 
-        <div v-if="oidcProviders.length" class="mb-6 flex flex-col gap-2">
-            <Button
-                v-for="provider in oidcProviders"
-                :key="provider.slug"
-                as="a"
-                :href="route('oidc.redirect', provider.slug)"
-                variant="outline"
-                class="w-full"
-            >
-                <KeyRound class="h-4 w-4" />
-                Mit {{ provider.name }} anmelden
-            </Button>
+        <form class="grid gap-4" @submit.prevent="submit">
+            <FormField v-slot="{ attrs }" label="E-Mail" :error="form.errors.email">
+                <Input v-bind="attrs" v-model="form.email" type="email" name="email" required autofocus autocomplete="email" />
+            </FormField>
 
-            <div class="my-2 flex items-center gap-3 text-xs text-muted-foreground">
-                <span class="h-px flex-1 bg-border" />
-                <span>oder</span>
-                <span class="h-px flex-1 bg-border" />
+            <!-- The reset link sits in the label row (auth.html), but outside the <label>: a link
+                 inside it would make the label's click target ambiguous. -->
+            <div class="relative">
+                <FormField v-slot="{ attrs }" label="Passwort" :error="form.errors.password">
+                    <Input v-bind="attrs" v-model="form.password" type="password" name="password" required autocomplete="current-password" />
+                </FormField>
+                <AuthLink v-if="canResetPassword" :href="route('password.request')" class="absolute top-0 right-0 text-[13px] leading-none">
+                    Passwort vergessen?
+                </AuthLink>
             </div>
-        </div>
 
-        <form @submit.prevent="submit" class="flex flex-col gap-6">
-            <div class="grid gap-6">
-                <div class="grid gap-2">
-                    <Label for="email">Email address</Label>
-                    <Input
-                        id="email"
-                        type="email"
-                        required
-                        autofocus
-                        tabindex="1"
-                        autocomplete="email"
-                        v-model="form.email"
-                        placeholder="email@example.com"
-                    />
-                    <InputError :message="form.errors.email" />
-                </div>
+            <div class="flex items-center gap-2">
+                <Checkbox id="remember" v-model="form.remember" />
+                <Label for="remember" class="font-normal">Angemeldet bleiben</Label>
+            </div>
 
-                <div class="grid gap-2">
-                    <div class="flex items-center justify-between">
-                        <Label for="password">Password</Label>
-                        <TextLink v-if="canResetPassword" :href="route('password.request')" class="text-sm" :tabindex="5"> Forgot password? </TextLink>
-                    </div>
-                    <Input
-                        id="password"
-                        type="password"
-                        required
-                        tabindex="2"
-                        autocomplete="current-password"
-                        v-model="form.password"
-                        placeholder="Password"
-                    />
-                    <InputError :message="form.errors.password" />
-                </div>
+            <Button type="submit" size="lg" class="w-full" :loading="form.processing">Anmelden</Button>
+        </form>
 
-                <div class="flex items-center justify-between" tabindex="3">
-                    <Label for="remember" class="flex items-center space-x-3">
-                        <Checkbox id="remember" v-model:checked="form.remember" tabindex="4" />
-                        <span>Remember me</span>
-                    </Label>
-                </div>
+        <template v-if="hasOtherWays">
+            <div
+                class="my-4 flex items-center gap-2.5 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border"
+            >
+                oder
+            </div>
 
-                <Button type="submit" class="mt-4 w-full" tabindex="4" :disabled="form.processing">
-                    <LoaderCircle v-if="form.processing" class="h-4 w-4 animate-spin" />
-                    Log in
-                </Button>
-
-                <div v-if="passkeysAvailable" class="grid gap-2">
-                    <Button type="button" variant="outline" class="w-full" :disabled="passkeyPending" @click="signInWithPasskey">
-                        <LoaderCircle v-if="passkeyPending" class="h-4 w-4 animate-spin" />
-                        <Fingerprint v-else class="h-4 w-4" />
+            <div class="grid gap-2">
+                <template v-if="passkeysAvailable">
+                    <Button variant="outline" size="lg" class="w-full" :loading="passkeyPending" @click="signInWithPasskey">
                         Mit Passkey anmelden
                     </Button>
-                    <InputError :message="passkeyError ?? undefined" class="text-center" />
-                </div>
-            </div>
+                    <p v-if="passkeyError" role="alert" class="text-center text-sm text-destructive">{{ passkeyError }}</p>
+                </template>
 
-            <div v-if="registrationEnabled" class="text-center text-sm text-muted-foreground">
-                Don't have an account?
-                <TextLink :href="route('register')" :tabindex="5">Sign up</TextLink>
+                <!-- A plain link, not an Inertia visit: the identity provider is another site. -->
+                <Button
+                    v-for="provider in oidcProviders"
+                    :key="provider.slug"
+                    as="a"
+                    :href="route('oidc.redirect', provider.slug)"
+                    variant="outline"
+                    size="lg"
+                    class="w-full"
+                >
+                    Mit {{ provider.name }} anmelden
+                </Button>
             </div>
-        </form>
+        </template>
+
+        <template v-if="registrationEnabled" #footer>
+            Noch kein Konto?
+            <AuthLink :href="route('register')">Registrieren</AuthLink>
+        </template>
     </AuthBase>
 </template>

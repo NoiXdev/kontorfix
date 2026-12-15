@@ -9,7 +9,6 @@ use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\Portal\PortalContext;
 use App\Services\Scope\OrgScope;
-use Illuminate\Foundation\Inspiring;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -43,8 +42,6 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
-        [$message, $author] = str(Inspiring::quotes()->random())->explode('-');
-
         $user = $request->user();
 
         return array_merge(parent::share($request), [
@@ -56,7 +53,6 @@ class HandleInertiaRequests extends Middleware
             // Single source of truth for the failure-digest event checkboxes, exactly as
             // registryTypeMeta above.
             'notificationEventMeta' => NotificationEvent::metadata(),
-            'quote' => ['message' => trim($message), 'author' => trim($author)],
             // Lets the login page hide the "sign up" link when self-registration is off.
             'registrationEnabled' => fn (): bool => SystemSetting::current()->registration_enabled,
             'auth' => [
