@@ -363,12 +363,12 @@ export function lapsedBadge(served: number, assigned: number): string | null {
 /**
  * The count beside the package filters. Unfiltered it is the plain total ("6 Pakete"); while a
  * search or the type filter narrows the list it is the ratio, so a short list cannot be taken
- * for an empty one ("2 von 6 Paketen"). The noun agrees with the number it follows: the
- * ratio's noun is a dative plural, the plain count's is singular only for exactly one.
+ * for an empty one ("2 von 6"). The noun agrees with the number it follows: the
+ * ratio is the bare pair, as in the mockup; the plain count's noun is singular only for exactly one.
  */
 export function packageCountLabel(shown: number, total: number, filtered: boolean): string {
     if (filtered) {
-        return `${shown} von ${total} Paketen`;
+        return `${shown} von ${total}`;
     }
 
     return `${total} ${total === 1 ? 'Paket' : 'Pakete'}`;

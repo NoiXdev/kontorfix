@@ -164,7 +164,7 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Pakete', href: route('portal.pa
                             @update:model-value="(value) => table.setSearch(value)"
                         />
                     </template>
-                    <SearchSelect v-model="typeFilter" :options="typeFilterOptions" placeholder="Alle Typen" class="w-44" />
+                    <SearchSelect v-model="typeFilter" :options="typeFilterOptions" placeholder="Alle Typen" aria-label="Typ" class="w-44" />
                     <template #actions>
                         <Button v-if="table.hasActiveFilters.value" variant="ghost" size="sm" @click="table.reset()">Zurücksetzen</Button>
                     </template>
@@ -203,8 +203,8 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Pakete', href: route('portal.pa
                                 </TableCell>
                                 <TableCell>{{ typeLabel(pkg.type) }}</TableCell>
                                 <TableCell class="font-mono text-muted-foreground">{{ pkg.latest_version ?? '—' }}</TableCell>
-                                <TableCell class="text-muted-foreground">{{ pkg.description ?? '—' }}</TableCell>
-                                <TableCell>
+                                <TableCell class="whitespace-normal text-muted-foreground">{{ pkg.description ?? '—' }}</TableCell>
+                                <TableCell class="whitespace-normal">
                                     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                                         <!-- Marked per registry, not per row. A lapsed entry stays LINKED:
                                              the package page serves it with `in_force: false` and the
@@ -231,8 +231,8 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Pakete', href: route('portal.pa
                             <!-- `noteFor` picks the sentence; danger only where nothing serves the
                                  package any more, warning where it still installs elsewhere. -->
                             <TableRow v-if="noteFor(pkg)" class="last:border-b-0 hover:bg-transparent">
-                                <TableCell colspan="5" class="pt-0">
-                                    <Callout :tone="pkg.in_force ? 'warning' : 'danger'" class="text-xs">{{ noteFor(pkg) }}</Callout>
+                                <TableCell colspan="5" class="pt-0 whitespace-normal">
+                                    <Callout :tone="pkg.in_force ? 'warning' : 'danger'" hide-icon class="text-xs">{{ noteFor(pkg) }}</Callout>
                                 </TableCell>
                             </TableRow>
                         </template>

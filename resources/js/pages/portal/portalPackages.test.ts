@@ -320,8 +320,8 @@ describe('packageCountLabel', () => {
     });
 
     it('gives the ratio while a filter narrows the list', () => {
-        expect(packageCountLabel(2, 6, true)).toBe('2 von 6 Paketen');
-        expect(packageCountLabel(0, 6, true)).toBe('0 von 6 Paketen');
+        expect(packageCountLabel(2, 6, true)).toBe('2 von 6');
+        expect(packageCountLabel(0, 6, true)).toBe('0 von 6');
     });
 });
 
