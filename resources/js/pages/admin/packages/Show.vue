@@ -359,7 +359,8 @@ function cancelMirrorEdit() {
 // (Admin\PackageController::update() dispatches to updateMirror() for a mirror-sourced
 // package) — no new server route, this is purely the UI this task adds in front of it. A
 // successful save re-dispatches SyncMirrorPackage when the source/name actually changed
-// (updateMirror()'s own job), which the existing sync-status polling below then reflects.
+// (updateMirror()'s own job). The server sets the package to `pending` before it queues the
+// run, so the re-render re-arms the sync-status polling below, as for resync.
 function saveMirror() {
     mirrorForm.put(route('admin.packages.update', props.package.id), {
         preserveScroll: true,

@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3';
+import { router, usePage } from '@inertiajs/vue3';
 import { ConfirmDialog } from '@noix-dev/brix-vue';
 import { computed, ref } from 'vue';
-import { deletePackageDialog } from '../adminPackages';
+import { deletePackageDialog, keepsScrollAfterDelete } from '../adminPackages';
 
 /**
  * The one way to delete a package (V22), for every host: the index row, the package page and
@@ -18,6 +18,7 @@ const emit = defineEmits<{
     (e: 'update:open', value: boolean): void;
 }>();
 
+const page = usePage();
 const busy = ref(false);
 const words = computed(() => deletePackageDialog(props.target?.name ?? ''));
 
@@ -34,8 +35,11 @@ function confirm() {
         return;
     }
 
+    // The index keeps its scroll; a delete from the package page lands on the index, which
+    // opens at the top rather than at the deleted page's scroll position.
+    const from = page.component;
     router.delete(route('admin.packages.destroy', props.target.id), {
-        preserveScroll: true,
+        preserveScroll: (next) => keepsScrollAfterDelete(from, next.component),
         onStart: () => (busy.value = true),
         onSuccess: () => emit('update:open', false),
         onFinish: () => (busy.value = false),

@@ -11,6 +11,7 @@ import {
     hasActiveFilters,
     INDEX_COLUMNS,
     indexEmptyMessage,
+    keepsScrollAfterDelete,
     mirrorLine,
     PACKAGE_TABS_LABEL,
     packageCountLabel,
@@ -135,6 +136,17 @@ describe('deletePackageDialog', () => {
             confirmLabel: 'Löschen',
             cancelLabel: 'Abbrechen',
         });
+    });
+});
+
+describe('keepsScrollAfterDelete', () => {
+    it('keeps the scroll when the index answers the index', () => {
+        expect(keepsScrollAfterDelete('admin/packages/Index', 'admin/packages/Index')).toBe(true);
+    });
+
+    it('opens the index at the top after a delete from the package pages', () => {
+        expect(keepsScrollAfterDelete('admin/packages/Show', 'admin/packages/Index')).toBe(false);
+        expect(keepsScrollAfterDelete('admin/packages/DockerTags', 'admin/packages/Index')).toBe(false);
     });
 });
 

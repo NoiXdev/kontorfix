@@ -58,6 +58,54 @@ it('puts a finished package back to pending so the page follows the new run', fu
         ->and($package->sync_error)->toBeNull();
 });
 
+it('puts a git package back to pending when a source save queues a sync', function () {
+    Queue::fake();
+    $admin = resyncOperator();
+    $group = Group::factory()->create(['organization_id' => $admin->organization_id]);
+    $package = Package::factory()->inOrgOf($group)->create([
+        'organization_id' => $admin->organization_id,
+        'type' => PackageType::Composer,
+        'source_mode' => PackageSourceMode::Git,
+        'repository_url' => 'https://github.com/acme/widget.git',
+        'sync_status' => SyncStatus::Synced,
+    ]);
+
+    // „Speichern & neu synchronisieren“: the re-render must carry a status that re-arms polling.
+    $this->actingAs($admin)->put(route('admin.packages.update', $package), [
+        'repository_url' => 'https://github.com/acme/renamed.git',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect($package->fresh()->sync_status)->toBe(SyncStatus::Pending);
+    Queue::assertPushed(SyncPackage::class, fn (SyncPackage $job): bool => $job->package->is($package));
+});
+
+it('puts a mirror package back to pending when a changed mirror save queues a sync', function () {
+    Queue::fake();
+    $admin = resyncOperator();
+    $group = Group::factory()->create(['organization_id' => $admin->organization_id]);
+    $source = MirrorSource::factory()->create(['organization_id' => $admin->organization_id, 'type' => PackageType::Composer]);
+    $package = Package::factory()->inOrgOf($group)->create([
+        'organization_id' => $admin->organization_id,
+        'type' => PackageType::Composer,
+        'source_mode' => PackageSourceMode::Mirror,
+        'mirror_source_id' => $source->id,
+        'mirror_name' => 'acme/old',
+        'repository_url' => null,
+        'sync_status' => SyncStatus::Failed,
+        'sync_error' => 'Paket bei der Quelle nicht gefunden.',
+    ]);
+
+    $this->actingAs($admin)->put(route('admin.packages.update', $package), [
+        'mirror_source_id' => $source->id,
+        'mirror_name' => 'acme/new',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $package->refresh();
+    expect($package->sync_status)->toBe(SyncStatus::Pending)
+        ->and($package->sync_error)->toBeNull();
+    Queue::assertPushed(SyncMirrorPackage::class, fn (SyncMirrorPackage $job): bool => $job->package->is($package));
+});
+
 it('refuses a publish-based package and queues nothing', function () {
     Queue::fake();
     $package = Package::factory()->create(['type' => PackageType::Npm, 'source_mode' => PackageSourceMode::Publish]);

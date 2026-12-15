@@ -1590,7 +1590,7 @@ class PackageController extends Controller
 
         // Re-sync git-sourced packages so a changed URL/token takes effect immediately.
         if ($package->isGitSourced() && $package->repository_url !== null) {
-            SyncPackage::dispatch($package);
+            $this->queueSync($package);
         }
 
         return back()->with('success', 'Paket aktualisiert.');
@@ -1629,7 +1629,7 @@ class PackageController extends Controller
         ]);
 
         if ($changed) {
-            SyncMirrorPackage::dispatch($package);
+            $this->queueSync($package);
         }
 
         return back()->with('success', 'Paket aktualisiert.');
@@ -1791,10 +1791,21 @@ class PackageController extends Controller
         // something to resync against, so only isPublishSourced() is refused.
         abort_if($package->isPublishSourced(), 409, 'Dieses Paket ist publish-basiert und kann nicht synchronisiert werden.');
 
-        // Back to pending before the job is queued: the page re-renders with this status, and
-        // only a non-terminal one re-arms its sync-status polling (usePackageSyncStatus). Left
-        // at the old `synced`/`failed`, the badge followed the new run only for a viewer who
-        // receives the broadcast. Every path of both jobs ends in Synced or Failed again.
+        $this->queueSync($package);
+
+        return back()->with('success', 'Synchronisierung wurde eingereiht.');
+    }
+
+    /**
+     * Queues a new sync run for a git- or mirror-sourced package, from the package page.
+     *
+     * Back to pending before the job is queued: the page re-renders with this status, and
+     * only a non-terminal one re-arms its sync-status polling (usePackageSyncStatus). Left at
+     * the old `synced`/`failed`, the badge followed the new run only for a viewer who receives
+     * the broadcast. Every path of both jobs ends in Synced or Failed again.
+     */
+    private function queueSync(Package $package): void
+    {
         $package->update(['sync_status' => SyncStatus::Pending, 'sync_error' => null]);
 
         if ($package->isMirrorSourced()) {
@@ -1802,8 +1813,6 @@ class PackageController extends Controller
         } else {
             SyncPackage::dispatch($package);
         }
-
-        return back()->with('success', 'Synchronisierung wurde eingereiht.');
     }
 
     /**

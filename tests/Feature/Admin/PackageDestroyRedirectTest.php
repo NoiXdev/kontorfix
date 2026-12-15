@@ -41,6 +41,19 @@ it('sends a delete from the index back to the same filters and page', function (
     expect(Package::find($package->id))->toBeNull();
 });
 
+it('falls back to back() when the request carries no Referer', function () {
+    $package = Package::factory()->create();
+
+    // No Referer and no previous URL in the session: url()->previous() is the app root, which
+    // is not the package page, so the redirect is back()'s own fallback.
+    $this->actingAs(destroyRedirectOperator())
+        ->delete("/admin/packages/{$package->id}")
+        ->assertRedirect(url('/'))
+        ->assertSessionHas('success', 'Paket gelöscht.');
+
+    expect(Package::find($package->id))->toBeNull();
+});
+
 it('still forbids deleting a foreign package from its page', function () {
     $orgA = Organization::factory()->create();
     $orgB = Organization::factory()->create();

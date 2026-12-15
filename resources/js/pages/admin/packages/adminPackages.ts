@@ -93,6 +93,11 @@ export function deletePackageDialog(name: string): {
     };
 }
 
+/** A delete keeps the scroll only when the answer is the same page (the index), not a new one. */
+export function keepsScrollAfterDelete(fromComponent: string, toComponent: string): boolean {
+    return fromComponent === toComponent;
+}
+
 export function syncedToast(name: string): string {
     return `${name} synchronisiert`;
 }
