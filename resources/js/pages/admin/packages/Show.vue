@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import ActivityTimeline from '@/components/kontorfix/ActivityTimeline.vue';
-import FlashToast from '@/components/kontorfix/FlashToast.vue';
 import ReadmeContent from '@/components/kontorfix/ReadmeContent.vue';
 import SharedBadge from '@/components/kontorfix/SharedBadge.vue';
 import StatusPill from '@/components/kontorfix/StatusPill.vue';
@@ -370,8 +369,6 @@ useOperatorChannel({
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-6 p-4">
-            <FlashToast />
-
             <div class="flex flex-col gap-3">
                 <div class="flex flex-wrap items-center gap-3">
                     <h1 class="font-mono text-2xl font-semibold">{{ props.package.name }}</h1>

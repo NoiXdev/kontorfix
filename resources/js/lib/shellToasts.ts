@@ -1,5 +1,5 @@
 /**
- * When the portal shows a flash message as a toast.
+ * When the console shell and the portal shell show a flash message as a toast.
  *
  * Only a server response delivers one: Inertia's `success` event on a visit, and the first paint of
  * a fresh load. A page restored from the browser history (Back/Forward) carries the old
@@ -38,15 +38,18 @@ export function deliverFlash(delivered: object | null, flash: FlashLike | null |
     return { delivered: flash, message: typeof text === 'string' && text !== '' ? text : null };
 }
 
+/** Which shell hosts the toasts: the console shows them on every page, the portal only on a portal page. */
+export type ToastAudience = 'console' | 'portal';
+
 /** The page props a visit response carries, as far as the toast needs them. */
-export interface PortalPageLike {
+export interface ShellPageLike {
     portal?: object | null;
     flash?: FlashLike | null;
 }
 
-/** A visit response: toasts only on a portal page, never on any other. */
-export function deliverVisit(delivered: object | null, props: PortalPageLike): FlashDelivery {
-    if (props.portal === null || props.portal === undefined) {
+/** A visit response: the console toasts on every page, the portal only where a portal is addressed. */
+export function deliverVisit(delivered: object | null, props: ShellPageLike, audience: ToastAudience): FlashDelivery {
+    if (audience === 'portal' && (props.portal === null || props.portal === undefined)) {
         return { delivered, message: null };
     }
 

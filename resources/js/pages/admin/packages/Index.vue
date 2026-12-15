@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import DataTable from '@/components/kontorfix/DataTable.vue';
-import FlashToast from '@/components/kontorfix/FlashToast.vue';
 import SharedBadge from '@/components/kontorfix/SharedBadge.vue';
 import StatusPill from '@/components/kontorfix/StatusPill.vue';
 import TypeBadge from '@/components/kontorfix/TypeBadge.vue';
@@ -170,8 +169,6 @@ const table = useTableState<PackageRow>({
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
-            <FlashToast />
-
             <div
                 v-if="liveHint"
                 class="fixed top-16 right-4 z-50 rounded-md border px-4 py-2 text-sm shadow-lg"

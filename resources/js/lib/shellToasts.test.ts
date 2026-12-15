@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deliverFlash, deliverVisit, mayDeliverFirstLoad } from './portalToasts';
+import { deliverFlash, deliverVisit, mayDeliverFirstLoad } from './shellToasts';
 
 describe('deliverFlash', () => {
     it('toasts a flash it has not delivered yet', () => {
@@ -33,17 +33,40 @@ describe('deliverFlash', () => {
 });
 
 describe('deliverVisit', () => {
-    it('toasts a flash on a portal page', () => {
+    it('toasts a flash on a portal page for the portal audience', () => {
         const flash = { success: 'Token ci-server erstellt.' };
 
-        expect(deliverVisit(null, { portal: {}, flash }).message).toBe('Token ci-server erstellt.');
+        expect(deliverVisit(null, { portal: {}, flash }, 'portal').message).toBe('Token ci-server erstellt.');
     });
 
-    it('shows nothing on a page without a portal, and keeps what was delivered', () => {
+    it('shows nothing on a page without a portal for the portal audience, and keeps what was delivered', () => {
         const before = {};
 
-        expect(deliverVisit(before, { portal: null, flash: { success: 'Gespeichert.' } })).toEqual({ delivered: before, message: null });
-        expect(deliverVisit(null, { flash: { success: 'Gespeichert.' } }).message).toBeNull();
+        expect(deliverVisit(before, { portal: null, flash: { success: 'Gespeichert.' } }, 'portal')).toEqual({
+            delivered: before,
+            message: null,
+        });
+        expect(deliverVisit(null, { flash: { success: 'Gespeichert.' } }, 'portal').message).toBeNull();
+    });
+
+    it('toasts a flash on a console page without a portal for the console audience', () => {
+        const flash = { success: 'Gespeichert.' };
+
+        expect(deliverVisit(null, { portal: null, flash }, 'console')).toEqual({ delivered: flash, message: 'Gespeichert.' });
+        expect(deliverVisit(null, { flash }, 'console').message).toBe('Gespeichert.');
+    });
+
+    it('toasts a flash on a portal page for the console audience too', () => {
+        const flash = { success: 'Token widerrufen.' };
+
+        expect(deliverVisit(null, { portal: {}, flash }, 'console').message).toBe('Token widerrufen.');
+    });
+
+    it('does not deliver the same console flash object twice', () => {
+        const flash = { success: 'Gespeichert.' };
+        const first = deliverVisit(null, { flash }, 'console');
+
+        expect(deliverVisit(first.delivered, { flash }, 'console').message).toBeNull();
     });
 });
 

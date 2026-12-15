@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import FlashToast from '@/components/kontorfix/FlashToast.vue';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -42,8 +41,6 @@ function destroy(policy: PolicyRow) {
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-6 p-4">
-            <FlashToast />
-
             <div class="flex items-start justify-between gap-4">
                 <div>
                     <h1 class="text-xl font-semibold">Aufbewahrungsrichtlinien</h1>

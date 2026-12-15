@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import DataTable from '@/components/kontorfix/DataTable.vue';
-import FlashToast from '@/components/kontorfix/FlashToast.vue';
 import { Button } from '@/components/ui/button';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -203,8 +202,6 @@ function destroyIncoming(id: string) {
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
-            <FlashToast />
-
             <!-- Reveal-once secret callout after creating/regenerating an incoming hook -->
             <div v-if="newSecret" class="rounded-xl border border-copper/30 bg-copper/10 p-4">
                 <p class="font-medium text-copper-hi">Secret erstellt — nur jetzt sichtbar</p>
@@ -388,11 +385,7 @@ function destroyIncoming(id: string) {
                                 </td>
                                 <td class="px-4 py-3">
                                     <ul v-if="webhook.recent_deliveries.length > 0" class="space-y-1">
-                                        <li
-                                            v-for="(delivery, idx) in webhook.recent_deliveries"
-                                            :key="idx"
-                                            class="flex items-center gap-2 text-xs"
-                                        >
+                                        <li v-for="(delivery, idx) in webhook.recent_deliveries" :key="idx" class="flex items-center gap-2 text-xs">
                                             <span
                                                 :class="
                                                     cn(

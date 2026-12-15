@@ -2,8 +2,8 @@
 import BrandLink from '@/components/kontorfix/BrandLink.vue';
 import ConsoleSearch from '@/components/kontorfix/ConsoleSearch.vue';
 import PortalBar from '@/components/kontorfix/PortalBar.vue';
-import PortalToasts from '@/components/kontorfix/PortalToasts.vue';
 import ScopeSwitcher from '@/components/kontorfix/ScopeSwitcher.vue';
+import ShellToasts from '@/components/kontorfix/ShellToasts.vue';
 import { toBreadcrumbs } from '@/lib/breadcrumbs';
 import { consoleFooterNav, consoleNav } from '@/lib/consoleNav';
 import { searchShortcutKeys } from '@/lib/consoleSearch';
@@ -139,21 +139,25 @@ function onUserSelect(id: string) {
                 <div class="min-w-0 flex-1">
                     <Breadcrumbs v-if="crumbs.length > 0" :items="crumbs" />
                 </div>
-                <ResultWindowTrigger label="Suchen" :keys="showKeys ? searchKeys : undefined" class="w-36 shrink-0 sm:w-60" @click="searchOpen = true" />
+                <ResultWindowTrigger
+                    label="Suchen"
+                    :keys="showKeys ? searchKeys : undefined"
+                    class="w-36 shrink-0 sm:w-60"
+                    @click="searchOpen = true"
+                />
             </header>
 
             <!-- The content column is the scroller. Inertia saves and restores `scroll-region` elements for
                  preserveScroll visits and Back/Forward. The shell sits inside each page (via AppLayout), so it
                  remounts on every visit Inertia re-keys the page for, i.e. every one without preserveState. -->
             <main scroll-region class="min-h-0 flex-1 overflow-y-auto">
-                <!-- The portal pages' area bar and toasts, only where a portal is addressed. Admin pages
-                     keep their own FlashToast. -->
+                <!-- The portal pages' area bar, only where a portal is addressed. -->
                 <PortalBar v-if="page.props.portal" />
                 <slot />
             </main>
         </div>
 
-        <PortalToasts v-if="page.props.portal" />
+        <ShellToasts audience="console" />
         <ConsoleSearch v-model:open="searchOpen" />
     </div>
 </template>

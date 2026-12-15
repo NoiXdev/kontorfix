@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import DataTable from '@/components/kontorfix/DataTable.vue';
-import FlashToast from '@/components/kontorfix/FlashToast.vue';
 import { Button } from '@/components/ui/button';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useTableState, type ColumnDef } from '@/composables/useTableState';
@@ -120,8 +119,6 @@ const badgeClasses = (on: boolean) =>
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
-            <FlashToast />
-
             <div class="flex items-center justify-between">
                 <h1 class="text-xl font-semibold">OIDC-Provider</h1>
                 <Button as-child>

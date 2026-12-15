@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import FlashToast from '@/components/kontorfix/FlashToast.vue';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -63,22 +62,22 @@ function apply() {
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-6 p-4">
-            <FlashToast />
-
             <div class="flex items-start justify-between gap-4">
                 <div>
                     <h1 class="text-xl font-semibold">Probelauf: {{ props.policy.name }}</h1>
                     <p class="text-sm text-muted-foreground">{{ DRY_RUN_EXPLANATION }}</p>
                     <p class="text-sm text-muted-foreground">{{ DRY_RUN_EXCLUDES_INLINE_NOTE }}</p>
                 </div>
-                <Button variant="destructive" :disabled="props.totals.removed === 0" @click="confirmOpen = true">
-                    Jetzt anwenden
-                </Button>
+                <Button variant="destructive" :disabled="props.totals.removed === 0" @click="confirmOpen = true"> Jetzt anwenden </Button>
             </div>
 
             <div class="flex gap-6 rounded-xl border border-sidebar-border/70 p-4 text-sm dark:border-sidebar-border">
-                <div><span class="font-semibold">{{ props.totals.removed }}</span> Tag(s) würden entfernt</div>
-                <div><span class="font-semibold">{{ props.totals.kept }}</span> bleiben erhalten</div>
+                <div>
+                    <span class="font-semibold">{{ props.totals.removed }}</span> Tag(s) würden entfernt
+                </div>
+                <div>
+                    <span class="font-semibold">{{ props.totals.kept }}</span> bleiben erhalten
+                </div>
                 <div class="text-muted-foreground">{{ props.packages_evaluated }} Repository/Repositories ausgewertet</div>
             </div>
 
@@ -91,7 +90,10 @@ function apply() {
                 ausgewertet. Der echte Lauf erfasst alle.
             </div>
 
-            <div v-if="props.reports.length === 0" class="rounded-xl border border-sidebar-border/70 p-6 text-sm text-muted-foreground dark:border-sidebar-border">
+            <div
+                v-if="props.reports.length === 0"
+                class="rounded-xl border border-sidebar-border/70 p-6 text-sm text-muted-foreground dark:border-sidebar-border"
+            >
                 Kein Repository fällt unter diese Richtlinie.
             </div>
 
@@ -114,7 +116,11 @@ function apply() {
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="tag in report.tags" :key="tag.name" class="border-b border-sidebar-border/40 last:border-b-0 dark:border-sidebar-border/40">
+                        <tr
+                            v-for="tag in report.tags"
+                            :key="tag.name"
+                            class="border-b border-sidebar-border/40 last:border-b-0 dark:border-sidebar-border/40"
+                        >
                             <td class="px-4 py-2 font-mono">{{ tag.name }}</td>
                             <td class="px-4 py-2 text-muted-foreground">{{ tag.pushed_at ?? '—' }}</td>
                             <td class="px-4 py-2">

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import CustomerHeader from '@/components/kontorfix/CustomerHeader.vue';
-import PortalToasts from '@/components/kontorfix/PortalToasts.vue';
+import ShellToasts from '@/components/kontorfix/ShellToasts.vue';
 import type { BreadcrumbItemType, SharedData } from '@/types';
 import { usePage } from '@inertiajs/vue3';
 import { FrameCentred } from '@noix-dev/brix-vue';
@@ -32,6 +32,6 @@ const portal = computed(() => page.props.portal ?? null);
         <main>
             <slot />
         </main>
-        <PortalToasts v-if="portal" />
+        <ShellToasts v-if="portal" audience="portal" />
     </FrameCentred>
 </template>

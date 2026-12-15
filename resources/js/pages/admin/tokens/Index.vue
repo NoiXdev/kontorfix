@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import DataTable from '@/components/kontorfix/DataTable.vue';
-import FlashToast from '@/components/kontorfix/FlashToast.vue';
 import { Button } from '@/components/ui/button';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useTableState, type ColumnDef } from '@/composables/useTableState';
@@ -131,8 +130,6 @@ function destroyToken(id: string) {
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
-            <FlashToast />
-
             <div v-if="showTokenCallout" class="rounded-xl border border-copper/30 bg-copper/10 p-4">
                 <div class="flex items-start justify-between gap-4">
                     <div class="min-w-0 flex-1 space-y-2">
@@ -188,11 +185,7 @@ function destroyToken(id: string) {
                 </template>
 
                 <template #default="{ rows }">
-                    <tr
-                        v-for="token in rows"
-                        :key="token.id"
-                        class="border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border"
-                    >
+                    <tr v-for="token in rows" :key="token.id" class="border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border">
                         <td class="px-4 py-3 font-mono">{{ token.name }}</td>
                         <td class="px-4 py-3">{{ token.organization ?? '—' }}</td>
                         <td class="px-4 py-3 text-muted-foreground">{{ token.group ?? 'Alle Gruppen' }}</td>

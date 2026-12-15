@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import InputError from '@/components/InputError.vue';
 import DataTable from '@/components/kontorfix/DataTable.vue';
-import FlashToast from '@/components/kontorfix/FlashToast.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -148,8 +147,6 @@ function roleLabel(role: string) {
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
-            <FlashToast />
-
             <div>
                 <h1 class="text-xl font-semibold">Robots</h1>
                 <p class="mt-1 text-sm text-muted-foreground">Maschinen-/Service-Accounts für die REST-API — melden sich nur per API-Key an.</p>

@@ -9,10 +9,16 @@ it('marks the content column as an Inertia scroll region', () => {
     expect(source).toMatch(/<main[^>]*\sscroll-region[\s>]/);
 });
 
-it('mounts the portal bar and the portal toasts only where a portal is addressed', () => {
-    // Admin pages keep their own FlashToast, so a toast host here would double their messages.
+it('mounts the portal bar only where a portal is addressed', () => {
     expect(source).toMatch(/<PortalBar\s+v-if="page\.props\.portal"\s*\/>/);
-    expect(source).toMatch(/<PortalToasts\s+v-if="page\.props\.portal"\s*\/>/);
+});
+
+it('mounts the toasts on every console page, without a portal condition', () => {
+    // The group 4 rule toasted only where a portal is addressed, because the admin pages mounted
+    // their own flash toast. Those are gone, so the shell toasts every page.
+    expect(source).toMatch(/<ShellToasts\s+audience="console"\s*\/>/);
+    expect(source).not.toMatch(/<ShellToasts[^>]*v-if/);
+    expect(source).not.toContain('FlashToast');
 });
 
 it('puts the portal bar inside the scroll region, above the page', () => {

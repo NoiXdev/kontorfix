@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import InputError from '@/components/InputError.vue';
-import FlashToast from '@/components/kontorfix/FlashToast.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -165,8 +164,6 @@ function runPreview() {
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-6 p-4">
-            <FlashToast />
-
             <div>
                 <h1 class="text-xl font-semibold">{{ props.policy ? 'Richtlinie bearbeiten' : 'Neue Richtlinie' }}</h1>
                 <p class="text-sm text-muted-foreground">

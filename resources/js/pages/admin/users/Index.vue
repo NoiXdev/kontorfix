@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import DataTable from '@/components/kontorfix/DataTable.vue';
-import FlashToast from '@/components/kontorfix/FlashToast.vue';
 import { Button } from '@/components/ui/button';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useTableState, type ColumnDef } from '@/composables/useTableState';
@@ -102,8 +101,6 @@ function destroyUser(id: string) {
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
-            <FlashToast />
-
             <div class="flex items-center justify-between">
                 <h1 class="text-xl font-semibold">Nutzer</h1>
                 <Button as-child>
@@ -133,11 +130,7 @@ function destroyUser(id: string) {
                 </template>
 
                 <template #default="{ rows }">
-                    <tr
-                        v-for="user in rows"
-                        :key="user.id"
-                        class="border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border"
-                    >
+                    <tr v-for="user in rows" :key="user.id" class="border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border">
                         <td class="px-4 py-3 font-medium">
                             <span class="flex items-center gap-2">
                                 {{ user.name }}
