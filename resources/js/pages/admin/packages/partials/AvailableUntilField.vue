@@ -23,17 +23,24 @@ import { OPEN_END_LABEL } from './lizenzEditor';
  * switch). A `role="group"` wrapper takes the field's name from the label and its description
  * from the error, so the toggle, the one control drawn then, is announced inside „Verfügbar
  * bis“. While the date input is drawn, the label and `attrs` name it as before.
+ *
+ * `openEndLabel` names the open end where a host has its own word for it: the registry page
+ * calls an assignment without a date „unbefristet“ in its table, so its switch says the same.
  */
-const props = defineProps<{
-    modelValue: string;
-    id: string;
-    label: string;
-    error?: string;
-}>();
+const props = withDefaults(
+    defineProps<{
+        modelValue: string;
+        id: string;
+        label: string;
+        error?: string;
+        openEndLabel?: string;
+    }>(),
+    { error: undefined, openEndLabel: OPEN_END_LABEL },
+);
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
 
-provideUiLabels(() => ({ ...de, dateToday: OPEN_END_LABEL }));
+provideUiLabels(() => ({ ...de, dateToday: props.openEndLabel }));
 
 const openEnd = ref(props.modelValue === '');
 
@@ -62,7 +69,7 @@ function setOpenEnd(value: boolean) {
                 class="max-w-xs"
                 :model-value="props.modelValue"
                 :open-end="openEnd"
-                :open-end-label="OPEN_END_LABEL"
+                :open-end-label="props.openEndLabel"
                 @update:model-value="emit('update:modelValue', $event)"
                 @update:open-end="setOpenEnd"
             />

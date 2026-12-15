@@ -295,3 +295,99 @@ export function immediateWithdrawalNote(holding: NameHolding): string {
         `die Auslieferung zu beenden. ${releaseSentence(holding)}`
     );
 }
+
+/*
+ * The Pakete tab of the registry page (V41, V42): its template words, which refusal shows
+ * where, and the question before a package leaves the registry.
+ */
+
+/** The words of the Pakete tab that are not one of the sentences above. */
+export const PACKAGES_TAB_COPY = {
+    assignHeading: 'Pakete zuweisen',
+    assignLead: 'Vorhandenes Paket suchen oder direkt neu anlegen, dann dieser Registry hinzufügen.',
+    columns: { name: 'Name', type: 'Typ', status: 'Status', availability: 'Verfügbarkeit' },
+    empty: 'Noch keine Pakete in dieser Registry.',
+    managedElsewhere: 'Von der Eigentümer-Organisation verwaltet',
+    detachLabel: 'Paket aus Registry entfernen',
+    untilLabel: 'Verfügbar bis',
+    // The table's own word for an assignment without a date, so the switch and the chip agree.
+    openEnd: availabilityLabel({ state: 'permanent', day: null }),
+    save: 'Speichern',
+    cancel: 'Abbrechen',
+} as const;
+
+/** The assign button: plain while nothing is picked, then how many packages it adds. */
+export function addPackagesLabel(count: number): string {
+    return count > 0 ? `${count} Paket(e) hinzufügen` : 'Hinzufügen';
+}
+
+/** The name of a row's availability button, which names the package it edits. */
+export function editAvailabilityLabel(name: string): string {
+    return `Verfügbarkeit von ${name} bearbeiten`;
+}
+
+/**
+ * Why an attach was refused, for the danger callout under the assign box.
+ *
+ * Two guards refuse an attach: the shared-assignment guard (a shadowed name, keyed
+ * `package_ids`) and the licence check (keyed `version_min`). The first is the one an
+ * operator can act on in the picker, so it is read first.
+ */
+export function attachErrorMessage(errors: Record<string, string>): string | null {
+    return errors.package_ids ?? errors.version_min ?? null;
+}
+
+/**
+ * The refusals of the availability editor, for the row that was submitted and no other.
+ *
+ * The error bag is page-wide, so without `submittedId` a refusal on one assignment would still
+ * be showing in the editor of the next row the operator opens, against a package it says
+ * nothing about.
+ *
+ * The collision guard keys its refusal `package_ids`, the key every writer of this pivot uses.
+ * Its own text names the conflict and the remedy but not what was refused, which on the attach
+ * path is obvious and here is not, so one sentence of context goes in front. The licence bound
+ * (`version_min`) needs none: it names the licence itself.
+ */
+export function editorErrors(errors: Record<string, string>, submittedId: string | null, rowId: string): string[] {
+    if (submittedId === null || submittedId !== rowId) {
+        return [];
+    }
+
+    const messages: string[] = [];
+    if (errors.available_until !== undefined) {
+        messages.push(errors.available_until);
+    }
+    if (errors.package_ids !== undefined) {
+        messages.push(`Die Verfügbarkeit der Zuweisung kann nicht geändert werden: ${errors.package_ids}`);
+    }
+    if (errors.version_min !== undefined) {
+        messages.push(errors.version_min);
+    }
+
+    return messages;
+}
+
+/** Where only the assignment holds the name, removing it is what frees it. */
+const FREED_BY_DETACHING = 'Erst danach ist der Name frei: Anfragen gehen dann wieder an den Upstream.';
+
+/**
+ * The question before a package leaves this registry (V42).
+ *
+ * The warning turns on the same question as every note above: would detaching release the
+ * name? Where the registry's organization holds it, the answer is no, and the dialog says so
+ * with the notes' own sentence rather than promising a free name.
+ */
+export function detachDialog(
+    name: string,
+    holding: NameHolding,
+): { title: string; subject: string; description: string; warning: string; confirmLabel: string; cancelLabel: string } {
+    return {
+        title: 'Paket aus der Registry entfernen?',
+        subject: name,
+        description: 'Die Registry liefert das Paket danach nicht mehr aus. Das Paket selbst bleibt erhalten.',
+        warning: holding.ownedByRegistryOrg ? heldByOrganization(holding) : FREED_BY_DETACHING,
+        confirmLabel: 'Entfernen',
+        cancelLabel: 'Abbrechen',
+    };
+}

@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
+    addPackagesLabel,
+    attachErrorMessage,
     availabilityLabel,
     availabilityNote,
     availabilityOf,
+    detachDialog,
+    editAvailabilityLabel,
+    editorErrors,
     endsImmediately,
     expiryConsequence,
     formatDay,
     immediateWithdrawalNote,
+    PACKAGES_TAB_COPY,
     type NameHolding,
 } from './packageAssignment';
 
@@ -271,5 +277,97 @@ describe('immediateWithdrawalNote', () => {
     it('does not offer detaching as a release path for an own package', () => {
         expect(immediateWithdrawalNote(OWN)).not.toContain('um den Namen freizugeben');
         expect(immediateWithdrawalNote(OWN)).toContain('gibt ihn nicht frei');
+    });
+});
+
+describe('attachErrorMessage', () => {
+    it('shows the guard refusal keyed package_ids first', () => {
+        expect(attachErrorMessage({ package_ids: 'Name belegt.', version_min: 'Lizenz abgelaufen.' })).toBe('Name belegt.');
+    });
+
+    it('falls back to the licence refusal keyed version_min', () => {
+        expect(attachErrorMessage({ version_min: 'Lizenz abgelaufen.' })).toBe('Lizenz abgelaufen.');
+    });
+
+    it('is null when the attach was not refused', () => {
+        expect(attachErrorMessage({})).toBeNull();
+        // A refusal of the availability editor is not the assign box's to show.
+        expect(attachErrorMessage({ available_until: 'Kein gültiges Datum.' })).toBeNull();
+    });
+});
+
+describe('editorErrors', () => {
+    const errors = { available_until: 'Kein gültiges Datum.', package_ids: 'Name belegt.', version_min: 'Lizenz endet.' };
+
+    it('reads the date, then the collision with its context, then the licence bound', () => {
+        expect(editorErrors(errors, 'a', 'a')).toEqual([
+            'Kein gültiges Datum.',
+            'Die Verfügbarkeit der Zuweisung kann nicht geändert werden: Name belegt.',
+            'Lizenz endet.',
+        ]);
+    });
+
+    it('leaves out the keys that are not there', () => {
+        expect(editorErrors({ version_min: 'Lizenz endet.' }, 'a', 'a')).toEqual(['Lizenz endet.']);
+        expect(editorErrors({}, 'a', 'a')).toEqual([]);
+    });
+
+    it('says nothing on a row that was not the one submitted', () => {
+        // The error bag is page-wide; another row's refusal is not this row's.
+        expect(editorErrors(errors, 'a', 'b')).toEqual([]);
+        expect(editorErrors(errors, null, 'b')).toEqual([]);
+    });
+});
+
+describe('detachDialog', () => {
+    it('asks about the registry, names the package and keeps the package itself', () => {
+        const words = detachDialog('@acme/ui', SHARED_ELSEWHERE);
+        expect(words.title).toBe('Paket aus der Registry entfernen?');
+        expect(words.subject).toBe('@acme/ui');
+        expect(words.description).toBe('Die Registry liefert das Paket danach nicht mehr aus. Das Paket selbst bleibt erhalten.');
+        expect(words.confirmLabel).toBe('Entfernen');
+        expect(words.cancelLabel).toBe('Abbrechen');
+    });
+
+    it('says only the removal frees the name where the assignment holds it', () => {
+        expect(detachDialog('@acme/ui', SHARED_ELSEWHERE).warning).toBe('Erst danach ist der Name frei: Anfragen gehen dann wieder an den Upstream.');
+    });
+
+    it('does not promise a free name where the organization holds it', () => {
+        // Removing would release nothing here; the dialog says so with the notes' own sentence.
+        const warning = detachDialog('acme/kern', OWN).warning;
+        expect(warning).toContain('gibt ihn nicht frei');
+        expect(warning).toContain('Composer-Paket');
+        expect(expiryConsequence(OWN)).toContain(warning);
+        expect(detachDialog('shared_lib', OWN_PYTHON).warning).toContain('Shared_Lib und shared-lib sind derselbe Name');
+    });
+});
+
+describe('the Pakete tab copy', () => {
+    it('keeps the assign box words', () => {
+        expect(PACKAGES_TAB_COPY.assignHeading).toBe('Pakete zuweisen');
+        expect(PACKAGES_TAB_COPY.assignLead).toBe('Vorhandenes Paket suchen oder direkt neu anlegen, dann dieser Registry hinzufügen.');
+        expect(addPackagesLabel(0)).toBe('Hinzufügen');
+        expect(addPackagesLabel(2)).toBe('2 Paket(e) hinzufügen');
+    });
+
+    it("keeps the table words and the actions' names", () => {
+        expect(PACKAGES_TAB_COPY.columns).toEqual({ name: 'Name', type: 'Typ', status: 'Status', availability: 'Verfügbarkeit' });
+        expect(PACKAGES_TAB_COPY.empty).toBe('Noch keine Pakete in dieser Registry.');
+        expect(PACKAGES_TAB_COPY.managedElsewhere).toBe('Von der Eigentümer-Organisation verwaltet');
+        expect(PACKAGES_TAB_COPY.detachLabel).toBe('Paket aus Registry entfernen');
+        expect(editAvailabilityLabel('acme/kern')).toBe('Verfügbarkeit von acme/kern bearbeiten');
+    });
+
+    it('labels the date field and its open end', () => {
+        expect(PACKAGES_TAB_COPY.untilLabel).toBe('Verfügbar bis');
+        // The open end is the table's own word for an assignment without a date.
+        expect(PACKAGES_TAB_COPY.openEnd).toBe(availabilityLabel({ state: 'permanent', day: null }));
+        expect(PACKAGES_TAB_COPY.save).toBe('Speichern');
+        expect(PACKAGES_TAB_COPY.cancel).toBe('Abbrechen');
+    });
+
+    it('says Registry, never Gruppe', () => {
+        expect(JSON.stringify(PACKAGES_TAB_COPY)).not.toContain('Gruppe');
     });
 });
