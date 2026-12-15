@@ -38,3 +38,11 @@
        on --destructive in both modes. */
     --color-destructive-foreground: var(--primary-foreground);
 }
+
+/* The customer header's tabs read verdigris, the portal's second brand colour. brix Tabs draws the
+   active underline in --primary and the active label in --primary-on-wash, so both are set here,
+   on the wrapper only: the label takes the deeper rung that clears 4.5:1 in light mode. */
+.kfx-portal-tabs {
+    --primary: var(--brand-alt);
+    --primary-on-wash: var(--kf-verdigris-text);
+}

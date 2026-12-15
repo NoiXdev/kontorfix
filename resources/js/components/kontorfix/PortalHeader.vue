@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { SearchableSelect } from '@/components/ui/searchable-select';
+import { useShell } from '@/lib/shell';
 import { type SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import { offersSwitcher, operatorBannerNote, portalAreaLinks, switcherOptions } from './portalHeader';
 
 const page = usePage<SharedData>();
+
+// The customer shell's own header carries the areas, the switcher and the notice, so there this
+// component draws nothing.
+const shell = useShell();
 
 // Null on every request that addresses no portal. The four portal pages all render behind
 // ResolvePortalContext, so it is never null where this component is mounted — but the prop
@@ -38,7 +43,7 @@ function visit(slug: string) {
 </script>
 
 <template>
-    <div v-if="portal" class="flex flex-col gap-4">
+    <div v-if="portal && shell !== 'customer'" class="flex flex-col gap-4">
         <div v-if="portal.viewing_as_operator" class="rounded-lg border border-copper/40 bg-copper/10 px-4 py-3 text-sm text-copper-hi">
             {{ operatorBannerNote(portal.organization.name) }}
         </div>
