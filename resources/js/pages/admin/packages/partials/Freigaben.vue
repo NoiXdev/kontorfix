@@ -383,7 +383,7 @@ const majorOptions = computed(() => props.majorLines.map((major) => ({ value: ma
                     {{ FREIGABEN_COPY.noAssignments }}
                 </p>
 
-                <Table v-for="org in grouped" :key="org.organization_id" class="min-w-[36rem] table-fixed">
+                <Table v-for="org in grouped" :key="org.organization_id" :class="[offersBounds ? 'min-w-[50rem]' : 'min-w-[36rem]', 'table-fixed']">
                     <colgroup>
                         <col v-for="(width, index) in columnWidths" :key="index" :class="width" />
                     </colgroup>
@@ -484,7 +484,7 @@ const majorOptions = computed(() => props.majorLines.map((major) => ({ value: ma
                 >
                     {{ FREIGABEN_COPY.nothingLicensable }}
                 </p>
-                <Table v-else-if="props.organizationLicences.length > 0" class="min-w-[36rem] table-fixed">
+                <Table v-else-if="props.organizationLicences.length > 0" :class="[offersBounds ? 'min-w-[50rem]' : 'min-w-[36rem]', 'table-fixed']">
                     <colgroup>
                         <col v-for="(width, index) in columnWidths" :key="index" :class="width" />
                     </colgroup>

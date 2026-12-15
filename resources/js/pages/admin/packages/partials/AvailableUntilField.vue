@@ -56,7 +56,7 @@ function setOpenEnd(value: boolean) {
 
 <template>
     <FormField v-slot="{ attrs }" :id="props.id" :label="props.label" :error="props.error">
-        <div role="group" :aria-labelledby="`${props.id}-label`" :aria-describedby="props.error ? `${props.id}-error` : undefined">
+        <div role="group" :aria-labelledby="`${props.id}-label`" :aria-describedby="props.error && openEnd ? `${props.id}-error` : undefined">
             <UntilDatePicker
                 v-bind="attrs"
                 class="max-w-xs"
