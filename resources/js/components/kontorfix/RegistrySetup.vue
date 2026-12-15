@@ -17,7 +17,7 @@ import {
     SelectValue,
 } from '@noix-dev/brix-vue';
 import { Plus } from 'lucide-vue-next';
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { type ParameterValue, type RouteList } from 'ziggy-js';
 import { dockerDomainNote, dockerOrgSetupSnippet, dockerSetupSnippet, dockerStepTitle, type OrgDockerGroup, type SetupAudience } from './dockerSetup';
 import {
@@ -152,6 +152,24 @@ const plainTextToken = computed(() => page.props.flash?.plainTextToken ?? null);
 
 // One ref on purpose: a later control outside this box (V19) opens the same form by setting it.
 const showCreate = ref((props.personalTokens?.length ?? 0) === 0);
+const createForm = ref<HTMLFormElement | null>(null);
+
+/**
+ * V19: opens the create form from outside this box (the org tokens table's own button), scrolls it
+ * into view and puts the focus in its Name field. A no-op for a viewer who may not mint.
+ */
+async function openCreate() {
+    if (!props.mayMint) {
+        return;
+    }
+
+    showCreate.value = true;
+    await nextTick();
+    createForm.value?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    document.getElementById('setup_token_name')?.focus({ preventScroll: true });
+}
+
+defineExpose({ openCreate });
 
 // V16: kept beside the form rather than in it, so „Nie“ posts exactly the payload it always
 // did and only a chosen expiry adds `expires_at`.
@@ -368,6 +386,7 @@ function onChooserChange(value: unknown) {
 
             <form
                 v-if="mayMint && showCreate"
+                ref="createForm"
                 class="mt-4 flex flex-wrap items-end gap-3 border-t border-dashed border-border pt-4"
                 @submit.prevent="createAndInsert"
             >
