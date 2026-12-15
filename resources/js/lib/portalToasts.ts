@@ -1,11 +1,16 @@
 /**
  * When the portal shows a flash message as a toast.
  *
+ * Only a server response delivers one: Inertia's `success` event on a visit, and the first paint of
+ * a fresh load. A page restored from the browser history (Back/Forward) carries the old
+ * `flash.success` text in its props, since Inertia empties only the top-level `flash` of the history
+ * entry, so it must never toast again; `success` does not fire for it, and the first load is skipped
+ * when the browser reports a back/forward navigation.
+ *
  * Inertia replaces the shared `flash` object on every response and keeps the same object across a
- * partial reload that does not carry it. So the object's identity is the visit: a new object is a
- * new delivery (even with the same text twice in a row), the same object is a re-render or an
- * echoed partial reload and shows nothing. The shell remounts on each visit, so the last delivered
- * object is held by the caller at module level, not per component.
+ * partial reload that does not carry it. So the object's identity is the delivery: a new object is a
+ * new delivery (even with the same text twice in a row), the same object shows nothing. The caller
+ * holds the last delivered object at module level, because the shell may remount between visits.
  */
 
 export interface FlashLike {
@@ -31,4 +36,27 @@ export function deliverFlash(delivered: object | null, flash: FlashLike | null |
     const text = flash.success;
 
     return { delivered: flash, message: typeof text === 'string' && text !== '' ? text : null };
+}
+
+/** The page props a visit response carries, as far as the toast needs them. */
+export interface PortalPageLike {
+    portal?: object | null;
+    flash?: FlashLike | null;
+}
+
+/** A visit response: toasts only on a portal page, never on any other. */
+export function deliverVisit(delivered: object | null, props: PortalPageLike): FlashDelivery {
+    if (props.portal === null || props.portal === undefined) {
+        return { delivered, message: null };
+    }
+
+    return deliverFlash(delivered, props.flash);
+}
+
+/**
+ * Whether the first paint's flash may toast: not when the document was loaded by Back/Forward,
+ * where the props come from the history entry and the text was shown before.
+ */
+export function mayDeliverFirstLoad(navigationType: string | undefined): boolean {
+    return navigationType !== 'back_forward';
 }

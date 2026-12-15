@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deliverFlash } from './portalToasts';
+import { deliverFlash, deliverVisit, mayDeliverFirstLoad } from './portalToasts';
 
 describe('deliverFlash', () => {
     it('toasts a flash it has not delivered yet', () => {
@@ -29,5 +29,31 @@ describe('deliverFlash', () => {
         expect(deliverFlash(null, empty)).toEqual({ delivered: empty, message: null });
         expect(deliverFlash(null, { success: '' }).message).toBeNull();
         expect(deliverFlash(null, undefined)).toEqual({ delivered: null, message: null });
+    });
+});
+
+describe('deliverVisit', () => {
+    it('toasts a flash on a portal page', () => {
+        const flash = { success: 'Token ci-server erstellt.' };
+
+        expect(deliverVisit(null, { portal: {}, flash }).message).toBe('Token ci-server erstellt.');
+    });
+
+    it('shows nothing on a page without a portal, and keeps what was delivered', () => {
+        const before = {};
+
+        expect(deliverVisit(before, { portal: null, flash: { success: 'Gespeichert.' } })).toEqual({ delivered: before, message: null });
+        expect(deliverVisit(null, { flash: { success: 'Gespeichert.' } }).message).toBeNull();
+    });
+});
+
+describe('history restore', () => {
+    it('is not a delivery: a restored page never reaches deliverVisit, and a back/forward load is skipped', () => {
+        // Back/Forward fires no `success` event, so the history entry's old text (a new object
+        // after structured clone) is never offered; the only other way in is the first load.
+        expect(mayDeliverFirstLoad('back_forward')).toBe(false);
+        expect(mayDeliverFirstLoad('navigate')).toBe(true);
+        expect(mayDeliverFirstLoad('reload')).toBe(true);
+        expect(mayDeliverFirstLoad(undefined)).toBe(true);
     });
 });

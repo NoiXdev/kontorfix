@@ -14,8 +14,8 @@ const portal = computed(() => page.props.portal ?? null);
 </script>
 
 <template>
-    <div v-if="portal">
-        <Callout v-if="portal.viewing_as_operator" tone="info" class="mx-4 mt-4">
+    <div v-if="portal" class="pt-4">
+        <Callout v-if="portal.viewing_as_operator" tone="info" class="mx-4 mb-4">
             {{ operatorBannerNote(portal.organization.name) }}
         </Callout>
         <div class="flex items-end justify-between gap-3 border-b border-border px-4">

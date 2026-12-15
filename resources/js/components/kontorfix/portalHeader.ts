@@ -25,7 +25,7 @@ export function operatorBannerNote(organizationName: string): string {
     return `Sie sehen das Portal von ${organizationName} als Betreiber. Diese Ansicht zeigt die Inhalte des Kunden; Tokens können Sie hier nicht erstellen.`;
 }
 
-/** One row of the switcher, in SearchableSelect's option shape. */
+/** One row of the switcher, in the brix SearchSelect's option shape. */
 export interface SwitcherOption {
     value: string;
     label: string;
@@ -89,7 +89,7 @@ export interface PortalAreaLink {
  * IN THE HEADER rather than on the package list, because an area is not a row on another
  * area's page. The sidebar cannot hold it: it renders application-wide with no organization in
  * hand, which is why both of its portal entries point at `portal.home` and resolve the viewer's
- * own. The header is mounted by every portal page, so the entry point survives whatever the
+ * own. The portal bar and the customer header carry it on every portal page, so the entry point survives whatever the
  * landing page becomes next.
  *
  * The hrefs are the server's (`portal.areas`), never assembled here — see the comment on that
