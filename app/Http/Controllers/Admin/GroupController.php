@@ -64,13 +64,16 @@ class GroupController extends Controller
 
         // Only registries of organizations the user may administer (and within the
         // active sidebar scope). A super-admin's scope spans every organization.
+        $groups = $this->scopeGroupQuery(
+            // `slug` alongside `name`: see show() below — a column-restricted eager
+            // load that omits it yields a null slug rather than an error, so any URL
+            // built from this payload would silently come out as /r//{groupSlug}.
+            Group::withCount('packages')->with(['domains:id,group_id,hostname', 'organization:id,name,slug'])
+        )->orderBy('name')->get();
+        $sharedLocked = $this->sharedLockedCounts($groups);
+
         return Inertia::render('admin/groups/Index', [
-            'groups' => $this->scopeGroupQuery(
-                // `slug` alongside `name`: see show() below — a column-restricted eager
-                // load that omits it yields a null slug rather than an error, so any URL
-                // built from this payload would silently come out as /r//{groupSlug}.
-                Group::withCount('packages')->with(['domains:id,group_id,hostname', 'organization:id,name,slug'])
-            )->orderBy('name')->get()
+            'groups' => $groups
                 ->map(fn (Group $g) => [
                     'id' => $g->id,
                     'name' => $g->name,
@@ -81,6 +84,9 @@ class GroupController extends Controller
                     'public' => $g->public,
                     'portal_enabled' => $g->portal_enabled,
                     'packages_count' => $g->packages_count,
+                    // How many of this registry's assignments the viewer may not detach —
+                    // the delete dialog turns it into a refusal before the 403 would.
+                    'shared_locked_count' => $sharedLocked[$g->id] ?? 0,
                     'domains' => $g->domains->pluck('hostname'),
                     'organization' => $g->organization?->name,
                     'organization_id' => $g->organization_id,
@@ -112,6 +118,36 @@ class GroupController extends Controller
         ]);
     }
 
+    /**
+     * Per registry, the assignments the viewer may not shrink: the same set
+     * assertSharedAssignmentsUnchanged() compares, {@see unmanageableSharedPackageIds()}.
+     *
+     * Two queries for the whole page, whatever the row count: every pivot row of the listed
+     * registries (lapsed ones included, as currentAssignmentIds() does), then one pass of the
+     * guard's own predicate over the union of their package ids. Nothing is locked for a
+     * caller who administers every organization.
+     *
+     * @param  Collection<int, Group>  $groups
+     * @return array<string, int> registry id => locked assignments (absent means none)
+     */
+    private function sharedLockedCounts(Collection $groups): array
+    {
+        if ($groups->isEmpty() || $this->administersEveryOrganization()) {
+            return [];
+        }
+
+        $pairs = GroupPackage::whereIn('group_id', $groups->pluck('id')->all())->get(['group_id', 'package_id']);
+        $locked = array_flip($this->unmanageableSharedPackageIds(
+            $pairs->pluck('package_id')->unique()->map(fn (mixed $id): string => (string) $id)->values()->all(),
+            $this->administeredOrganizationIds(),
+        ));
+
+        return $pairs
+            ->filter(fn (GroupPackage $row): bool => isset($locked[(string) $row->package_id]))
+            ->countBy(fn (GroupPackage $row): string => (string) $row->group_id)
+            ->all();
+    }
+
     public function show(Group $group, SetupSnippetBuilder $snippets, RegistryUrl $url, RegistryTypeService $types): Response
     {
         $this->assertAdministersGroupInScope($group);
@@ -120,7 +156,7 @@ class GroupController extends Controller
         // address the registry as /r/{orgSlug}/{groupSlug} via RegistryUrl. `portal_enabled`
         // for the hint under the "Im Kundenportal anzeigen" switch below — the org is fixed
         // here (this group's own), so a single boolean answers it.
-        $group->load(['organization:id,name,slug,portal_enabled', 'domains:id,group_id,hostname', 'upstreams', 'tokens']);
+        $group->load(['organization:id,name,slug,portal_enabled', 'domains:id,group_id,hostname', 'upstreams']);
 
         return Inertia::render('admin/groups/Show', [
             'group' => [
@@ -167,7 +203,15 @@ class GroupController extends Controller
             'today' => now()->toDateString(),
             'domains' => $group->domains->map(fn (Domain $d) => ['id' => $d->id, 'hostname' => $d->hostname]),
             'upstreams' => $group->upstreams->map(fn (Upstream $u) => ['id' => $u->id, 'type' => $u->type->value, 'url' => CredentialUrl::redact($u->url), 'policy' => $u->policy->value]),
-            'tokens' => $group->tokens->map(fn (RegistryToken $t) => ['id' => $t->id, 'name' => $t->name, 'ability' => $t->ability->value, 'last_used_at' => $t->last_used_at?->diffForHumans()]),
+            // Live tokens only: a revoked row is kept for the audit trail but is no longer
+            // anything the operator can act on from the Tokens tab.
+            'tokens' => $group->tokens()->notRevoked()->get()->map(fn (RegistryToken $t) => [
+                'id' => $t->id,
+                'name' => $t->name,
+                'ability' => $t->ability->value,
+                'last_used_at' => $t->last_used_at?->diffForHumans(),
+                'expires_at' => $t->expires_at?->toDateString(),
+            ]),
             'setup' => $snippets->for($group),
             // Which ecosystems the Einrichtung tab offers: what this organization MAY serve,
             // never what its packages happen to be. The page derived it from the package
@@ -410,7 +454,7 @@ class GroupController extends Controller
             organizationId: $organizationId,
         );
 
-        return back()->with('success', "Gruppe {$group->name} erstellt.");
+        return back()->with('success', "Registry „{$group->name}“ angelegt.");
     }
 
     public function update(UpdateGroupRequest $request, Group $group, SlugClaimGuard $slugs): RedirectResponse
@@ -616,8 +660,13 @@ class GroupController extends Controller
     {
         $this->assertAdministersGroupInScope($group);
 
+        // Deleting cascades the pivot rows away, which is a detach of every shared
+        // assignment the registry carries — so it is asked exactly as detachPackage()
+        // asks it, with nothing left afterwards. Lapsed rows count, see currentAssignmentIds().
+        $this->assertSharedAssignmentsUnchanged($this->currentAssignmentIds($group), []);
+
         $group->delete();
 
-        return back()->with('success', 'Gruppe gelöscht.');
+        return back()->with('success', 'Registry gelöscht.');
     }
 }

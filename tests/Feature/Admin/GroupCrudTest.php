@@ -29,6 +29,13 @@ it('creates a group with slug and assigns existing pool packages', function () {
         ->and($group->organization_id)->toBe($admin->organization_id);
 });
 
+it('flashes the registry wording after a create', function () {
+    $admin = User::factory()->operator()->create(['role' => UserRole::Admin]);
+
+    $this->actingAs($admin)->post('/admin/groups', ['name' => 'Kadenz GmbH', 'slug' => 'kadenz'])
+        ->assertSessionHas('success', 'Registry „Kadenz GmbH“ angelegt.');
+});
+
 it('rejects duplicate and malformed slugs', function () {
     // The duplicate has to sit in the organization the registry is being created in: a
     // slug is unique within one organization, not across the instance.

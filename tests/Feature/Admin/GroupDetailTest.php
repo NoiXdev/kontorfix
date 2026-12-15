@@ -1,10 +1,12 @@
 <?php
 
+use App\Enums\TokenAbility;
 use App\Enums\UserRole;
 use App\Models\Domain;
 use App\Models\Group;
 use App\Models\Organization;
 use App\Models\Package;
+use App\Models\RegistryToken;
 use App\Models\Upstream;
 use App\Models\User;
 
@@ -34,4 +36,26 @@ it('is operator-gated', function () {
     $group = Group::factory()->for(Organization::factory())->create();
     $custAdmin = User::factory()->for(Organization::factory()->create(['is_operator' => false]))->create(['role' => UserRole::Admin]);
     $this->actingAs($custAdmin)->get("/admin/groups/{$group->id}")->assertForbidden();
+});
+
+it('lists only live tokens on the registry page, with their expiry date', function () {
+    $org = Organization::factory()->create();
+    $group = Group::factory()->for($org)->create();
+    RegistryToken::issue($org, 'live', $group, TokenAbility::Read, now()->addDays(10));
+    [$openEnded] = RegistryToken::issue($org, 'open-ended', $group);
+    $openEnded->forceFill(['expires_at' => null])->save();
+    [$revoked] = RegistryToken::issue($org, 'gone', $group);
+    $revoked->forceFill(['revoked_at' => now()])->save();
+
+    $this->actingAs($this->admin)->get("/admin/groups/{$group->id}")
+        ->assertInertia(function ($p) {
+            $tokens = [];
+            foreach ($p->toArray()['props']['tokens'] as $row) {
+                $tokens[$row['name']] = $row;
+            }
+
+            expect(array_keys($tokens))->toEqualCanonicalizing(['live', 'open-ended'])
+                ->and($tokens['live']['expires_at'])->toBe(now()->addDays(10)->toDateString())
+                ->and($tokens['open-ended']['expires_at'])->toBeNull();
+        });
 });

@@ -115,3 +115,33 @@ it('flashes the plaintext token only for a single request', function () {
     $this->actingAs($admin)->get('/admin/tokens')
         ->assertInertia(fn ($page) => $page->where('flash.plainTextToken', null)->etc());
 });
+
+it('returns to the registry page with the one-time token when minted from there', function () {
+    $org = Organization::factory()->create();
+    $group = Group::factory()->for($org)->create();
+    $admin = User::factory()->operator()->create(['role' => UserRole::Admin]);
+
+    // The registry page posts here from its Tokens tab and renders the reveal itself, so
+    // sending the operator to the tokens index would pull them off the page mid-task.
+    $this->actingAs($admin)
+        ->from(route('admin.groups.show', $group))
+        ->post('/admin/tokens', ['name' => 'tab-mint', 'organization_id' => $org->id, 'group_id' => $group->id])
+        ->assertRedirect(route('admin.groups.show', $group))
+        ->assertSessionHas('plainTextToken')
+        ->assertSessionHas('success', 'Token tab-mint erstellt.');
+
+    $token = RegistryToken::where('name', 'tab-mint')->firstOrFail();
+    expect(RegistryToken::findByPlainText(session('plainTextToken'))?->is($token))->toBeTrue();
+});
+
+it('still redirects to the index when the referer is another registry page', function () {
+    $org = Organization::factory()->create();
+    $group = Group::factory()->for($org)->create();
+    $other = Group::factory()->for($org)->create();
+    $admin = User::factory()->operator()->create(['role' => UserRole::Admin]);
+
+    $this->actingAs($admin)
+        ->from(route('admin.groups.show', $other))
+        ->post('/admin/tokens', ['name' => 'elsewhere', 'organization_id' => $org->id, 'group_id' => $group->id])
+        ->assertRedirect(route('admin.tokens.index'));
+});

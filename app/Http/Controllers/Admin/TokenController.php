@@ -69,10 +69,24 @@ class TokenController extends Controller
             $request->date('expires_at'),
         );
 
-        // Explicitly to the index, not back(): the mint now happens from its own
-        // `admin/tokens/create` page, and `back()` would return there — where the
-        // one-time plaintext reveal has nowhere to render. The index is the only page
-        // that shows it.
+        // This endpoint has two callers, and only one of them may stay where it is.
+        //
+        // From its own `admin/tokens/create` page, back() would return to that page, where
+        // the one-time plaintext reveal has nowhere to render. The index is the only page
+        // there that shows it, so the mint is sent explicitly to the index.
+        //
+        // The registry detail page (`admin/groups/{group}`) posts here too, from its Tokens
+        // tab, and renders the reveal itself. There, staying put is correct: the operator is
+        // mid-task on the registry, and the token list on that page refreshes in place.
+        //
+        // The discriminator is where the submission came from, the same signal back() uses,
+        // and only for the registry the token is minted for: the group page of any other
+        // registry has no reveal for it.
+        $groupId = $request->validated('group_id');
+        if ($groupId && str_starts_with(url()->previous(), route('admin.groups.show', $groupId))) {
+            return back()->with('plainTextToken', $plain)->with('success', "Token {$token->name} erstellt.");
+        }
+
         return redirect()->route('admin.tokens.index')
             ->with('plainTextToken', $plain)->with('success', "Token {$token->name} erstellt.");
     }
