@@ -359,3 +359,25 @@ export function lapsedBadge(served: number, assigned: number): string | null {
 
     return lapsed > 0 ? `${lapsed} abgelaufen` : null;
 }
+
+/**
+ * The count beside the package filters. Unfiltered it is the plain total ("6 Pakete"); while a
+ * search or the type filter narrows the list it is the ratio, so a short list cannot be taken
+ * for an empty one ("2 von 6 Paketen"). The noun agrees with the number it follows: the
+ * ratio's noun is a dative plural, the plain count's is singular only for exactly one.
+ */
+export function packageCountLabel(shown: number, total: number, filtered: boolean): string {
+    if (filtered) {
+        return `${shown} von ${total} Paketen`;
+    }
+
+    return `${total} ${total === 1 ? 'Paket' : 'Pakete'}`;
+}
+
+/**
+ * What the table says when it has no rows. A filter that empties the list is a different
+ * fact from a list that was never filled, and the first one invites a reset.
+ */
+export function packagesEmptyMessage(filtered: boolean): string {
+    return filtered ? 'Keine Treffer für diese Filter.' : 'Noch keine Pakete verfügbar.';
+}

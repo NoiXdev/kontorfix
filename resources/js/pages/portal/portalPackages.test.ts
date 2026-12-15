@@ -5,6 +5,8 @@ import {
     lapsedNote,
     licenceNote,
     noteFor,
+    packageCountLabel,
+    packagesEmptyMessage,
     partlyLapsedNote,
     registryLapsedNote,
     registryMarker,
@@ -307,5 +309,25 @@ describe('lapsedBadge', () => {
 
     it('is null rather than negative if served exceeds assigned', () => {
         expect(lapsedBadge(5, 3)).toBeNull();
+    });
+});
+
+describe('packageCountLabel', () => {
+    it('names the total while nothing is filtered', () => {
+        expect(packageCountLabel(6, 6, false)).toBe('6 Pakete');
+        expect(packageCountLabel(1, 1, false)).toBe('1 Paket');
+        expect(packageCountLabel(0, 0, false)).toBe('0 Pakete');
+    });
+
+    it('gives the ratio while a filter narrows the list', () => {
+        expect(packageCountLabel(2, 6, true)).toBe('2 von 6 Paketen');
+        expect(packageCountLabel(0, 6, true)).toBe('0 von 6 Paketen');
+    });
+});
+
+describe('packagesEmptyMessage', () => {
+    it('tells a filtered-empty list from an unfilled one', () => {
+        expect(packagesEmptyMessage(true)).toBe('Keine Treffer für diese Filter.');
+        expect(packagesEmptyMessage(false)).toBe('Noch keine Pakete verfügbar.');
     });
 });

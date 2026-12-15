@@ -181,9 +181,7 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Pakete', href: route('portal.pa
                                          no longer a dead end; it is the way to the one page written
                                          to tell this customer why their build fails, and the page
                                          they land on is the one page that must not withhold it. -->
-                                    <span v-if="pkg.org_wide" class="text-muted-foreground">
-                                        Organisationsweite Quelle
-                                    </span>
+                                    <span v-if="pkg.org_wide" class="text-muted-foreground"> Organisationsweite Quelle </span>
                                     <span v-for="reg in pkg.registries" :key="reg.id" class="inline-flex items-center gap-1">
                                         <Link :href="route('portal.registries.package', [props.orgSlug, reg.id, pkg.id])" class="hover:underline">
                                             {{ reg.name }}

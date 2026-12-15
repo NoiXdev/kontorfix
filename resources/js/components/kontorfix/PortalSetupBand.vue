@@ -14,11 +14,10 @@
  * Every decision and every sentence is in `portalSetupBand.ts`, which is where they can be
  * tested; this file is the markup and the browser state (which registry is picked) alone.
  */
-import { Button } from '@/components/ui/button';
-import { SearchableSelect } from '@/components/ui/searchable-select';
-import { Link } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
 import { useRegistryTypes } from '@/composables/useRegistryTypes';
+import { Link } from '@inertiajs/vue3';
+import { Button, SearchSelect } from '@noix-dev/brix-vue';
+import { computed, ref, useId } from 'vue';
 import {
     offersRegistryPicker,
     offersSetupBand,
@@ -79,24 +78,26 @@ const selectedUrl = computed(() => selected.value?.url ?? '');
 // be a second statement of that default.
 const setupHref = computed(() => (selected.value === null ? '' : route('portal.registries.show', [props.orgSlug, selected.value.id])));
 
+const pickerId = useId();
+
 const registryOptions = computed(() => props.registries.map((registry) => ({ value: registry.id, label: registry.name })));
 </script>
 
 <template>
     <section v-if="visible">
+        <!-- The verdigris accent is the theme's `brand-alt` role: the light rung on the edge, where
+             contrast is not a text matter, and the deeper rung for ink, which `text-brand-alt`
+             would not clear on paper. -->
         <!-- The collapsed shape: one line, no steps, no call to act. -->
         <div
             v-if="band.collapsed"
-            class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-l-4 border-sidebar-border/70 border-l-verdigris px-4 py-3 dark:border-sidebar-border dark:border-l-verdigris"
+            class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-l-4 border-border border-l-brand-alt bg-card px-4 py-3"
         >
             <p class="text-sm text-muted-foreground">{{ band.title }}</p>
-            <Link :href="setupHref" class="text-sm font-medium text-verdigris hover:underline">{{ band.action }}</Link>
+            <Link :href="setupHref" class="text-sm font-medium text-brand-alt-dark hover:underline dark:text-brand-alt">{{ band.action }}</Link>
         </div>
 
-        <div
-            v-else
-            class="rounded-xl border border-l-4 border-sidebar-border/70 border-l-verdigris p-4 dark:border-sidebar-border dark:border-l-verdigris"
-        >
+        <div v-else class="rounded-xl border border-l-4 border-border border-l-brand-alt bg-card p-4 text-card-foreground">
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div>
                     <!-- h2, under the page's own `Pakete` h1 — which portal/Packages.vue
@@ -106,12 +107,15 @@ const registryOptions = computed(() => props.registries.map((registry) => ({ val
                 </div>
 
                 <div class="flex min-w-56 flex-col gap-1">
-                    <span class="text-xs font-medium tracking-wide text-muted-foreground uppercase">{{ REGISTRY_PICKER_LABEL }}</span>
+                    <label :for="pickerId" class="text-xs font-medium tracking-wide text-muted-foreground uppercase">{{
+                        REGISTRY_PICKER_LABEL
+                    }}</label>
                     <!-- One registry is not a choice: it is named rather than offered as a
                          picker that changes nothing. The same rule the portal header's
-                         organization switcher follows. -->
-                    <SearchableSelect v-if="offersPicker" v-model="selectedId" :options="registryOptions" />
-                    <p v-else class="font-mono text-sm">{{ selectedName }}</p>
+                         organization switcher follows. A registry is always picked, so the
+                         picker has no clear button. -->
+                    <SearchSelect v-if="offersPicker" :id="pickerId" v-model="selectedId" :options="registryOptions" :clearable="false" />
+                    <p v-else :id="pickerId" class="font-mono text-sm">{{ selectedName }}</p>
                     <!-- The registry's address, from RegistryUrl — the one source for it.
                          Written here because the band is the first place a customer meets the
                          registry at all, and the address is what every one of the three steps
@@ -123,7 +127,8 @@ const registryOptions = computed(() => props.registries.map((registry) => ({ val
             <ol class="mt-4 grid gap-4 sm:grid-cols-3">
                 <li v-for="(step, index) in steps" :key="step.title" class="flex items-start gap-3">
                     <span
-                        class="flex size-6 shrink-0 items-center justify-center rounded-full border border-verdigris font-mono text-xs text-verdigris"
+                        class="flex size-6 shrink-0 items-center justify-center rounded-full border border-brand-alt font-mono text-xs text-brand-alt-dark dark:text-brand-alt"
+                        aria-hidden="true"
                     >
                         {{ index + 1 }}
                     </span>
@@ -134,7 +139,7 @@ const registryOptions = computed(() => props.registries.map((registry) => ({ val
                 </li>
             </ol>
 
-            <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-sidebar-border/70 pt-4 dark:border-sidebar-border">
+            <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-dashed border-border pt-4">
                 <p class="text-sm text-muted-foreground">{{ band.note }}</p>
                 <Button as-child size="sm">
                     <Link :href="setupHref">{{ band.action }}</Link>
