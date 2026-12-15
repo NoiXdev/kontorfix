@@ -9,6 +9,17 @@
 @import './themes/kontorfix.css';
 @import '@noix-dev/brix-vue/styles.css';
 
+/* Verdigris as text: the light --brand-alt (#4e8973) is 3.4:1 on paper, so light mode reads
+   the deeper rung (#3a6a58, 5.1:1); at night --brand-alt is already readable. */
+[data-brix-theme='kontorfix'] {
+    --kf-verdigris-text: var(--brand-alt-dark);
+}
+
+.dark [data-brix-theme='kontorfix'],
+[data-brix-theme='kontorfix'].dark {
+    --kf-verdigris-text: var(--brand-alt);
+}
+
 /* Aliases for the pages that predate brix. Every entry is `inline`, so the utility reads
    the theme role at the element and follows the mode. New code uses the role utilities
    (`bg-primary`, `text-brand-alt`), not these names. */
@@ -21,7 +32,7 @@
     --color-paper: var(--foreground);
     --color-copper: var(--primary);
     --color-copper-hi: var(--primary-on-wash);
-    --color-verdigris: var(--brand-alt);
+    --color-verdigris: var(--kf-verdigris-text);
 
     /* shadcn's destructive button ink; brix has no such role. The primary ink clears 4.5:1
        on --destructive in both modes. */
