@@ -202,12 +202,18 @@ Route::middleware(['auth', 'super'])->prefix('admin')->name('admin.')->group(fun
     // never be harder than creation, or a mistaken attachment needs an operator to undo.
     Route::post('domains', [Admin\DomainController::class, 'store'])->name('domains.store');
 
-    // Declared before the resource below: no `webhooks/{webhook}` GET route exists (the
-    // resource only registers index/store/destroy, and destroy is DELETE), so there is
-    // nothing for the literal `create` segment to collide with today — but the order still
-    // guards against one being added later without the same care `packages/{package}` needed.
+    // Declared before the resource below: the resource registers no `show`, so the only GET
+    // under a webhook is `webhooks/{webhook}/edit`, two segments deep, and nothing collides
+    // with the literal `create` today. The order still guards against a show route being
+    // added later without the same care `packages/{package}` needed.
     Route::get('webhooks/create', [Admin\WebhookController::class, 'create'])->name('webhooks.create');
-    Route::resource('webhooks', Admin\WebhookController::class)->only(['index', 'store', 'destroy']);
+    Route::resource('webhooks', Admin\WebhookController::class)->only(['index', 'store', 'edit', 'update', 'destroy']);
+    Route::patch('webhooks/{webhook}/enabled', [Admin\WebhookController::class, 'toggle'])->name('webhooks.toggle');
+    // Both queue an outbound request to an operator-chosen URL, so they are throttled.
+    Route::post('webhooks/{webhook}/test', [Admin\WebhookController::class, 'test'])
+        ->middleware('throttle:10,1')->name('webhooks.test');
+    Route::post('webhook-deliveries/{delivery}/redeliver', [Admin\WebhookController::class, 'redeliver'])
+        ->middleware('throttle:10,1')->name('webhook-deliveries.redeliver');
     // Failure-digest recipients: same shape as outgoing webhooks — a per-organization
     // subscriber with an events array — so the route order follows the same guard.
     Route::get('notification-recipients/create', [Admin\NotificationRecipientController::class, 'create'])->name('notification-recipients.create');
@@ -217,6 +223,7 @@ Route::middleware(['auth', 'super'])->prefix('admin')->name('admin.')->group(fun
     Route::post('incoming-webhooks', [Admin\WebhookController::class, 'storeIncoming'])->name('incoming-webhooks.store');
     Route::post('incoming-webhooks/{incoming}/regenerate', [Admin\WebhookController::class, 'regenerateIncoming'])->name('incoming-webhooks.regenerate');
     Route::delete('incoming-webhooks/{incoming}', [Admin\WebhookController::class, 'destroyIncoming'])->name('incoming-webhooks.destroy');
+    Route::patch('incoming-webhooks/{incoming}/enabled', [Admin\WebhookController::class, 'toggleIncoming'])->name('incoming-webhooks.toggle');
     Route::get('status', [Admin\StatusController::class, 'index'])->name('status');
 
     Route::resource('oidc', Admin\OidcProviderController::class)->only(['index', 'create', 'store', 'destroy'])->parameters(['oidc' => 'provider']);

@@ -39,4 +39,15 @@ class StoreWebhookRequest extends FormRequest
             'events.*' => [Rule::enum(WebhookEvent::class)],
         ];
     }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'events.required' => 'Wählen Sie mindestens ein Event.',
+            'events.min' => 'Wählen Sie mindestens ein Event.',
+        ];
+    }
 }

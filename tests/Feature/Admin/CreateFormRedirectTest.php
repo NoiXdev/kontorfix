@@ -146,7 +146,7 @@ it('redirects a created outgoing webhook to the webhook index with the flash', f
             'events' => ['package.synced'],
         ])
         ->assertSessionHasNoErrors()
-        ->assertRedirect(route('admin.webhooks.index'))
+        ->assertRedirect(route('admin.webhooks.index', ['tab' => 'ausgehend']))
         ->assertSessionHas('success', 'Webhook erstellt.');
 });
 

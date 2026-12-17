@@ -4,13 +4,17 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Concerns\ScopesToAdministeredOrgs;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\SetEnabledRequest;
 use App\Http\Requests\Admin\StoreIncomingWebhookRequest;
 use App\Http\Requests\Admin\StoreWebhookRequest;
+use App\Http\Requests\Admin\UpdateWebhookRequest;
+use App\Jobs\DeliverWebhook;
 use App\Models\IncomingWebhook;
 use App\Models\IncomingWebhookEvent;
 use App\Models\Webhook;
 use App\Models\WebhookDelivery;
 use App\Services\Scope\OrgScope;
+use App\Support\WebhookUrl;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -19,6 +23,9 @@ use Inertia\Response;
 class WebhookController extends Controller
 {
     use ScopesToAdministeredOrgs;
+
+    /** Why a test ping or a redelivery of a switched-off webhook is refused (409). */
+    private const WEBHOOK_DISABLED = 'Der Webhook ist ausgeschaltet. Schalten Sie ihn unter „Ausgehend“ ein und versuchen Sie es erneut.';
 
     public function index(): Response
     {
@@ -44,17 +51,21 @@ class WebhookController extends Controller
             'webhooks' => $webhooksQuery->get()
                 ->map(fn (Webhook $w) => [
                     'id' => $w->id,
-                    'url' => $w->url,
+                    // Redacted: a chat hook's token lives in its path (V66). The full value
+                    // is shipped only by edit().
+                    'url' => WebhookUrl::redact($w->url),
                     'events' => $w->events,
                     'enabled' => $w->enabled,
                     'has_secret' => (bool) $w->secret,
                     'organization' => $w->organization?->name,
                     'recent_deliveries' => $w->deliveries->map(fn (WebhookDelivery $d) => [
+                        'id' => $d->id,
                         'event' => $d->event,
                         'status_code' => $d->status_code,
                         'success' => $d->success,
                         'attempts' => $d->attempts,
                         'delivered_at' => $d->delivered_at?->diffForHumans(),
+                        'delivered_at_iso' => $d->delivered_at?->toIso8601String(),
                     ])->values()->all(),
                 ]),
             // Incoming webhook endpoints have no organization dimension at all (no
@@ -89,6 +100,7 @@ class WebhookController extends Controller
                     ->latest()->limit(50)->get()
                     ->map(fn (IncomingWebhookEvent $e) => [
                         'id' => $e->id,
+                        'incoming_webhook_id' => $e->incoming_webhook_id,
                         'source' => $e->incomingWebhook?->name,
                         'provider' => $e->provider,
                         'repo_url' => $e->repo_url,
@@ -98,11 +110,13 @@ class WebhookController extends Controller
                         'ip' => $e->ip,
                         'payload' => $e->payload,
                         'received_at' => $e->created_at?->diffForHumans(),
+                        'received_at_iso' => $e->created_at?->toIso8601String(),
                     ]),
                 'outgoing' => $outgoingAuditQuery->get()
                     ->map(fn (WebhookDelivery $d) => [
                         'id' => $d->id,
-                        'url' => $d->webhook?->url,
+                        'webhook_id' => $d->webhook_id,
+                        'url' => $d->webhook ? WebhookUrl::redact($d->webhook->url) : null,
                         'event' => $d->event,
                         'status_code' => $d->status_code,
                         'success' => $d->success,
@@ -110,6 +124,7 @@ class WebhookController extends Controller
                         'error' => $d->error,
                         'payload' => $d->payload,
                         'delivered_at' => $d->delivered_at?->diffForHumans(),
+                        'delivered_at_iso' => $d->delivered_at?->toIso8601String(),
                     ]),
             ],
         ]);
@@ -117,7 +132,9 @@ class WebhookController extends Controller
 
     public function create(): Response
     {
-        return Inertia::render('admin/webhooks/Create');
+        return Inertia::render('admin/webhooks/Create', [
+            'target_organization' => $this->creationTarget(),
+        ]);
     }
 
     public function store(StoreWebhookRequest $request): RedirectResponse
@@ -133,8 +150,93 @@ class WebhookController extends Controller
 
         // Explicitly to the index, not back(): the form now lives on its own
         // `admin/webhooks/create` page, and back() would return there — to a freshly emptied
-        // form that renders no `flash.success`. Same reason as storeIncoming() below.
-        return redirect()->route('admin.webhooks.index')->with('success', 'Webhook erstellt.');
+        // form that renders no `flash.success`. Same reason as storeIncoming() below. The
+        // `ausgehend` tab is where the new row is (V62).
+        return redirect()->route('admin.webhooks.index', ['tab' => 'ausgehend'])->with('success', 'Webhook erstellt.');
+    }
+
+    public function edit(Webhook $webhook): Response
+    {
+        $this->assertCanTouchWebhook($webhook);
+
+        return Inertia::render('admin/webhooks/Edit', [
+            // The only place the full, unredacted URL reaches the browser; the secret never
+            // does, only whether one is stored.
+            'webhook' => [
+                'id' => $webhook->id,
+                'url' => $webhook->url,
+                'events' => $webhook->events,
+                'enabled' => $webhook->enabled,
+                'has_secret' => (bool) $webhook->secret,
+                'organization' => $webhook->organization?->name,
+            ],
+        ]);
+    }
+
+    public function update(UpdateWebhookRequest $request, Webhook $webhook): RedirectResponse
+    {
+        $this->assertCanTouchWebhook($webhook);
+
+        $data = $request->validated();
+
+        $webhook->url = $data['url'];
+        $webhook->events = $data['events'];
+        if (array_key_exists('enabled', $data)) {
+            $webhook->enabled = (bool) $data['enabled'];
+        }
+
+        // A new secret together with the removal never gets here (UpdateWebhookRequest).
+        if ($request->boolean('remove_secret')) {
+            $webhook->secret = null;
+        } elseif (filled($data['secret'] ?? null)) {
+            $webhook->secret = $data['secret'];
+        }
+
+        $webhook->save();
+
+        return back()->with('success', 'Webhook aktualisiert.');
+    }
+
+    public function toggle(SetEnabledRequest $request, Webhook $webhook): RedirectResponse
+    {
+        $this->assertCanTouchWebhook($webhook);
+
+        $webhook->update(['enabled' => $request->boolean('enabled')]);
+
+        return back()->with('success', 'Webhook aktualisiert.');
+    }
+
+    /**
+     * Queues a signed ping through the real delivery path, so the operator sees the receiver's
+     * answer in the audit. A failed ping is kept out of the failure digest (DeliverWebhook).
+     */
+    public function test(Webhook $webhook): RedirectResponse
+    {
+        $this->assertCanTouchWebhook($webhook);
+        abort_unless($webhook->enabled, 409, self::WEBHOOK_DISABLED);
+
+        DeliverWebhook::dispatch($webhook, DeliverWebhook::PING, [
+            'event' => DeliverWebhook::PING,
+            'webhook_id' => $webhook->id,
+            'occurred_at' => now()->toIso8601String(),
+        ]);
+
+        return back()->with('success', 'Test-Ping eingereiht.');
+    }
+
+    /** Sends a failed delivery's stored event and payload again, as a new delivery. */
+    public function redeliver(WebhookDelivery $delivery): RedirectResponse
+    {
+        $webhook = $delivery->webhook;
+        abort_if($webhook === null, 404);
+
+        $this->assertCanTouchWebhook($webhook);
+        abort_if($delivery->success, 422, 'Nur eine fehlgeschlagene Zustellung lässt sich erneut senden.');
+        abort_unless($webhook->enabled, 409, self::WEBHOOK_DISABLED);
+
+        DeliverWebhook::dispatch($webhook, $delivery->event, $delivery->payload ?? []);
+
+        return back()->with('success', 'Zustellung eingereiht.');
     }
 
     public function destroy(Webhook $webhook): RedirectResponse
@@ -204,6 +306,15 @@ class WebhookController extends Controller
             ->with('success', 'Secret neu erzeugt.')
             ->with('incomingWebhookSecret', $secret)
             ->with('incomingWebhookUrl', url("/webhooks/{$incoming->provider}/{$incoming->id}"));
+    }
+
+    public function toggleIncoming(SetEnabledRequest $request, IncomingWebhook $incoming): RedirectResponse
+    {
+        // Instance-wide like the rest of the incoming surface: no organization to check. A
+        // disabled record's receiver answers 404 (IncomingWebhookController).
+        $incoming->update(['enabled' => $request->boolean('enabled')]);
+
+        return back()->with('success', 'Eingehender Webhook aktualisiert.');
     }
 
     public function destroyIncoming(IncomingWebhook $incoming): RedirectResponse

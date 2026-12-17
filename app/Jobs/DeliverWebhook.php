@@ -16,6 +16,12 @@ class DeliverWebhook implements ShouldQueue
 {
     use Queueable;
 
+    /**
+     * The event name of an operator's test ping (Admin\WebhookController::test()). It is not a
+     * WebhookEvent: no subscription selects it, and its failure is not news for the digest.
+     */
+    public const PING = 'ping';
+
     public int $tries = 3;
 
     /**
@@ -90,6 +96,12 @@ class DeliverWebhook implements ShouldQueue
 
     public function failed(Throwable $e): void
     {
+        // A test ping that fails has already told the operator what they asked; reporting it
+        // again in the failure digest would raise an alarm for a check, not for lost data.
+        if ($this->event === self::PING) {
+            return;
+        }
+
         // Only after the last of $tries attempts — one event per permanently undelivered
         // webhook, not one per retry.
         WebhookDeliveryFailed::dispatch($this->webhook, $this->event, $e->getMessage());
