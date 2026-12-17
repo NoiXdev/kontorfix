@@ -1,74 +1,28 @@
 <script setup lang="ts">
-import DataTable from '@/components/kontorfix/DataTable.vue';
-import { Button } from '@/components/ui/button';
-import { SearchableSelect } from '@/components/ui/searchable-select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { cn } from '@/lib/utils';
-import { useTableState, type ColumnDef } from '@/composables/useTableState';
+import { useHeldFlash } from '@/composables/useHeldFlash';
+import { useUrlTab } from '@/composables/useUrlTab';
+import { packageCount } from '@/lib/counts';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem, type SharedData } from '@/types';
-import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { Copy, Plus, RefreshCw, Trash2 } from 'lucide-vue-next';
-import { computed } from 'vue';
-
-type WebhookEventKey = 'package.synced' | 'sync.failed' | 'version.released';
-
-interface DeliveryRow {
-    event: string;
-    status_code: number | null;
-    success: boolean;
-    attempts: number;
-    delivered_at: string | null;
-}
-
-interface WebhookRow {
-    id: string;
-    url: string;
-    events: string[];
-    enabled: boolean;
-    has_secret: boolean;
-    // Null for legacy webhooks predating the organization column — only ever shown
-    // to a caller viewing "all organizations", never to an org-scoped admin.
-    organization: string | null;
-    recent_deliveries: DeliveryRow[];
-}
-
-interface IncomingRow {
-    id: string;
-    name: string;
-    provider: string;
-    enabled: boolean;
-    url: string;
-    last_received_at: string | null;
-    // Raw ISO timestamp, sort-only — `last_received_at` is a relative string ("vor 3 Tagen")
-    // that Date.parse cannot read.
-    last_received_at_iso: string | null;
-}
-
-interface AuditIncoming {
-    id: string;
-    source: string | null;
-    provider: string;
-    repo_url: string | null;
-    signature_valid: boolean;
-    matched_packages: number;
-    status_code: number | null;
-    ip: string | null;
-    payload: unknown;
-    received_at: string | null;
-}
-
-interface AuditOutgoing {
-    id: string;
-    url: string | null;
-    event: string;
-    status_code: number | null;
-    success: boolean;
-    attempts: number;
-    error: string | null;
-    payload: unknown;
-    delivered_at: string | null;
-}
+import { Head, usePage } from '@inertiajs/vue3';
+import { Badge, PageHeader, Tabs } from '@noix-dev/brix-vue';
+import { nextTick, onMounted, ref, watch } from 'vue';
+import IncomingTab from './partials/IncomingTab.vue';
+import OutgoingTab from './partials/OutgoingTab.vue';
+import WebhookReveal from './partials/WebhookReveal.vue';
+import {
+    deliveryAnchor,
+    deliveryTone,
+    incomingProviderLabel,
+    PAGE_COPY,
+    WEBHOOK_TABS,
+    webhookEventLabel,
+    type AuditIncoming,
+    type AuditOutgoing,
+    type IncomingRow,
+    type WebhookRow,
+    type WebhookTab,
+} from './webhooks';
 
 const props = defineProps<{
     webhooks: WebhookRow[];
@@ -77,24 +31,49 @@ const props = defineProps<{
     audit: { incoming: AuditIncoming[]; outgoing: AuditOutgoing[] };
 }>();
 
-const breadcrumbs: BreadcrumbItem[] = [{ title: 'Webhooks', href: '/admin/webhooks' }];
+const breadcrumbs: BreadcrumbItem[] = [{ title: PAGE_COPY.title, href: '/admin/webhooks' }];
 
+// --- Tabs, in the URL (V62) ---
+const tab = useUrlTab<WebhookTab>(() => WEBHOOK_TABS, 'eingehend');
+const tabItems = WEBHOOK_TABS.map((value) => ({ value, label: PAGE_COPY.tabs[value] }));
+
+// --- The one-time reveal (V56): held after the flash is gone, until „Schließen“ or the page is left. ---
 const page = usePage<SharedData>();
-const newSecret = computed(() => page.props.flash?.incomingWebhookSecret ?? null);
-const newSecretUrl = computed(() => page.props.flash?.incomingWebhookUrl ?? null);
+const { held: reveal, clear: clearReveal } = useHeldFlash(() => {
+    const secret = page.props.flash?.incomingWebhookSecret;
+    return secret ? { secret, url: page.props.flash?.incomingWebhookUrl ?? '' } : null;
+});
+const revealPart = ref<InstanceType<typeof WebhookReveal> | null>(null);
 
-const eventOptions: { value: WebhookEventKey; label: string }[] = [
-    { value: 'package.synced', label: 'Paket synchronisiert' },
-    { value: 'sync.failed', label: 'Sync fehlgeschlagen' },
-    { value: 'version.released', label: 'Version veröffentlicht' },
-];
-
-function eventLabel(value: string) {
-    return eventOptions.find((o) => o.value === value)?.label ?? value;
+// A new secret (after create or „Secret neu erzeugen“ far down the table) is scrolled into view
+// and takes the focus, so it is never revealed out of sight.
+async function showReveal() {
+    await nextTick();
+    revealPart.value?.show();
 }
 
-function copyToClipboard(value: string) {
-    navigator.clipboard?.writeText(value);
+watch(reveal, (value) => {
+    if (value !== null) {
+        void showReveal();
+    }
+});
+
+onMounted(() => {
+    if (reveal.value !== null) {
+        void showReveal();
+    }
+});
+
+// --- A recent delivery opens its audit entry (V63). Task 9's audit tab reads `openDelivery`. ---
+const openDelivery = ref<string | null>(null);
+
+async function onOpenDelivery(id: string) {
+    openDelivery.value = id;
+    tab.value = 'audit';
+    // The audit panel mounts when its tab is chosen, one render after the switch.
+    await nextTick();
+    await nextTick();
+    document.getElementById(deliveryAnchor(id))?.scrollIntoView({ block: 'start' });
 }
 
 function pretty(payload: unknown): string {
@@ -104,386 +83,84 @@ function pretty(payload: unknown): string {
         return String(payload);
     }
 }
-
-const providerOptions = [
-    { value: 'github', label: 'GitHub' },
-    { value: 'gitlab', label: 'GitLab' },
-    { value: 'gitea', label: 'Gitea' },
-    { value: 'bitbucket', label: 'Bitbucket' },
-];
-
-const activeOptions = [
-    { value: '1', label: 'Ja' },
-    { value: '0', label: 'Nein' },
-];
-
-// Incoming and outgoing each get their own useTableState instance with a distinct
-// prefix ('in' / 'out') — without it both tables would read and write the same
-// sort/direction/q query keys, and sorting one would silently reorder the other.
-const incomingColumns: ColumnDef<IncomingRow>[] = [
-    { key: 'name', label: 'Name' },
-    { key: 'provider', label: 'Provider' },
-    { key: 'url', label: 'URL' },
-    { key: 'last_received_at', label: 'Zuletzt empfangen', sortAs: 'date', sortValue: (row) => row.last_received_at_iso },
-    { key: 'actions', label: 'Aktionen', sortable: false },
-];
-
-const incomingTable = useTableState<IncomingRow>({
-    rows: () => props.incoming,
-    columns: incomingColumns,
-    prefix: 'in',
-    searchKeys: ['name', 'url'],
-    defaultSort: { key: 'name', direction: 'asc' },
-    filters: {
-        provider: {
-            label: 'Provider',
-            options: providerOptions,
-            match: (row, value) => row.provider === value,
-        },
-        enabled: {
-            label: 'Aktiv',
-            options: activeOptions,
-            match: (row, value) => row.enabled === (value === '1'),
-        },
-    },
-});
-
-// The outgoing row has no `name`/`provider` field (only IncomingWebhook carries those),
-// so it searches over `url` only and filters on `enabled` only.
-const outgoingColumns: ColumnDef<WebhookRow>[] = [
-    { key: 'url', label: 'URL' },
-    { key: 'organization', label: 'Organisation', sortValue: (row) => row.organization ?? '—' },
-    { key: 'events', label: 'Events', sortable: false },
-    { key: 'has_secret', label: 'Auth', sortValue: (row) => (row.has_secret ? 'Signiert' : '—') },
-    { key: 'enabled', label: 'Aktiv', sortValue: (row) => (row.enabled ? 'Ja' : 'Nein') },
-    { key: 'recent_deliveries', label: 'Letzte Zustellungen', sortable: false },
-    { key: 'actions', label: 'Aktionen', sortable: false },
-];
-
-const outgoingTable = useTableState<WebhookRow>({
-    rows: () => props.webhooks,
-    columns: outgoingColumns,
-    prefix: 'out',
-    searchKeys: ['url'],
-    defaultSort: { key: 'url', direction: 'asc' },
-    filters: {
-        enabled: {
-            label: 'Aktiv',
-            options: activeOptions,
-            match: (row, value) => row.enabled === (value === '1'),
-        },
-    },
-});
-
-function destroyWebhook(id: string) {
-    router.delete(route('admin.webhooks.destroy', id), { onBefore: () => confirm('Webhook wirklich löschen?') });
-}
-
-// --- Incoming manage ---
-
-function regenerateIncoming(id: string) {
-    router.post(
-        route('admin.incoming-webhooks.regenerate', id),
-        {},
-        { preserveScroll: true, onBefore: () => confirm('Neues Secret erzeugen? Das alte wird ungültig.') },
-    );
-}
-
-function destroyIncoming(id: string) {
-    router.delete(route('admin.incoming-webhooks.destroy', id), {
-        preserveScroll: true,
-        onBefore: () => confirm('Eingehenden Webhook wirklich löschen?'),
-    });
-}
 </script>
 
 <template>
-    <Head title="Webhooks" />
+    <Head :title="PAGE_COPY.title" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
-            <!-- Reveal-once secret callout after creating/regenerating an incoming hook -->
-            <div v-if="newSecret" class="rounded-xl border border-copper/30 bg-copper/10 p-4">
-                <p class="font-medium text-copper-hi">Secret erstellt — nur jetzt sichtbar</p>
-                <div class="mt-2 space-y-2">
-                    <div>
-                        <span class="text-xs text-muted-foreground">Endpoint-URL (im Git-Host eintragen)</span>
-                        <div class="flex items-center gap-2">
-                            <code
-                                class="flex-1 rounded-md border border-copper/20 bg-background/60 px-3 py-2 font-mono text-xs break-all select-all"
-                                >{{ newSecretUrl }}</code
-                            >
-                            <Button variant="outline" size="sm" @click="copyToClipboard(newSecretUrl ?? '')"><Copy class="size-4" /></Button>
-                        </div>
+            <PageHeader :title="PAGE_COPY.title" />
+
+            <WebhookReveal v-if="reveal" ref="revealPart" :secret="reveal.secret" :url="reveal.url" @close="clearReveal" />
+
+            <Tabs :items="tabItems" :model-value="tab" kind="tabs" :list-label="PAGE_COPY.listLabel" @update:model-value="tab = $event as WebhookTab">
+                <template #eingehend>
+                    <div class="pt-4">
+                        <IncomingTab :incoming="props.incoming" :legacy="props.legacy" />
                     </div>
-                    <div>
-                        <span class="text-xs text-muted-foreground">Secret (im Git-Host als Webhook-Secret hinterlegen)</span>
-                        <div class="flex items-center gap-2">
-                            <code
-                                class="flex-1 rounded-md border border-copper/20 bg-background/60 px-3 py-2 font-mono text-xs break-all select-all"
-                                >{{ newSecret }}</code
-                            >
-                            <Button variant="outline" size="sm" @click="copyToClipboard(newSecret ?? '')"><Copy class="size-4" /></Button>
-                        </div>
+                </template>
+
+                <template #ausgehend>
+                    <div class="pt-4">
+                        <OutgoingTab :webhooks="props.webhooks" @open-delivery="onOpenDelivery" />
                     </div>
-                </div>
-            </div>
+                </template>
 
-            <Tabs default-value="incoming">
-                <TabsList>
-                    <TabsTrigger value="incoming">Eingehend</TabsTrigger>
-                    <TabsTrigger value="outgoing">Ausgehend</TabsTrigger>
-                    <TabsTrigger value="audit">Audit</TabsTrigger>
-                </TabsList>
-
-                <!-- Incoming -->
-                <TabsContent value="incoming" class="space-y-4">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <h1 class="text-xl font-semibold">Eingehende Webhooks</h1>
-                            <p class="text-sm text-muted-foreground">
-                                Pro Git-Host/Repo ein eigener Endpunkt mit eigenem Secret. Push löst den Sync passender Pakete aus.
-                            </p>
-                        </div>
-                        <Button as-child>
-                            <Link :href="route('admin.incoming-webhooks.create')">
-                                <Plus class="size-4" />
-                                Endpunkt anlegen
-                            </Link>
-                        </Button>
-                    </div>
-
-                    <DataTable :columns="incomingColumns" :state="incomingTable" empty-message="Noch keine eingehenden Endpunkte angelegt.">
-                        <template #filters>
-                            <SearchableSelect
-                                :model-value="incomingTable.filterValues.provider.value"
-                                :options="providerOptions"
-                                placeholder="Provider"
-                                class="w-40"
-                                @update:model-value="(v) => incomingTable.setFilter('provider', String(v))"
-                            />
-                            <SearchableSelect
-                                :model-value="incomingTable.filterValues.enabled.value"
-                                :options="activeOptions"
-                                placeholder="Aktiv"
-                                class="w-32"
-                                @update:model-value="(v) => incomingTable.setFilter('enabled', String(v))"
-                            />
-                        </template>
-
-                        <template #default="{ rows }">
-                            <tr
-                                v-for="hook in rows"
-                                :key="hook.id"
-                                class="border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border"
-                            >
-                                <td class="px-4 py-3 font-medium">{{ hook.name }}</td>
-                                <td class="px-4 py-3 capitalize">{{ hook.provider }}</td>
-                                <td class="px-4 py-3">
-                                    <div class="flex items-center gap-2">
-                                        <code class="max-w-xs truncate font-mono text-xs text-muted-foreground">{{ hook.url }}</code>
-                                        <Button variant="ghost" size="icon" aria-label="URL kopieren" @click="copyToClipboard(hook.url)"
-                                            ><Copy class="size-4"
-                                        /></Button>
-                                    </div>
-                                </td>
-                                <td class="px-4 py-3 text-muted-foreground">{{ hook.last_received_at ?? 'nie' }}</td>
-                                <td class="px-4 py-3">
-                                    <div class="flex items-center gap-1">
-                                        <Button variant="ghost" size="icon" aria-label="Secret neu erzeugen" @click="regenerateIncoming(hook.id)"
-                                            ><RefreshCw class="size-4"
-                                        /></Button>
-                                        <Button variant="ghost" size="icon" aria-label="Löschen" @click="destroyIncoming(hook.id)"
-                                            ><Trash2 class="size-4 text-destructive"
-                                        /></Button>
-                                    </div>
-                                </td>
-                            </tr>
-                        </template>
-                    </DataTable>
-
-                    <details class="rounded-xl border border-sidebar-border/70 p-4 text-sm dark:border-sidebar-border">
-                        <summary class="cursor-pointer text-muted-foreground">
-                            Legacy-Endpunkte (globales <code class="font-mono">KONTORFIX_INCOMING_WEBHOOK_SECRET</code>)
-                        </summary>
-                        <p class="mt-2 text-xs text-muted-foreground">
-                            {{ props.legacy.configured ? 'Konfiguriert.' : 'Kein globales Secret gesetzt.' }} Die neuen Endpunkte oben sind der
-                            empfohlene Weg.
-                        </p>
-                        <div class="mt-2 space-y-1">
-                            <div v-for="(url, provider) in props.legacy.urls" :key="provider" class="flex items-center gap-2">
-                                <span class="w-20 shrink-0 text-xs font-medium capitalize">{{ provider }}</span>
-                                <code class="flex-1 truncate font-mono text-xs text-muted-foreground">{{ url }}</code>
-                            </div>
-                        </div>
-                    </details>
-                </TabsContent>
-
-                <!-- Outgoing -->
-                <TabsContent value="outgoing" class="space-y-4">
-                    <div class="flex items-center justify-between">
-                        <h1 class="text-xl font-semibold">Ausgehende Webhooks</h1>
-                        <Button as-child>
-                            <Link :href="route('admin.webhooks.create')">
-                                <Plus class="size-4" />
-                                Webhook hinzufügen
-                            </Link>
-                        </Button>
-                    </div>
-
-                    <DataTable :columns="outgoingColumns" :state="outgoingTable" empty-message="Noch keine Webhooks angelegt.">
-                        <template #filters>
-                            <SearchableSelect
-                                :model-value="outgoingTable.filterValues.enabled.value"
-                                :options="activeOptions"
-                                placeholder="Aktiv"
-                                class="w-32"
-                                @update:model-value="(v) => outgoingTable.setFilter('enabled', String(v))"
-                            />
-                        </template>
-
-                        <template #default="{ rows }">
-                            <tr
-                                v-for="webhook in rows"
-                                :key="webhook.id"
-                                class="border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border"
-                            >
-                                <td class="px-4 py-3 font-mono text-xs">{{ webhook.url }}</td>
-                                <td class="px-4 py-3 text-muted-foreground">{{ webhook.organization ?? '—' }}</td>
-                                <td class="px-4 py-3">
-                                    <div class="flex flex-wrap gap-1">
-                                        <span
-                                            v-for="event in webhook.events"
-                                            :key="event"
-                                            class="inline-flex items-center rounded-md border border-border bg-muted px-2 py-0.5 text-xs font-medium"
+                <!-- Today's audit, on theme roles only. Task 9 rebuilds it as AuditTab. -->
+                <template #audit>
+                    <div class="flex flex-col gap-6 pt-4">
+                        <section class="flex flex-col gap-2">
+                            <h2 class="text-base font-semibold">Eingehend (letzte {{ props.audit.incoming.length }})</h2>
+                            <div class="flex flex-col gap-2">
+                                <details v-for="e in props.audit.incoming" :key="e.id" class="rounded-lg border border-border px-3 py-2 text-sm">
+                                    <summary class="flex cursor-pointer flex-wrap items-center gap-2">
+                                        <Badge :tone="e.signature_valid ? 'success' : 'danger'">{{ e.status_code ?? '—' }}</Badge>
+                                        <span>{{ incomingProviderLabel(e.provider) }}</span>
+                                        <span v-if="e.source" class="text-xs text-muted-foreground">· {{ e.source }}</span>
+                                        <span class="font-mono text-xs [overflow-wrap:anywhere] text-muted-foreground">{{ e.repo_url ?? '—' }}</span>
+                                        <span class="ml-auto text-xs text-muted-foreground"
+                                            >{{ packageCount(e.matched_packages) }} · {{ e.received_at }}</span
                                         >
-                                            {{ eventLabel(event) }}
-                                        </span>
-                                    </div>
-                                </td>
-                                <td class="px-4 py-3">
-                                    <span
-                                        v-if="webhook.has_secret"
-                                        class="inline-flex items-center rounded-md border border-copper/30 bg-copper/15 px-2 py-0.5 text-xs font-medium text-copper-hi"
-                                        >Signiert</span
-                                    >
-                                    <span v-else class="text-muted-foreground">—</span>
-                                </td>
-                                <td class="px-4 py-3">
-                                    <span
-                                        :class="
-                                            cn(
-                                                'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium',
-                                                webhook.enabled
-                                                    ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                                                    : 'border-border bg-muted text-muted-foreground',
-                                            )
-                                        "
-                                    >
-                                        {{ webhook.enabled ? 'Ja' : 'Nein' }}
-                                    </span>
-                                </td>
-                                <td class="px-4 py-3">
-                                    <ul v-if="webhook.recent_deliveries.length > 0" class="space-y-1">
-                                        <li v-for="(delivery, idx) in webhook.recent_deliveries" :key="idx" class="flex items-center gap-2 text-xs">
-                                            <span
-                                                :class="
-                                                    cn(
-                                                        'inline-flex items-center rounded-full border px-2 py-0.5 font-medium',
-                                                        delivery.success
-                                                            ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                                                            : 'border-destructive/30 bg-destructive/15 text-destructive',
-                                                    )
-                                                "
-                                            >
-                                                {{ delivery.status_code ?? '—' }}
-                                            </span>
-                                            <span>{{ eventLabel(delivery.event) }}</span>
-                                            <span class="text-muted-foreground">{{ delivery.delivered_at }}</span>
-                                        </li>
-                                    </ul>
-                                    <span v-else class="text-muted-foreground">Noch keine Zustellungen.</span>
-                                </td>
-                                <td class="px-4 py-3">
-                                    <Button variant="ghost" size="icon" @click="destroyWebhook(webhook.id)" aria-label="Webhook löschen"
-                                        ><Trash2 class="size-4 text-destructive"
-                                    /></Button>
-                                </td>
-                            </tr>
-                        </template>
-                    </DataTable>
-                </TabsContent>
+                                    </summary>
+                                    <pre class="mt-2 max-h-80 overflow-auto rounded-md border border-border bg-muted p-3 text-xs">{{
+                                        pretty(e.payload)
+                                    }}</pre>
+                                </details>
+                                <p v-if="props.audit.incoming.length === 0" class="text-sm text-muted-foreground">
+                                    Noch keine eingehenden Ereignisse.
+                                </p>
+                            </div>
+                        </section>
 
-                <!-- Audit -->
-                <TabsContent value="audit" class="space-y-6">
-                    <section class="space-y-2">
-                        <h2 class="text-base font-semibold">Eingehend (letzte {{ props.audit.incoming.length }})</h2>
-                        <div class="space-y-2">
-                            <details
-                                v-for="e in props.audit.incoming"
-                                :key="e.id"
-                                class="rounded-lg border border-sidebar-border/70 px-3 py-2 text-sm dark:border-sidebar-border"
-                            >
-                                <summary class="flex cursor-pointer flex-wrap items-center gap-2">
-                                    <span
-                                        :class="
-                                            cn(
-                                                'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium',
-                                                e.signature_valid
-                                                    ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                                                    : 'border-destructive/30 bg-destructive/15 text-destructive',
-                                            )
-                                        "
-                                    >
-                                        {{ e.status_code }}
-                                    </span>
-                                    <span class="capitalize">{{ e.provider }}</span>
-                                    <span v-if="e.source" class="text-xs text-muted-foreground">· {{ e.source }}</span>
-                                    <span class="truncate font-mono text-xs text-muted-foreground">{{ e.repo_url ?? '—' }}</span>
-                                    <span class="ml-auto text-xs text-muted-foreground">{{ e.matched_packages }} Paket(e) · {{ e.received_at }}</span>
-                                </summary>
-                                <pre
-                                    class="mt-2 max-h-80 overflow-auto rounded-md border border-sidebar-border/70 bg-muted/40 p-3 text-xs dark:border-sidebar-border"
-                                    >{{ pretty(e.payload) }}</pre>
-                            </details>
-                            <p v-if="props.audit.incoming.length === 0" class="text-sm text-muted-foreground">Noch keine eingehenden Ereignisse.</p>
-                        </div>
-                    </section>
-
-                    <section class="space-y-2">
-                        <h2 class="text-base font-semibold">Ausgehend (letzte {{ props.audit.outgoing.length }})</h2>
-                        <div class="space-y-2">
-                            <details
-                                v-for="d in props.audit.outgoing"
-                                :key="d.id"
-                                class="rounded-lg border border-sidebar-border/70 px-3 py-2 text-sm dark:border-sidebar-border"
-                            >
-                                <summary class="flex cursor-pointer flex-wrap items-center gap-2">
-                                    <span
-                                        :class="
-                                            cn(
-                                                'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium',
-                                                d.success
-                                                    ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                                                    : 'border-destructive/30 bg-destructive/15 text-destructive',
-                                            )
-                                        "
-                                    >
-                                        {{ d.status_code ?? '—' }}
-                                    </span>
-                                    <span>{{ eventLabel(d.event) }}</span>
-                                    <span class="truncate font-mono text-xs text-muted-foreground">{{ d.url }}</span>
-                                    <span class="ml-auto text-xs text-muted-foreground">Versuch {{ d.attempts }} · {{ d.delivered_at }}</span>
-                                </summary>
-                                <p v-if="d.error" class="mt-2 text-xs text-destructive">{{ d.error }}</p>
-                                <pre
-                                    class="mt-2 max-h-80 overflow-auto rounded-md border border-sidebar-border/70 bg-muted/40 p-3 text-xs dark:border-sidebar-border"
-                                    >{{ pretty(d.payload) }}</pre>
-                            </details>
-                            <p v-if="props.audit.outgoing.length === 0" class="text-sm text-muted-foreground">Noch keine ausgehenden Zustellungen.</p>
-                        </div>
-                    </section>
-                </TabsContent>
+                        <section class="flex flex-col gap-2">
+                            <h2 class="text-base font-semibold">Ausgehend (letzte {{ props.audit.outgoing.length }})</h2>
+                            <div class="flex flex-col gap-2">
+                                <details
+                                    v-for="d in props.audit.outgoing"
+                                    :id="deliveryAnchor(d.id)"
+                                    :key="d.id"
+                                    :open="openDelivery === d.id"
+                                    class="scroll-mt-4 rounded-lg border border-border px-3 py-2 text-sm"
+                                >
+                                    <summary class="flex cursor-pointer flex-wrap items-center gap-2">
+                                        <Badge :tone="deliveryTone(d)">{{ d.status_code ?? '—' }}</Badge>
+                                        <span>{{ webhookEventLabel(d.event) }}</span>
+                                        <span class="font-mono text-xs [overflow-wrap:anywhere] text-muted-foreground">{{ d.url }}</span>
+                                        <span class="ml-auto text-xs text-muted-foreground">Versuch {{ d.attempts }} · {{ d.delivered_at }}</span>
+                                    </summary>
+                                    <p v-if="d.error" class="mt-2 text-xs text-destructive">{{ d.error }}</p>
+                                    <pre class="mt-2 max-h-80 overflow-auto rounded-md border border-border bg-muted p-3 text-xs">{{
+                                        pretty(d.payload)
+                                    }}</pre>
+                                </details>
+                                <p v-if="props.audit.outgoing.length === 0" class="text-sm text-muted-foreground">
+                                    Noch keine ausgehenden Zustellungen.
+                                </p>
+                            </div>
+                        </section>
+                    </div>
+                </template>
             </Tabs>
         </div>
     </AppLayout>

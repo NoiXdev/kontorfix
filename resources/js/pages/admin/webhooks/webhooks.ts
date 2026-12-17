@@ -1,0 +1,278 @@
+/**
+ * The words of the webhooks index (incoming, outgoing, the held secret reveal and the dialogs),
+ * and the pure logic behind them. No brix import here: the page hands these to brix components,
+ * and the sentences stay testable on their own. Event and provider names come from the form
+ * module, so the index and the forms never disagree.
+ */
+import { incomingWebhookProviderOptions, webhookEventOptions } from './webhookForm';
+
+/** One of an outgoing webhook's latest deliveries, as the index ships it. */
+export interface DeliveryRow {
+    id: string;
+    event: string;
+    status_code: number | null;
+    success: boolean;
+    attempts: number;
+    delivered_at: string | null;
+    delivered_at_iso: string | null;
+}
+
+export interface WebhookRow {
+    id: string;
+    // Redacted by the server (V66); the full value is only on the edit page.
+    url: string;
+    events: string[];
+    enabled: boolean;
+    has_secret: boolean;
+    // Null for legacy webhooks predating the organization column.
+    organization: string | null;
+    recent_deliveries: DeliveryRow[];
+}
+
+export interface IncomingRow {
+    id: string;
+    name: string;
+    provider: string;
+    enabled: boolean;
+    url: string;
+    // A relative string ("vor 3 Tagen"); the ISO twin sorts and feeds the relative time.
+    last_received_at: string | null;
+    last_received_at_iso: string | null;
+}
+
+export interface AuditIncoming {
+    id: string;
+    incoming_webhook_id: string | null;
+    source: string | null;
+    provider: string;
+    repo_url: string | null;
+    signature_valid: boolean;
+    matched_packages: number;
+    status_code: number | null;
+    ip: string | null;
+    payload: unknown;
+    received_at: string | null;
+    received_at_iso: string | null;
+}
+
+export interface AuditOutgoing {
+    id: string;
+    webhook_id: string;
+    url: string | null;
+    event: string;
+    status_code: number | null;
+    success: boolean;
+    attempts: number;
+    error: string | null;
+    payload: unknown;
+    delivered_at: string | null;
+    delivered_at_iso: string | null;
+}
+
+/** The index's tabs, in the URL as `?tab=` (V62). The first is the fallback and writes no query. */
+export const WEBHOOK_TABS = ['eingehend', 'ausgehend', 'audit'] as const;
+export type WebhookTab = (typeof WEBHOOK_TABS)[number];
+
+export const PAGE_COPY = {
+    title: 'Webhooks',
+    tabs: { eingehend: 'Eingehend', ausgehend: 'Ausgehend', audit: 'Audit' } satisfies Record<WebhookTab, string>,
+    listLabel: 'Webhook-Bereiche',
+} as const;
+
+/** The one-time reveal of a new or regenerated incoming secret (V56). */
+export const REVEAL_COPY = {
+    title: 'Secret erstellt — nur jetzt sichtbar',
+    url: 'Endpoint-URL (im Git-Host eintragen)',
+    secret: 'Secret (im Git-Host als Webhook-Secret hinterlegen)',
+    note: 'Das Secret wird nur einmal angezeigt. Bewahren Sie es sicher auf.',
+    copyUrl: 'URL kopieren',
+    copySecret: 'Secret kopieren',
+    dismiss: 'Schließen',
+} as const;
+
+/** An incoming provider's name (V67): `github` → „GitHub“; an unknown one as it came. */
+export function incomingProviderLabel(value: string): string {
+    return incomingWebhookProviderOptions.find((o) => o.value === value)?.label ?? value;
+}
+
+/** An outgoing event's name; the test ping is „Test“, an unknown event stays as it came. */
+export function webhookEventLabel(event: string): string {
+    if (event === 'ping') {
+        return 'Test';
+    }
+
+    return webhookEventOptions.find((o) => o.value === event)?.label ?? event;
+}
+
+/** The legacy disclosure's summary, split so the variable name can be set in mono. */
+export const LEGACY_SUMMARY = { before: 'Legacy-Endpunkte (globales ', code: 'KONTORFIX_INCOMING_WEBHOOK_SECRET', after: ')' } as const;
+
+export const INCOMING_COPY = {
+    heading: 'Eingehende Webhooks',
+    lead: 'Pro Git-Host/Repo ein eigener Endpunkt mit eigenem Secret. Push löst den Sync passender Pakete aus.',
+    add: 'Endpunkt anlegen',
+    columns: {
+        name: 'Name',
+        provider: 'Provider',
+        url: 'URL',
+        enabled: 'Aktiv',
+        last_received_at: 'Zuletzt empfangen',
+    },
+    // "plan copy": the filter bar's and the search field's names; the mockup shows no text for them.
+    filterLabel: 'Eingehende Webhooks filtern',
+    searchPlaceholder: 'Suchen…',
+    searchLabel: 'Nach Name oder URL suchen',
+    providerFilter: 'Provider',
+    activeFilter: 'Aktiv',
+    yes: 'Ja',
+    no: 'Nein',
+    allActive: 'Alle',
+    reset: 'Zurücksetzen',
+    empty: 'Noch keine eingehenden Endpunkte angelegt.',
+    filteredEmpty: 'Keine Treffer für diese Filter.',
+    never: 'nie',
+    disabledNote: 'ausgeschaltet: Pushes werden abgelehnt',
+    copyUrlLabel: (name: string) => `URL von ${name} kopieren`,
+    regenerateLabel: (name: string) => `Secret für ${name} neu erzeugen`,
+    // "plan copy": the delete button's name, as on the other access pages.
+    deleteLabel: (name: string) => `${name} löschen`,
+    activeLabel: (name: string) => `${name} aktiv`,
+    legacyCopyLabel: (providerLabel: string) => `${providerLabel}-URL kopieren`,
+} as const;
+
+/** The legacy disclosure's line: whether the global secret is set. */
+export function legacyStatus(configured: boolean): string {
+    return `${configured ? 'Konfiguriert.' : 'Kein globales Secret gesetzt.'} Die neuen Endpunkte oben sind der empfohlene Weg.`;
+}
+
+/** The count above the incoming table: all of them, or how many of them match the filters. */
+export function endpointCountLabel(shown: number, total: number): string {
+    if (shown !== total) {
+        return `${shown} von ${total}`;
+    }
+    return total === 1 ? '1 Endpunkt' : `${total} Endpunkte`;
+}
+
+interface DialogWords {
+    title: string;
+    subject: string;
+    description: string;
+    confirmLabel: string;
+    cancelLabel: string;
+}
+
+/**
+ * The regenerate question (V57): the endpoint is the subject; provider and last receipt are the
+ * description's first sentence, then what the new secret costs until the git host has it.
+ */
+export function regenerateDialog(row: { name: string; providerLabel: string; lastReceived: string | null }): DialogWords {
+    const received = row.lastReceived !== null ? `zuletzt empfangen ${row.lastReceived}` : 'noch nie empfangen';
+
+    return {
+        title: 'Neues Secret erzeugen?',
+        subject: row.name,
+        description: `${row.providerLabel} · ${received}. Das alte wird ungültig. Bis das neue Secret im Git-Host eingetragen ist, werden Pushes dieses Endpunkts abgelehnt.`,
+        confirmLabel: 'Neu erzeugen',
+        cancelLabel: 'Abbrechen',
+    };
+}
+
+export const REGENERATE_FAILED = 'Das Secret konnte nicht neu erzeugt werden.';
+
+/** The incoming delete question (V57). "plan copy": the description; the mockup shows none. */
+export function deleteIncomingDialog(row: { name: string; providerLabel: string }): DialogWords {
+    return {
+        title: 'Eingehenden Webhook wirklich löschen?',
+        subject: row.name,
+        description: `${row.providerLabel}. Pushes an diesen Endpunkt werden danach abgelehnt.`,
+        confirmLabel: 'Löschen',
+        cancelLabel: 'Abbrechen',
+    };
+}
+
+export const DELETE_INCOMING_FAILED = 'Der eingehende Webhook konnte nicht gelöscht werden.';
+
+export const OUTGOING_COPY = {
+    heading: 'Ausgehende Webhooks',
+    add: 'Webhook hinzufügen',
+    fanOut: 'Jeder aktive Webhook erhält die Ereignisse aller Organisationen dieser Instanz. Die Spalte „Organisation“ nennt nur, wem er gehört.',
+    columns: {
+        url: 'URL',
+        organization: 'Organisation',
+        events: 'Events',
+        has_secret: 'Auth',
+        enabled: 'Aktiv',
+        recent_deliveries: 'Letzte Zustellungen',
+    },
+    // "plan copy": the filter bar's and the search field's names; the mockup shows no text for them.
+    filterLabel: 'Ausgehende Webhooks filtern',
+    searchPlaceholder: 'Suchen…',
+    searchLabel: 'Nach URL suchen',
+    activeFilter: 'Aktiv',
+    yes: 'Ja',
+    no: 'Nein',
+    allActive: 'Alle',
+    reset: 'Zurücksetzen',
+    signed: 'Signiert',
+    noDeliveries: 'Noch keine Zustellungen.',
+    empty: 'Noch keine Webhooks angelegt.',
+    filteredEmpty: 'Keine Treffer für diese Filter.',
+    test: 'Test senden',
+    testing: 'Test wird eingereiht…',
+    testDisabledHint: 'Ausgeschaltet — zuerst einschalten.',
+    edit: 'Bearbeiten',
+    delete: 'Löschen',
+    delivering: 'wird zugestellt',
+    // The row menu's kebab is named by brix from the row's label, with these same words.
+    menuLabel: (url: string) => `Aktionen für ${url}`,
+    activeLabel: (url: string) => `${url} aktiv`,
+    openDeliveryLabel: (event: string, when: string | null) =>
+        when !== null && when !== '' ? `Zustellung ${event} ${when} im Audit öffnen` : `Zustellung ${event} im Audit öffnen`,
+} as const;
+
+/** The count above the outgoing table: all of them, or how many of them match the filters. */
+export function webhookCountLabel(shown: number, total: number): string {
+    if (shown !== total) {
+        return `${shown} von ${total}`;
+    }
+    return total === 1 ? '1 Webhook' : `${total} Webhooks`;
+}
+
+/** The outgoing delete question (V57): the redacted URL is the subject, its events lead the description. */
+export function deleteWebhookDialog(row: { url: string; events: readonly string[] }): DialogWords {
+    return {
+        title: 'Webhook wirklich löschen?',
+        subject: row.url,
+        description: `${row.events.map(webhookEventLabel).join(', ')}. Das Ziel erhält danach keine Ereignisse mehr. Seine Zustellungen verschwinden auch aus dem Audit.`,
+        confirmLabel: 'Löschen',
+        cancelLabel: 'Abbrechen',
+    };
+}
+
+export const DELETE_WEBHOOK_FAILED = 'Der Webhook konnte nicht gelöscht werden.';
+export const TOGGLE_FAILED = 'Die Änderung konnte nicht gespeichert werden.';
+export const TEST_FAILED = 'Der Test konnte nicht eingereiht werden.';
+
+/** The id of a delivery's audit entry, the target of a click on a recent delivery (V63). */
+export function deliveryAnchor(id: string): string {
+    return `zustellung-${id}`;
+}
+
+/**
+ * A delivery badge's tone: the server's `success` flag first, then a status code means a refusal;
+ * no code at all is neutral.
+ */
+export function deliveryTone(delivery: { success: boolean; status_code: number | null }): 'success' | 'danger' | 'neutral' {
+    if (delivery.success) {
+        return 'success';
+    }
+    return delivery.status_code !== null ? 'danger' : 'neutral';
+}
+
+/** True once a test ping is among the deliveries that was not there when „Test senden“ was pressed. */
+export function pingSettled(knownPingIds: readonly string[], deliveries: readonly { id: string; event: string }[]): boolean {
+    return deliveries.some((d) => d.event === 'ping' && !knownPingIds.includes(d.id));
+}
+
+/** How long a sent test waits before its one reload of the deliveries. No polling after it. */
+export const PING_SETTLE_MS = 5000;
