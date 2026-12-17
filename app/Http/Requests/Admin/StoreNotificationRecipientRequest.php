@@ -15,6 +15,17 @@ class StoreNotificationRecipientRequest extends FormRequest
     }
 
     /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'events.required' => 'Wählen Sie mindestens ein Event.',
+            'events.min' => 'Wählen Sie mindestens ein Event.',
+        ];
+    }
+
+    /**
      * @return array<string, array<int, mixed>>
      */
     public function rules(): array
@@ -34,7 +45,7 @@ class StoreNotificationRecipientRequest extends FormRequest
                 ),
             ],
             'name' => ['nullable', 'string', 'max:255'],
-            'events' => ['array'],
+            'events' => ['required', 'array', 'min:1'],
             // Enum-backed rather than a hand-written list: adding a case to NotificationEvent
             // must not require remembering to widen a validation rule.
             'events.*' => [Rule::enum(NotificationEvent::class)],

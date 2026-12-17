@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Concerns\ScopesToAdministeredOrgs;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\SetEnabledRequest;
 use App\Http\Requests\Admin\StoreNotificationRecipientRequest;
 use App\Models\NotificationRecipient;
+use App\Services\Scope\OrgScope;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -31,12 +33,17 @@ class NotificationRecipientController extends Controller
                     'enabled' => $r->enabled,
                     'organization' => $r->organization?->name,
                 ]),
+            // The organization the digest cadence lives on; null in "all", where the page
+            // links to the organizations list instead.
+            'cadence_organization_id' => app(OrgScope::class)->creationOrganizationId(),
         ]);
     }
 
     public function create(): Response
     {
-        return Inertia::render('admin/notification-recipients/Create');
+        return Inertia::render('admin/notification-recipients/Create', [
+            'target_organization' => $this->creationTarget(),
+        ]);
     }
 
     public function store(StoreNotificationRecipientRequest $request): RedirectResponse
@@ -56,6 +63,16 @@ class NotificationRecipientController extends Controller
         // freshly emptied form that renders no `flash.success`. The index shows the new row
         // and the flash.
         return redirect()->route('admin.notification-recipients.index')->with('success', 'Empfänger erstellt.');
+    }
+
+    public function update(SetEnabledRequest $request, NotificationRecipient $notificationRecipient): RedirectResponse
+    {
+        // Same scope check as destroy(): the active scope, not mere administration.
+        abort_unless(in_array($notificationRecipient->organization_id, $this->scopedOrgIds(), true), 403);
+
+        $notificationRecipient->update(['enabled' => $request->boolean('enabled')]);
+
+        return back()->with('success', 'Empfänger aktualisiert.');
     }
 
     public function destroy(NotificationRecipient $notificationRecipient): RedirectResponse

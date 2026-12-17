@@ -126,3 +126,50 @@ it('deletes a recipient', function () {
 
     expect(NotificationRecipient::find($recipient->id))->toBeNull();
 });
+
+it('requires at least one event', function () {
+    $admin = notificationOperatorAdmin();
+
+    $this->actingAs($admin)
+        ->post(route('admin.notification-recipients.store'), ['email' => 'a@example.test', 'events' => []])
+        ->assertSessionHasErrors(['events' => 'Wählen Sie mindestens ein Event.']);
+
+    $this->actingAs($admin)
+        ->post(route('admin.notification-recipients.store'), ['email' => 'a@example.test'])
+        ->assertSessionHasErrors(['events' => 'Wählen Sie mindestens ein Event.']);
+});
+
+it('toggles enabled and nothing else', function () {
+    $admin = notificationOperatorAdmin();
+    $recipient = NotificationRecipient::create([
+        'organization_id' => $admin->organization_id,
+        'email' => 'ops@example.test',
+        'events' => ['sync.failed'],
+        'enabled' => true,
+    ]);
+
+    $this->actingAs($admin)
+        ->patch(route('admin.notification-recipients.update', $recipient), [
+            'enabled' => false, 'email' => 'changed@example.test',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('success', 'Empfänger aktualisiert.');
+
+    $fresh = $recipient->fresh();
+    expect($fresh->enabled)->toBeFalse()
+        ->and($fresh->email)->toBe('ops@example.test')
+        ->and($fresh->events)->toBe(['sync.failed']);
+});
+
+it('forbids toggling a recipient for a non-super admin', function () {
+    $admin = User::factory()->for(Organization::factory()->create(['is_operator' => false]))->create(['role' => UserRole::Admin]);
+    $recipient = NotificationRecipient::create([
+        'organization_id' => $admin->organization_id, 'email' => 'o@example.test', 'events' => [], 'enabled' => true,
+    ]);
+
+    $this->actingAs($admin)
+        ->patch(route('admin.notification-recipients.update', $recipient), ['enabled' => false])
+        ->assertForbidden();
+
+    expect($recipient->fresh()->enabled)->toBeTrue();
+});

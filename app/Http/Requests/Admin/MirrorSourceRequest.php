@@ -60,6 +60,8 @@ class MirrorSourceRequest extends FormRequest
             // Blank keeps the stored token on update; absent/blank on create simply means no
             // auth is configured — some mirrored registries are public.
             'auth_token' => ['nullable', 'string', 'max:500'],
+            // Update only: clears the stored token when no new one is sent. Store ignores it.
+            'remove_auth_token' => ['sometimes', 'boolean'],
         ];
     }
 }

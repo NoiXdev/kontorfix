@@ -217,3 +217,69 @@ it('deletes a mirror source even when packages reference it, orphaning them with
         return $message !== null && str_contains($message, 'nächsten Synchronisierung');
     });
 });
+
+it('redacts userinfo in the index url and reports whether a token is stored', function () {
+    $org = Organization::factory()->create();
+    MirrorSource::factory()->for($org)->create([
+        'name' => 'a-with', 'url' => 'https://deploy:secret@repo.example.com/composer', 'auth_token' => 'tok',
+    ]);
+    MirrorSource::factory()->for($org)->create([
+        'name' => 'b-without', 'url' => 'https://repo.example.com/composer', 'auth_token' => null,
+    ]);
+
+    $this->actingAs(mirrorAdmin($org))->get('/admin/mirror-sources')
+        ->assertInertia(fn ($p) => $p
+            ->where('sources.0.url', 'https://***@repo.example.com/composer')
+            ->where('sources.0.has_auth', true)
+            ->where('sources.1.has_auth', false));
+});
+
+it('ships the stored url, has_auth and packages_count on the edit payload', function () {
+    $org = Organization::factory()->create();
+    $source = MirrorSource::factory()->for($org)->create([
+        'url' => 'https://deploy:secret@repo.example.com/composer', 'auth_token' => 'tok',
+    ]);
+    Package::factory()->count(2)->for($org)->create(['mirror_source_id' => $source->id]);
+
+    $this->actingAs(mirrorAdmin($org))->get("/admin/mirror-sources/{$source->id}/edit")
+        ->assertInertia(fn ($p) => $p
+            ->where('source.url', 'https://deploy:secret@repo.example.com/composer')
+            ->where('source.has_auth', true)
+            ->where('source.packages_count', 2));
+});
+
+it('removes the stored token when remove_auth_token is set and no new token is sent', function () {
+    $org = Organization::factory()->create();
+    $source = MirrorSource::factory()->for($org)->create(['auth_token' => 'old-token']);
+
+    $this->actingAs(mirrorAdmin($org))->put("/admin/mirror-sources/{$source->id}", [
+        'name' => 'x', 'type' => 'composer', 'url' => 'https://repo.example.test',
+        'auth_token' => '', 'remove_auth_token' => true,
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect($source->fresh()->auth_token)->toBeNull();
+});
+
+it('lets a new token win over remove_auth_token', function () {
+    $org = Organization::factory()->create();
+    $source = MirrorSource::factory()->for($org)->create(['auth_token' => 'old-token']);
+
+    $this->actingAs(mirrorAdmin($org))->put("/admin/mirror-sources/{$source->id}", [
+        'name' => 'x', 'type' => 'composer', 'url' => 'https://repo.example.test',
+        'auth_token' => 'new-token', 'remove_auth_token' => true,
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect($source->fresh()->auth_token)->toBe('new-token');
+});
+
+it('uses the singular in the type lock sentence for one package', function () {
+    $org = Organization::factory()->create();
+    $source = MirrorSource::factory()->for($org)->create(['type' => 'composer']);
+    Package::factory()->for($org)->create(['mirror_source_id' => $source->id]);
+
+    $this->actingAs(mirrorAdmin($org))->put("/admin/mirror-sources/{$source->id}", [
+        'name' => $source->name, 'type' => 'npm', 'url' => $source->url,
+    ])->assertSessionHas('errors', function ($errors) {
+        return ($errors->get('type')[0] ?? '') === 'Der Typ kann nicht geändert werden, solange 1 Paket diese Quelle nutzt.';
+    });
+});

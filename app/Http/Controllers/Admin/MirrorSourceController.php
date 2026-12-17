@@ -9,6 +9,7 @@ use App\Http\Requests\Admin\MirrorSourceRequest;
 use App\Models\MirrorSource;
 use App\Models\Organization;
 use App\Services\Scope\OrgScope;
+use App\Support\CredentialUrl;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -37,7 +38,8 @@ class MirrorSourceController extends Controller
                 'id' => $s->id,
                 'name' => $s->name,
                 'type' => $s->type->value,
-                'url' => $s->url,
+                'url' => CredentialUrl::redact($s->url),
+                'has_auth' => (bool) $s->auth_token,
                 'organization' => $s->organization?->name,
                 'organization_id' => $s->organization_id,
                 'packages_count' => $s->packages_count,
@@ -96,6 +98,8 @@ class MirrorSourceController extends Controller
                 'name' => $mirrorSource->name,
                 'type' => $mirrorSource->type->value,
                 'url' => $mirrorSource->url,
+                'has_auth' => (bool) $mirrorSource->auth_token,
+                'packages_count' => $mirrorSource->packages()->count(),
                 'organization_id' => $mirrorSource->organization_id,
             ],
             'organizations' => $this->scopedOrganizationOptions(),
@@ -120,7 +124,9 @@ class MirrorSourceController extends Controller
             $packageCount = $mirrorSource->packages()->count();
             if ($packageCount > 0) {
                 throw ValidationException::withMessages([
-                    'type' => "Der Typ kann nicht geändert werden, solange {$packageCount} Pakete diese Quelle nutzen.",
+                    'type' => $packageCount === 1
+                        ? 'Der Typ kann nicht geändert werden, solange 1 Paket diese Quelle nutzt.'
+                        : "Der Typ kann nicht geändert werden, solange {$packageCount} Pakete diese Quelle nutzen.",
                 ]);
             }
         }
@@ -130,8 +136,12 @@ class MirrorSourceController extends Controller
             'type' => $data['type'],
             'url' => $data['url'],
         ]);
+        // A filled token replaces, else an explicit removal clears, else the stored one
+        // stays. A new token sent together with the removal flag wins (the upstream rule).
         if (! empty($data['auth_token'])) {
             $mirrorSource->auth_token = $data['auth_token'];
+        } elseif ($request->boolean('remove_auth_token')) {
+            $mirrorSource->auth_token = null;
         }
         $mirrorSource->save();
 

@@ -234,4 +234,22 @@ trait ScopesToAdministeredOrgs
 
         return (string) $orgId;
     }
+
+    /**
+     * The organization {@see resolveCreationOrg()} would pick for a request that names none:
+     * the active scope, else the caller's home organization. `from_scope` is true only for
+     * the first, so a Create page can say "because you scoped to it" or "your own".
+     *
+     * @return array{name: string, from_scope: bool}
+     */
+    protected function creationTarget(): array
+    {
+        $scopeId = app(OrgScope::class)->creationOrganizationId();
+        $orgId = $scopeId ?: Auth::user()?->organization_id;
+
+        return [
+            'name' => (string) Organization::whereKey($orgId)->value('name'),
+            'from_scope' => $scopeId !== null,
+        ];
+    }
 }

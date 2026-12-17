@@ -71,3 +71,49 @@ it('refuses to delete a recipient belonging to an organization outside the activ
 
     expect(NotificationRecipient::find($foreignRecipient->id))->not->toBeNull();
 });
+
+it('forbids toggling a recipient outside the active scope', function () {
+    $admin = recipientScopeOperatorAdmin();
+    $orgA = Organization::factory()->create();
+    $orgB = Organization::factory()->create();
+    $recipient = NotificationRecipient::create(['organization_id' => $orgB->id, 'email' => 'b@example.test', 'events' => [], 'enabled' => true]);
+
+    $this->actingAs($admin)
+        ->withSession(['admin.scope_org_id' => $orgA->id])
+        ->patch(route('admin.notification-recipients.update', $recipient), ['enabled' => false])
+        ->assertForbidden();
+
+    expect($recipient->fresh()->enabled)->toBeTrue();
+});
+
+it('names the creation target organization on the create page', function () {
+    $admin = recipientScopeOperatorAdmin();
+    $otherOrg = Organization::factory()->create(['name' => 'Other Org']);
+
+    $this->actingAs($admin)
+        ->get(route('admin.notification-recipients.create'))
+        ->assertInertia(fn ($page) => $page
+            ->where('target_organization.name', $admin->organization->name)
+            ->where('target_organization.from_scope', false));
+
+    $this->actingAs($admin)
+        ->withSession(['admin.scope_org_id' => $otherOrg->id])
+        ->get(route('admin.notification-recipients.create'))
+        ->assertInertia(fn ($page) => $page
+            ->where('target_organization.name', 'Other Org')
+            ->where('target_organization.from_scope', true));
+});
+
+it('ships the cadence organization id following the scope', function () {
+    $admin = recipientScopeOperatorAdmin();
+    $otherOrg = Organization::factory()->create();
+
+    $this->actingAs($admin)
+        ->get(route('admin.notification-recipients.index'))
+        ->assertInertia(fn ($page) => $page->where('cadence_organization_id', null));
+
+    $this->actingAs($admin)
+        ->withSession(['admin.scope_org_id' => $otherOrg->id])
+        ->get(route('admin.notification-recipients.index'))
+        ->assertInertia(fn ($page) => $page->where('cadence_organization_id', $otherOrg->id));
+});
