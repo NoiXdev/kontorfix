@@ -11,11 +11,11 @@ import { computed, ref, watch } from 'vue';
 /**
  * The three rule groups (keep rules, shields, the untagged window) as one editable unit, modelling
  * the merged rule array the server stores. The split, the normalising and the merge live in
- * `lib/retentionRules.ts`, which mirrors `pages/admin/retention/Form.vue`.
+ * `lib/retentionRules.ts`.
  *
  * Host-neutral: DockerTags embeds it `compact` with the default `idPrefix` ('inline'), and the
- * policy form adopts it in 5c with `headingLevel` 2 and its own prefix. Until then that page
- * keeps its own copy of this markup.
+ * policy form (`pages/admin/retention/Form.vue`) uses it with `headingLevel` 2 and the prefix
+ * 'policy'.
  *
  * It holds its own rows, so a half-typed number stays as typed, and emits the merged, normalised
  * set on every change. A `modelValue` the host sets that differs from the last emitted set (a
