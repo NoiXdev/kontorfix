@@ -21,7 +21,7 @@ interface UpstreamRecord {
     policy: 'proxy' | 'strict';
     priority: number;
     has_auth: boolean;
-    enabled?: boolean;
+    enabled: boolean;
     allowed_packages: string[];
 }
 
@@ -46,8 +46,7 @@ const form = useForm<UpstreamFormData>({
     remove_auth_token: false,
     priority: props.upstream.priority,
     allowed_packages_text: props.upstream.allowed_packages.join('\n'),
-    // Absent from an older payload: an upstream is active unless the server says otherwise.
-    enabled: props.upstream.enabled ?? true,
+    enabled: props.upstream.enabled,
 });
 
 provide(upstreamFormKey, form);
