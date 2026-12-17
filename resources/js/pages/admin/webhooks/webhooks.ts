@@ -371,3 +371,69 @@ export function redeliverDialog(row: { url: string; event: string; firstAt: stri
 
 export const REDELIVER_DISABLED = 'Der Webhook ist ausgeschaltet. Schalten Sie ihn unter „Ausgehend“ ein und versuchen Sie es erneut.';
 export const REDELIVER_FAILED = 'Die Zustellung konnte nicht eingereiht werden.';
+
+// --- The forms (V53, V64, V66, V69) ---
+
+/** The outgoing add and edit form. */
+export const FORM_COPY = {
+    createTitle: 'Webhook hinzufügen',
+    editTitle: 'Webhook bearbeiten',
+    crumbIndex: 'Webhooks',
+    crumbCreate: 'Hinzufügen',
+    crumbEdit: 'Bearbeiten',
+    url: 'URL',
+    urlPlaceholder: 'https://hooks.example.com/kfx',
+    urlEditHint: 'Steht im Pfad ein Token, wird die URL in der Liste und im Audit gekürzt angezeigt.',
+    secretCreate: 'Secret (optional)',
+    secretEdit: 'Secret (leer lassen = unverändert)',
+    events: 'Events',
+    organization: 'Organisation',
+    organizationFixed: 'lässt sich nachträglich nicht ändern',
+    enabled: 'Aktiv',
+    enabledHint: 'Ein ausgeschalteter Webhook erhält nichts. Die Einstellungen bleiben erhalten.',
+    test: 'Test senden',
+    testing: 'Test wird eingereiht…',
+    testDisabledHint: 'Ausgeschaltet — zuerst einschalten.',
+    cancel: 'Abbrechen',
+    create: 'Anlegen',
+    save: 'Speichern',
+} as const;
+
+/** The hint under the secret, split so the header name can be set in mono. */
+export const SIGNATURE_HINT = {
+    before: 'Mit Secret trägt jede Zustellung eine Signatur im Header ',
+    code: 'X-Kontorfix-Signature',
+    after: '.',
+} as const;
+
+/** The secret input's placeholder on the edit page: whether one is stored. Never the secret itself. */
+export function secretPlaceholder(hasSecret: boolean): string {
+    return hasSecret ? 'Ein Secret ist gespeichert.' : 'Kein Secret gespeichert.';
+}
+
+/** V69: the switch that drops a stored secret. "plan copy" for the hint. */
+export const REMOVE_SECRET = {
+    label: 'Gespeichertes Secret entfernen',
+    hint: 'Zustellungen gehen danach ohne Signatur hinaus.',
+} as const;
+
+/** V64: where a new outgoing webhook lands, and that it still gets every organization's events. */
+export function webhookTargetNote(target: { name: string; from_scope: boolean }): string {
+    const fanOut = 'Er erhält die Ereignisse aller Organisationen dieser Instanz.';
+
+    return target.from_scope
+        ? `Wird in ${target.name} angelegt, der oben gewählten Organisation. ${fanOut}`
+        : `Wird in ${target.name} angelegt, Ihrer eigenen Organisation, weil oben „Alle Organisationen“ gewählt ist. ${fanOut}`;
+}
+
+/** The incoming endpoint form. */
+export const INCOMING_FORM_COPY = {
+    title: 'Eingehenden Endpunkt anlegen',
+    crumbIndex: 'Webhooks',
+    name: 'Name',
+    namePlaceholder: 'GitHub – acme/tools',
+    provider: 'Provider',
+    note: 'Nach dem Anlegen werden URL und Secret einmalig angezeigt — tragen Sie beides im Git-Host als Webhook ein.',
+    cancel: 'Abbrechen',
+    create: 'Anlegen',
+} as const;

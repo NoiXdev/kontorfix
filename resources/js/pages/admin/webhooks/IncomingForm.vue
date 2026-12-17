@@ -1,10 +1,8 @@
 <script setup lang="ts">
-import InputError from '@/components/InputError.vue';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { SearchableSelect } from '@/components/ui/searchable-select';
+import { FormField, Input, SegmentedChoice } from '@noix-dev/brix-vue';
 import { inject } from 'vue';
 import { incomingWebhookFormKey, incomingWebhookProviderOptions } from './webhookForm';
+import { INCOMING_FORM_COPY } from './webhooks';
 
 // Provided by IncomingCreate.vue (see webhookForm.ts) rather than passed as a prop: this
 // form object is meant to be written into (`v-model="form.xxx"`), and an injected value is
@@ -17,15 +15,16 @@ const form = injectedForm;
 </script>
 
 <template>
-    <div class="grid gap-2">
-        <Label for="incoming_name">Name</Label>
-        <Input id="incoming_name" v-model="form.name" placeholder="GitHub – acme/tools" autocomplete="off" />
-        <InputError :message="form.errors.name" />
-    </div>
+    <FormField v-slot="{ attrs }" :label="INCOMING_FORM_COPY.name" :error="form.errors.name">
+        <Input v-bind="attrs" v-model="form.name" :placeholder="INCOMING_FORM_COPY.namePlaceholder" autocomplete="off" />
+    </FormField>
 
-    <div class="grid gap-2">
-        <Label for="incoming_provider">Provider</Label>
-        <SearchableSelect id="incoming_provider" v-model="form.provider" :options="incomingWebhookProviderOptions" />
-        <InputError :message="form.errors.provider" />
-    </div>
+    <FormField v-slot="{ attrs }" :label="INCOMING_FORM_COPY.provider" :hint="INCOMING_FORM_COPY.note" :error="form.errors.provider">
+        <SegmentedChoice
+            v-bind="attrs"
+            v-model="form.provider"
+            :options="incomingWebhookProviderOptions"
+            :group-label="INCOMING_FORM_COPY.provider"
+        />
+    </FormField>
 </template>

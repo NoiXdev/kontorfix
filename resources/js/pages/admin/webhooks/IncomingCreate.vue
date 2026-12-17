@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Button, PageHeader } from '@noix-dev/brix-vue';
 import { provide } from 'vue';
 import IncomingForm from './IncomingForm.vue';
 import { incomingWebhookFormKey, type IncomingWebhookFormData } from './webhookForm';
+import { INCOMING_FORM_COPY } from './webhooks';
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Webhooks', href: route('admin.webhooks.index') },
-    { title: 'Eingehenden Endpunkt anlegen', href: route('admin.incoming-webhooks.create') },
+    { title: INCOMING_FORM_COPY.crumbIndex, href: route('admin.webhooks.index') },
+    { title: INCOMING_FORM_COPY.title, href: route('admin.incoming-webhooks.create') },
 ];
 
 const form = useForm<IncomingWebhookFormData>({
@@ -25,25 +26,21 @@ function submit() {
 </script>
 
 <template>
-    <Head title="Eingehenden Endpunkt anlegen" />
+    <Head :title="INCOMING_FORM_COPY.title" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
             <div class="mx-auto flex w-full max-w-2xl flex-col gap-4">
-                <h1 class="text-xl font-semibold">Eingehenden Endpunkt anlegen</h1>
+                <PageHeader :title="INCOMING_FORM_COPY.title" />
 
                 <form class="space-y-4" @submit.prevent="submit">
                     <IncomingForm />
 
-                    <p class="text-xs text-muted-foreground">
-                        Nach dem Anlegen werden URL und Secret einmalig angezeigt — tragen Sie beides im Git-Host als Webhook ein.
-                    </p>
-
                     <div class="flex justify-end gap-2">
                         <Button as-child variant="outline">
-                            <Link :href="route('admin.webhooks.index')">Abbrechen</Link>
+                            <Link :href="route('admin.webhooks.index')">{{ INCOMING_FORM_COPY.cancel }}</Link>
                         </Button>
-                        <Button type="submit" :disabled="form.processing">Anlegen</Button>
+                        <Button type="submit" :loading="form.processing">{{ INCOMING_FORM_COPY.create }}</Button>
                     </div>
                 </form>
             </div>

@@ -9,6 +9,9 @@ export interface WebhookFormData {
     events: WebhookEventKey[];
 }
 
+// The edit page adds the on/off switch and the secret removal (V69).
+export type WebhookEditFormData = WebhookFormData & { enabled: boolean; remove_secret: boolean };
+
 // Create.vue owns the Inertia form — it still needs `form.processing` and `form.post(...)`
 // for its own submit button — and `provide`s it under this key. Form.vue `inject`s it
 // instead of receiving it as a prop, so writing into its fields (`v-model="form.xxx"`) is

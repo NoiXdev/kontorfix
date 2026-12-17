@@ -1,14 +1,19 @@
 <script setup lang="ts">
-// Stub: the page exists so the edit route renders. Task 10 builds the form on it.
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
-import { Head } from '@inertiajs/vue3';
-import { PageHeader } from '@noix-dev/brix-vue';
+import { Head, Link, router, useForm, type InertiaForm } from '@inertiajs/vue3';
+import { toast } from '@noix-dev/brix-core';
+import { Button, PageHeader } from '@noix-dev/brix-vue';
+import { provide, ref } from 'vue';
+import Form from './Form.vue';
+import { webhookFormKey, type WebhookEditFormData, type WebhookFormData } from './webhookForm';
+import { FORM_COPY, TEST_FAILED } from './webhooks';
 
 interface WebhookRecord {
     id: string;
+    // The full URL: the one place it reaches the browser (V66). The secret never does.
     url: string;
-    events: string[];
+    events: WebhookEditFormData['events'];
     enabled: boolean;
     has_secret: boolean;
     organization: string | null;
@@ -19,17 +24,82 @@ const props = defineProps<{
 }>();
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Webhooks', href: route('admin.webhooks.index') },
-    { title: 'Bearbeiten', href: route('admin.webhooks.edit', props.webhook.id) },
+    { title: FORM_COPY.crumbIndex, href: route('admin.webhooks.index') },
+    { title: FORM_COPY.crumbEdit, href: route('admin.webhooks.edit', props.webhook.id) },
 ];
+
+const form = useForm<WebhookEditFormData>({
+    url: props.webhook.url,
+    // Never pre-filled: blank keeps the stored secret, a value replaces it.
+    secret: '',
+    events: [...props.webhook.events],
+    enabled: props.webhook.enabled,
+    remove_secret: false,
+});
+
+provide(webhookFormKey, form as unknown as InertiaForm<WebhookFormData>);
+
+function submit() {
+    form.transform((data) => ({ ...data, secret: data.secret || null })).put(route('admin.webhooks.update', props.webhook.id), {
+        preserveScroll: true,
+        onSuccess: () => form.reset('secret', 'remove_secret'),
+    });
+}
+
+// The test goes to the stored webhook, so it needs the stored state to be on.
+const testing = ref(false);
+function sendTest() {
+    router.post(
+        route('admin.webhooks.test', props.webhook.id),
+        {},
+        {
+            preserveScroll: true,
+            preserveState: true,
+            onStart: () => (testing.value = true),
+            onError: () => toast.error(TEST_FAILED),
+            onHttpException: () => toast.error(TEST_FAILED),
+            onNetworkError: () => toast.error(TEST_FAILED),
+            onFinish: () => (testing.value = false),
+        },
+    );
+}
 </script>
 
 <template>
-    <Head title="Webhook bearbeiten" />
+    <Head :title="FORM_COPY.editTitle" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
-            <PageHeader title="Webhook bearbeiten" />
+            <div class="mx-auto flex w-full max-w-2xl flex-col gap-4">
+                <PageHeader :title="FORM_COPY.editTitle" />
+
+                <div class="flex flex-col gap-1.5">
+                    <span class="text-sm font-semibold">{{ FORM_COPY.organization }}</span>
+                    <p class="text-sm">
+                        <span v-if="props.webhook.organization !== null" class="font-medium">{{ props.webhook.organization }}</span>
+                        <span class="text-muted-foreground"> · {{ FORM_COPY.organizationFixed }}</span>
+                    </p>
+                </div>
+
+                <form class="space-y-4" @submit.prevent="submit">
+                    <Form mode="edit" :has-secret="props.webhook.has_secret" />
+
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div class="flex flex-col gap-1">
+                            <Button type="button" variant="outline" :disabled="!props.webhook.enabled" :loading="testing" @click="sendTest">
+                                {{ testing ? FORM_COPY.testing : FORM_COPY.test }}
+                            </Button>
+                            <p v-if="!props.webhook.enabled" class="text-xs text-muted-foreground">{{ FORM_COPY.testDisabledHint }}</p>
+                        </div>
+                        <div class="flex gap-2">
+                            <Button as-child variant="outline">
+                                <Link :href="route('admin.webhooks.index', { tab: 'ausgehend' })">{{ FORM_COPY.cancel }}</Link>
+                            </Button>
+                            <Button type="submit" :loading="form.processing">{{ FORM_COPY.save }}</Button>
+                        </div>
+                    </div>
+                </form>
+            </div>
         </div>
     </AppLayout>
 </template>

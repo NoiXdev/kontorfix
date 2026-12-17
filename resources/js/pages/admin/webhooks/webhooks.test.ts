@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
     AUDIT_COPY,
+    FORM_COPY,
+    INCOMING_FORM_COPY,
+    REMOVE_SECRET,
+    secretPlaceholder,
+    SIGNATURE_HINT,
+    webhookTargetNote,
     auditCountLabel,
     auditWebhookOptions,
     deleteIncomingDialog,
@@ -321,5 +327,43 @@ describe('redeliverDialog', () => {
     it('holds the server refusals', () => {
         expect(REDELIVER_DISABLED).toBe('Der Webhook ist ausgeschaltet. Schalten Sie ihn unter „Ausgehend“ ein und versuchen Sie es erneut.');
         expect(REDELIVER_FAILED).toBe('Die Zustellung konnte nicht eingereiht werden.');
+    });
+});
+
+describe('webhook form copy', () => {
+    it('words the target note for a chosen scope and for "Alle Organisationen"', () => {
+        expect(webhookTargetNote({ name: 'kontorfix Betrieb', from_scope: true })).toBe(
+            'Wird in kontorfix Betrieb angelegt, der oben gewählten Organisation. Er erhält die Ereignisse aller Organisationen dieser Instanz.',
+        );
+        expect(webhookTargetNote({ name: 'kontorfix Betrieb', from_scope: false })).toBe(
+            'Wird in kontorfix Betrieb angelegt, Ihrer eigenen Organisation, weil oben „Alle Organisationen“ gewählt ist. Er erhält die Ereignisse aller Organisationen dieser Instanz.',
+        );
+    });
+
+    it('says whether a secret is stored', () => {
+        expect(secretPlaceholder(true)).toBe('Ein Secret ist gespeichert.');
+        expect(secretPlaceholder(false)).toBe('Kein Secret gespeichert.');
+    });
+
+    it('words the secret removal (V69)', () => {
+        expect(REMOVE_SECRET.label).toBe('Gespeichertes Secret entfernen');
+        expect(REMOVE_SECRET.hint).toBe('Zustellungen gehen danach ohne Signatur hinaus.');
+    });
+
+    it('joins the signature hint to the mockup sentence', () => {
+        expect(`${SIGNATURE_HINT.before}${SIGNATURE_HINT.code}${SIGNATURE_HINT.after}`).toBe(
+            'Mit Secret trägt jede Zustellung eine Signatur im Header X-Kontorfix-Signature.',
+        );
+    });
+
+    it('keeps the mockup titles and labels', () => {
+        expect(FORM_COPY.createTitle).toBe('Webhook hinzufügen');
+        expect(FORM_COPY.editTitle).toBe('Webhook bearbeiten');
+        expect(FORM_COPY.secretCreate).toBe('Secret (optional)');
+        expect(FORM_COPY.secretEdit).toBe('Secret (leer lassen = unverändert)');
+        expect(INCOMING_FORM_COPY.title).toBe('Eingehenden Endpunkt anlegen');
+        expect(INCOMING_FORM_COPY.note).toBe(
+            'Nach dem Anlegen werden URL und Secret einmalig angezeigt — tragen Sie beides im Git-Host als Webhook ein.',
+        );
     });
 });
