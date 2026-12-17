@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { TOKEN_EXPIRY_CHOICES, withExpiry, type TokenExpiryChoice } from '@/pages/portal/portalTokens';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { provide } from 'vue';
+import { Button, PageHeader } from '@noix-dev/brix-vue';
+import { provide, ref } from 'vue';
 import Form from './Form.vue';
 import { tokenFormKey, type TokenFormData } from './tokenForm';
+import { FORM_COPY } from './tokens';
 
 interface OrganizationOption {
     id: string;
@@ -24,8 +26,8 @@ const props = defineProps<{
 }>();
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Tokens', href: route('admin.tokens.index') },
-    { title: 'Erstellen', href: route('admin.tokens.create') },
+    { title: FORM_COPY.crumbIndex, href: route('admin.tokens.index') },
+    { title: FORM_COPY.crumbCreate, href: route('admin.tokens.create') },
 ];
 
 const form = useForm<TokenFormData>({
@@ -37,27 +39,31 @@ const form = useForm<TokenFormData>({
 
 provide(tokenFormKey, form);
 
+// Kept beside the form so „Nie“ posts exactly the payload it always did (V58).
+const expiry = ref<TokenExpiryChoice>(TOKEN_EXPIRY_CHOICES[0].value);
+
 function submit() {
-    form.post(route('admin.tokens.store'));
+    const chosen = expiry.value;
+    form.transform((data) => withExpiry(data, chosen, new Date())).post(route('admin.tokens.store'));
 }
 </script>
 
 <template>
-    <Head title="Token erstellen" />
+    <Head :title="FORM_COPY.title" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
             <div class="mx-auto flex w-full max-w-2xl flex-col gap-4">
-                <h1 class="text-xl font-semibold">Token erstellen</h1>
+                <PageHeader :title="FORM_COPY.title" />
 
                 <form class="space-y-4" @submit.prevent="submit">
-                    <Form :organizations="props.organizations" :groups="props.groups" />
+                    <Form v-model:expiry="expiry" :organizations="props.organizations" :groups="props.groups" />
 
                     <div class="flex justify-end gap-2">
                         <Button as-child variant="outline">
-                            <Link :href="route('admin.tokens.index')">Abbrechen</Link>
+                            <Link :href="route('admin.tokens.index')">{{ FORM_COPY.cancel }}</Link>
                         </Button>
-                        <Button type="submit" :disabled="form.processing">Erstellen</Button>
+                        <Button type="submit" :loading="form.processing">{{ FORM_COPY.create }}</Button>
                     </div>
                 </form>
             </div>
