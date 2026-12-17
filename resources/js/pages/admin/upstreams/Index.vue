@@ -1,16 +1,29 @@
 <script setup lang="ts">
-import DataTable from '@/components/kontorfix/DataTable.vue';
-import TypeBadge from '@/components/kontorfix/TypeBadge.vue';
-import { Button } from '@/components/ui/button';
-import { SearchableSelect } from '@/components/ui/searchable-select';
-import { cn } from '@/lib/utils';
-import AppLayout from '@/layouts/AppLayout.vue';
-import { type BreadcrumbItem } from '@/types';
 import { useRegistryTypes } from '@/composables/useRegistryTypes';
 import { useTableState, type ColumnDef } from '@/composables/useTableState';
-import { Head, Link, router } from '@inertiajs/vue3';
+import TypeBadge from '@/components/kontorfix/TypeBadge.vue';
+import AppLayout from '@/layouts/AppLayout.vue';
+import { type BreadcrumbItem } from '@/types';
+import { Head, Link } from '@inertiajs/vue3';
+import {
+    Badge,
+    Button,
+    DataTable,
+    FilterBar,
+    PageHeader,
+    ResultCount,
+    SearchField,
+    SearchSelect,
+    SelectField,
+    StatusDot,
+    type DataTableColumn,
+    type TableSort,
+} from '@noix-dev/brix-vue';
 import { Pencil, Plus, Trash2 } from 'lucide-vue-next';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import { UPSTREAM_POLICY_OPTIONS, UPSTREAM_TYPES, upstreamPolicyLabel } from '../groups/registryLinks';
+import DeleteUpstreamDialog from './partials/DeleteUpstreamDialog.vue';
+import { INDEX_COPY } from './upstreams';
 
 interface UpstreamRow {
     id: string;
@@ -35,35 +48,28 @@ const props = defineProps<{
     groups: GroupOption[];
 }>();
 
-const breadcrumbs: BreadcrumbItem[] = [{ title: 'Upstreams', href: '/admin/upstreams' }];
+const breadcrumbs: BreadcrumbItem[] = [{ title: INDEX_COPY.title, href: '/admin/upstreams' }];
 
-// Upstream types are the registry types — from the single source of truth.
-const { options: registryTypeOptions } = useRegistryTypes();
-const typeOptions = computed(() => registryTypeOptions());
+// Only these three types know upstreams. Their labels are the registry types' own.
+const { options: registryTypeOptions, label: registryTypeLabel } = useRegistryTypes();
+const typeOptions = computed(() => registryTypeOptions(UPSTREAM_TYPES));
 
 const groupOptions = computed(() => props.groups.map((g) => ({ value: g.id, label: g.name })));
 
-const policyOptions = [
-    { value: 'proxy', label: 'Proxy' },
-    { value: 'strict', label: 'Strict' },
-];
-
-// Derived from the existing `enabled` prop — labels for the two values that
-// boolean already takes, not a separate controller-supplied option list.
+// Derived from the existing `enabled` prop: labels for the two values that boolean takes.
 const activeOptions = [
-    { value: 'yes', label: 'Ja' },
-    { value: 'no', label: 'Nein' },
+    { value: 'yes', label: INDEX_COPY.yes },
+    { value: 'no', label: INDEX_COPY.no },
 ];
 
 const columns: ColumnDef<UpstreamRow>[] = [
-    { key: 'group', label: 'Gruppe' },
-    { key: 'type', label: 'Typ' },
-    { key: 'url', label: 'URL' },
-    { key: 'policy', label: 'Policy' },
-    { key: 'priority', label: 'Priorität', sortAs: 'number' },
-    { key: 'enabled', label: 'Aktiv', sortValue: (row) => (row.enabled ? 'Ja' : 'Nein') },
-    { key: 'has_auth', label: 'Auth', sortable: false },
-    { key: 'actions', label: 'Aktionen', sortable: false },
+    { key: 'group', label: INDEX_COPY.columns.group },
+    { key: 'type', label: INDEX_COPY.columns.type },
+    { key: 'url', label: INDEX_COPY.columns.url },
+    { key: 'policy', label: INDEX_COPY.columns.policy },
+    { key: 'priority', label: INDEX_COPY.columns.priority, sortAs: 'number' },
+    { key: 'enabled', label: INDEX_COPY.columns.enabled, sortValue: (row) => (row.enabled ? INDEX_COPY.yes : INDEX_COPY.no) },
+    { key: 'has_auth', label: INDEX_COPY.columns.has_auth, sortable: false },
 ];
 
 const table = useTableState<UpstreamRow>({
@@ -73,152 +79,175 @@ const table = useTableState<UpstreamRow>({
     defaultSort: { key: 'url', direction: 'asc' },
     filters: {
         group: {
-            label: 'Gruppe',
+            label: INDEX_COPY.groupFilter,
             options: groupOptions.value,
             match: (row, value) => row.group_id === value,
         },
         type: {
-            label: 'Typ',
+            label: INDEX_COPY.typeFilter,
             options: typeOptions.value,
             match: (row, value) => row.type === value,
         },
         policy: {
-            label: 'Policy',
-            options: policyOptions,
+            label: INDEX_COPY.policyFilter,
+            options: UPSTREAM_POLICY_OPTIONS,
             match: (row, value) => row.policy === value,
         },
         active: {
-            label: 'Aktiv',
+            label: INDEX_COPY.activeFilter,
             options: activeOptions,
             match: (row, value) => (value === 'yes' ? row.enabled : !row.enabled),
         },
     },
 });
 
-function policyLabel(policy: 'proxy' | 'strict') {
-    return policy === 'strict' ? 'Strict' : 'Proxy';
+// The actions cell is brix's own trailing column, so the head lists the data columns only.
+// Long cells wrap instead of widening the table: brix cells default to `whitespace-nowrap`.
+const WRAPPING = new Set(['group', 'url']);
+const headColumns: DataTableColumn[] = columns.map((column) => ({
+    key: column.key,
+    label: column.label,
+    sortable: column.sortable !== false,
+    ...(WRAPPING.has(column.key) ? { cellClass: 'whitespace-normal break-words' } : {}),
+}));
+
+const sort = computed<TableSort>(() => (table.sortKey.value === null ? null : { column: table.sortKey.value, direction: table.sortDirection.value }));
+
+function pressSort(next: TableSort) {
+    if (next !== null) {
+        table.toggleSort(next.column);
+    }
 }
 
-function policyClasses(policy: 'proxy' | 'strict') {
-    return policy === 'strict'
-        ? 'bg-amber-500/15 text-amber-600 border-amber-500/30 dark:text-amber-400'
-        : 'bg-emerald-500/15 text-emerald-600 border-emerald-500/30 dark:text-emerald-400';
-}
+const groupFilter = computed({
+    get: () => table.filterValues.group.value || null,
+    set: (value: string | number | null) => table.setFilter('group', value === null ? '' : String(value)),
+});
 
-function destroyUpstream(id: string) {
-    router.delete(route('admin.upstreams.destroy', id), {
-        onBefore: () => confirm('Upstream wirklich löschen?'),
+// brix's select cannot hold an empty value, so "all" stands for the cleared filter.
+const ALL = 'all';
+const typeChoices = computed(() => [{ value: ALL, label: INDEX_COPY.allTypes }, ...typeOptions.value]);
+const policyChoices = [{ value: ALL, label: INDEX_COPY.allPolicies }, ...UPSTREAM_POLICY_OPTIONS];
+const activeChoices = [{ value: ALL, label: INDEX_COPY.allActive }, ...activeOptions];
+
+function selectFilter(key: 'type' | 'policy' | 'active') {
+    return computed({
+        get: () => table.filterValues[key].value || ALL,
+        set: (value: string) => table.setFilter(key, value === ALL ? '' : value),
     });
+}
+const typeFilter = selectFilter('type');
+const policyFilter = selectFilter('policy');
+const activeFilter = selectFilter('active');
+
+const emptyText = computed(() => (table.hasActiveFilters.value ? INDEX_COPY.filteredEmpty : INDEX_COPY.empty));
+
+// --- Delete (V45). `deleteTarget` stays set while the dialog closes, so its words stay. ---
+const deleteOpen = ref(false);
+const deleteTarget = ref<{ id: string; url: string; typeLabel: string; registry: string | null } | null>(null);
+
+function askDelete(row: UpstreamRow) {
+    deleteTarget.value = { id: row.id, url: row.url, typeLabel: registryTypeLabel(row.type), registry: row.group };
+    deleteOpen.value = true;
 }
 </script>
 
 <template>
-    <Head title="Upstreams" />
+    <Head :title="INDEX_COPY.title" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
-            <div class="flex items-center justify-between">
-                <h1 class="text-xl font-semibold">Upstreams</h1>
-                <Button as-child>
-                    <Link :href="route('admin.upstreams.create')">
-                        <Plus class="size-4" />
-                        Upstream hinzufügen
-                    </Link>
-                </Button>
-            </div>
+            <PageHeader :title="INDEX_COPY.title" :description="INDEX_COPY.lead">
+                <template #actions>
+                    <Button as-child>
+                        <Link :href="route('admin.upstreams.create')">
+                            <Plus class="size-4" />
+                            {{ INDEX_COPY.add }}
+                        </Link>
+                    </Button>
+                </template>
+            </PageHeader>
 
-            <DataTable :columns="columns" :state="table" empty-message="Noch keine Upstreams angelegt." search-placeholder="Suchen…">
-                <template #filters>
-                    <SearchableSelect
-                        :model-value="table.filterValues.group.value"
+            <div class="flex flex-col gap-3">
+                <FilterBar :label="INDEX_COPY.filterLabel">
+                    <template #search>
+                        <SearchField
+                            :model-value="table.search.value"
+                            :placeholder="INDEX_COPY.searchPlaceholder"
+                            :aria-label="INDEX_COPY.searchLabel"
+                            @update:model-value="(value) => table.setSearch(value ?? '')"
+                        />
+                    </template>
+                    <SearchSelect
+                        v-model="groupFilter"
                         :options="groupOptions"
-                        placeholder="Gruppe"
-                        class="w-40"
-                        @update:model-value="(v) => table.setFilter('group', String(v))"
+                        :placeholder="INDEX_COPY.groupFilter"
+                        :aria-label="INDEX_COPY.groupFilter"
+                        class="w-52"
                     />
-                    <SearchableSelect
-                        :model-value="table.filterValues.type.value"
-                        :options="typeOptions"
-                        placeholder="Typ"
-                        class="w-40"
-                        @update:model-value="(v) => table.setFilter('type', String(v))"
-                    />
-                    <SearchableSelect
-                        :model-value="table.filterValues.policy.value"
-                        :options="policyOptions"
-                        placeholder="Policy"
-                        class="w-40"
-                        @update:model-value="(v) => table.setFilter('policy', String(v))"
-                    />
-                    <SearchableSelect
-                        :model-value="table.filterValues.active.value"
-                        :options="activeOptions"
-                        placeholder="Aktiv"
-                        class="w-32"
-                        @update:model-value="(v) => table.setFilter('active', String(v))"
-                    />
-                </template>
+                    <SelectField v-model="typeFilter" :options="typeChoices" :aria-label="INDEX_COPY.typeFilter" class="w-40" />
+                    <SelectField v-model="policyFilter" :options="policyChoices" :aria-label="INDEX_COPY.policyFilter" class="w-40" />
+                    <SelectField v-model="activeFilter" :options="activeChoices" :aria-label="INDEX_COPY.activeFilter" class="w-36" />
+                    <template #actions>
+                        <Button v-if="table.hasActiveFilters.value" variant="ghost" size="sm" @click="table.reset()">{{ INDEX_COPY.reset }}</Button>
+                    </template>
+                    <template #count>
+                        <ResultCount :shown="table.matchCount.value" :total="table.totalCount.value" />
+                    </template>
+                </FilterBar>
 
-                <template #default="{ rows }">
-                    <tr
-                        v-for="upstream in rows"
-                        :key="upstream.id"
-                        class="border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border"
-                    >
-                        <td class="px-4 py-3">{{ upstream.group ?? '—' }}</td>
-                        <td class="px-4 py-3"><TypeBadge :type="upstream.type" /></td>
-                        <td class="px-4 py-3 font-mono text-xs">{{ upstream.url }}</td>
-                        <td class="px-4 py-3">
-                            <span
-                                :class="
-                                    cn(
-                                        'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium',
-                                        policyClasses(upstream.policy),
-                                    )
-                                "
-                            >
-                                {{ policyLabel(upstream.policy) }}
-                            </span>
-                        </td>
-                        <td class="px-4 py-3">{{ upstream.priority }}</td>
-                        <td class="px-4 py-3">
-                            <span
-                                :class="
-                                    cn(
-                                        'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium',
-                                        upstream.enabled
-                                            ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                                            : 'border-border bg-muted text-muted-foreground',
-                                    )
-                                "
-                            >
-                                {{ upstream.enabled ? 'Ja' : 'Nein' }}
-                            </span>
-                        </td>
-                        <td class="px-4 py-3">
-                            <span
-                                v-if="upstream.has_auth"
-                                class="inline-flex items-center rounded-md border border-copper/30 bg-copper/15 px-2 py-0.5 text-xs font-medium text-copper-hi"
-                            >
-                                Token
-                            </span>
-                            <span v-else class="text-muted-foreground">—</span>
-                        </td>
-                        <td class="px-4 py-3">
-                            <div class="flex items-center gap-1">
-                                <Button as-child variant="ghost" size="icon" aria-label="Upstream bearbeiten">
-                                    <Link :href="route('admin.upstreams.edit', upstream.id)">
-                                        <Pencil class="size-4" />
-                                    </Link>
-                                </Button>
-                                <Button variant="ghost" size="icon" @click="destroyUpstream(upstream.id)" aria-label="Upstream löschen">
-                                    <Trash2 class="size-4 text-destructive" />
-                                </Button>
-                            </div>
-                        </td>
-                    </tr>
-                </template>
-            </DataTable>
+                <DataTable
+                    :columns="headColumns"
+                    :rows="table.visibleRows.value"
+                    :row-key="(upstream: UpstreamRow) => upstream.id"
+                    :sort="sort"
+                    sort-cycle="asc-desc"
+                    :column-menu="false"
+                    :empty-text="emptyText"
+                    :aria-label="INDEX_COPY.title"
+                    @update:sort="pressSort"
+                >
+                    <template #cell:group="{ row }">
+                        <Link v-if="row.group !== null" :href="route('admin.groups.show', row.group_id)" class="font-medium text-primary-on-wash hover:underline">{{
+                            row.group
+                        }}</Link>
+                        <span v-else class="text-muted-foreground">—</span>
+                    </template>
+                    <template #cell:type="{ row }"><TypeBadge :type="row.type" /></template>
+                    <template #cell:url="{ row }">
+                        <span class="font-mono">{{ row.url }}</span>
+                    </template>
+                    <template #cell:policy="{ row }">
+                        <Badge :tone="row.policy === 'strict' ? 'warning' : 'neutral'">{{ upstreamPolicyLabel(row.policy) }}</Badge>
+                    </template>
+                    <template #cell:priority="{ row }">{{ row.priority }}</template>
+                    <template #cell:enabled="{ row }">
+                        <!-- brix's StatusDot prints a state word after any tone but success, and a blank `state` falls
+                             back to its default word. A zero-width space is the only way to keep just "Nein". -->
+                        <StatusDot
+                            :label="row.enabled ? INDEX_COPY.yes : INDEX_COPY.no"
+                            :tone="row.enabled ? 'success' : 'neutral'"
+                            :state="row.enabled ? 'aktiv' : '\u200b'"
+                        />
+                    </template>
+                    <template #cell:has_auth="{ row }">
+                        <Badge v-if="row.has_auth" tone="info">{{ INDEX_COPY.token }}</Badge>
+                        <span v-else class="text-muted-foreground">—</span>
+                    </template>
+                    <template #actions="{ row }">
+                        <Button as-child variant="ghost" size="icon" :aria-label="INDEX_COPY.editLabel">
+                            <Link :href="route('admin.upstreams.edit', row.id)">
+                                <Pencil class="size-4" />
+                            </Link>
+                        </Button>
+                        <Button variant="ghost" size="icon" :aria-label="INDEX_COPY.deleteLabel" @click="askDelete(row)">
+                            <Trash2 class="size-4 text-destructive" />
+                        </Button>
+                    </template>
+                </DataTable>
+            </div>
         </div>
+
+        <DeleteUpstreamDialog v-model:open="deleteOpen" :target="deleteTarget" />
     </AppLayout>
 </template>
