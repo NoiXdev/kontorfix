@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+    AUDIT_COPY,
+    auditCountLabel,
+    auditWebhookOptions,
     deleteIncomingDialog,
     deleteWebhookDialog,
     deliveryAnchor,
     deliveryTone,
     endpointCountLabel,
+    filterAudit,
     INCOMING_COPY,
     incomingProviderLabel,
     legacyStatus,
@@ -12,6 +16,9 @@ import {
     PAGE_COPY,
     PING_SETTLE_MS,
     pingSettled,
+    REDELIVER_DISABLED,
+    REDELIVER_FAILED,
+    redeliverDialog,
     regenerateDialog,
     REVEAL_COPY,
     WEBHOOK_TABS,
@@ -172,5 +179,147 @@ describe('deliveryTone', () => {
         expect(deliveryTone({ success: true, status_code: 200 })).toBe('success');
         expect(deliveryTone({ success: false, status_code: 500 })).toBe('danger');
         expect(deliveryTone({ success: false, status_code: null })).toBe('neutral');
+    });
+});
+
+describe('audit copy', () => {
+    it('holds the words of the mockup', () => {
+        expect(AUDIT_COPY.heading).toBe('Audit');
+        expect(AUDIT_COPY.webhookFilter).toBe('Webhook');
+        expect(AUDIT_COPY.statusFilter).toBe('Status');
+        expect(AUDIT_COPY.all).toBe('Alle');
+        expect(AUDIT_COPY.ok).toBe('Erfolgreich');
+        expect(AUDIT_COPY.failed).toBe('Fehlgeschlagen');
+        expect(AUDIT_COPY.reset).toBe('Zurücksetzen');
+        expect(AUDIT_COPY.emptyIncoming).toBe('Noch keine eingehenden Ereignisse.');
+        expect(AUDIT_COPY.emptyOutgoing).toBe('Noch keine ausgehenden Zustellungen.');
+        expect(AUDIT_COPY.signatureValid).toBe('Signatur gültig');
+        expect(AUDIT_COPY.signatureInvalid).toBe('Signatur ungültig');
+        expect(AUDIT_COPY.payload).toBe('Nutzlast');
+        expect(AUDIT_COPY.redeliver).toBe('Erneut zustellen');
+        expect(AUDIT_COPY.redeliverHint).toBe('Sendet dieselbe Nutzlast noch einmal an die aktuelle URL.');
+    });
+
+    it('counts the loaded entries in the headings', () => {
+        expect(AUDIT_COPY.incomingHeading(50)).toBe('Eingehend (letzte 50)');
+        expect(AUDIT_COPY.outgoingHeading(3)).toBe('Ausgehend (letzte 3)');
+    });
+
+    it('words the attempt and the sender', () => {
+        expect(AUDIT_COPY.attemptLabel(3)).toBe('Versuch 3');
+        expect(AUDIT_COPY.senderIp('203.0.113.47')).toBe('Absender-IP 203.0.113.47');
+    });
+});
+
+describe('auditWebhookOptions', () => {
+    it('lists „Alle“ first, then incoming by name, then outgoing by URL', () => {
+        expect(
+            auditWebhookOptions(
+                [{ id: 'i1', name: 'GitLab lager' }],
+                [
+                    { id: 'o1', url: 'https://a.example/hooks/••••' },
+                    { id: 'o2', url: 'https://b.example/hook' },
+                ],
+            ),
+        ).toEqual([
+            { value: 'all', label: 'Alle' },
+            { value: 'in:i1', label: 'GitLab lager' },
+            { value: 'out:o1', label: 'https://a.example/hooks/••••' },
+            { value: 'out:o2', label: 'https://b.example/hook' },
+        ]);
+    });
+
+    it('is just „Alle“ with no webhooks', () => {
+        expect(auditWebhookOptions([], [])).toEqual([{ value: 'all', label: 'Alle' }]);
+    });
+});
+
+describe('filterAudit', () => {
+    const audit = {
+        incoming: [
+            { id: 'a', incoming_webhook_id: 'i1', signature_valid: true },
+            { id: 'b', incoming_webhook_id: 'i1', signature_valid: false },
+            { id: 'c', incoming_webhook_id: null, signature_valid: false },
+            { id: 'd', incoming_webhook_id: 'i2', signature_valid: true },
+        ],
+        outgoing: [
+            { id: 'x', webhook_id: 'o1', success: true },
+            { id: 'y', webhook_id: 'o1', success: false },
+            { id: 'z', webhook_id: 'o2', success: false },
+        ],
+    };
+    const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
+
+    it('keeps everything with no filter', () => {
+        const r = filterAudit(audit, { webhook: 'all', status: 'all' });
+        expect(ids(r.incoming)).toEqual(['a', 'b', 'c', 'd']);
+        expect(ids(r.outgoing)).toEqual(['x', 'y', 'z']);
+        expect(r.shown).toBe(7);
+        expect(r.total).toBe(7);
+    });
+
+    it('filters by an incoming webhook and hides the outgoing list', () => {
+        const r = filterAudit(audit, { webhook: 'in:i1', status: 'all' });
+        expect(ids(r.incoming)).toEqual(['a', 'b']);
+        expect(r.outgoing).toEqual([]);
+        expect(r.shown).toBe(2);
+        expect(r.total).toBe(7);
+    });
+
+    it('filters by an outgoing webhook and hides the incoming list', () => {
+        const r = filterAudit(audit, { webhook: 'out:o1', status: 'all' });
+        expect(r.incoming).toEqual([]);
+        expect(ids(r.outgoing)).toEqual(['x', 'y']);
+    });
+
+    it('filters by status: signature_valid and success are „ok“', () => {
+        const ok = filterAudit(audit, { webhook: 'all', status: 'ok' });
+        expect(ids(ok.incoming)).toEqual(['a', 'd']);
+        expect(ids(ok.outgoing)).toEqual(['x']);
+        const failed = filterAudit(audit, { webhook: 'all', status: 'failed' });
+        expect(ids(failed.incoming)).toEqual(['b', 'c']);
+        expect(ids(failed.outgoing)).toEqual(['y', 'z']);
+    });
+
+    it('combines both filters', () => {
+        const r = filterAudit(audit, { webhook: 'out:o1', status: 'failed' });
+        expect(r.incoming).toEqual([]);
+        expect(ids(r.outgoing)).toEqual(['y']);
+        expect(r.shown).toBe(1);
+    });
+
+    it('matches nothing for an unknown webhook', () => {
+        const r = filterAudit(audit, { webhook: 'in:gone', status: 'all' });
+        expect(r.shown).toBe(0);
+        expect(r.total).toBe(7);
+    });
+});
+
+describe('auditCountLabel', () => {
+    it('says „x von y“ while filtered', () => {
+        expect(auditCountLabel(4, 14, true)).toBe('4 von 14');
+    });
+
+    it('counts the entries when not filtered', () => {
+        expect(auditCountLabel(14, 14, false)).toBe('14 Einträge');
+        expect(auditCountLabel(1, 1, false)).toBe('1 Eintrag');
+    });
+});
+
+describe('redeliverDialog', () => {
+    it('asks with the URL as subject and the event, first time and consequence as description', () => {
+        const d = redeliverDialog({ url: 'https://chat.kadenz.example/hooks/••••', event: 'sync.failed', firstAt: '17.12.2026, 08:41' });
+        expect(d.title).toBe('Zustellung erneut senden?');
+        expect(d.subject).toBe('https://chat.kadenz.example/hooks/••••');
+        expect(d.description).toBe(
+            'Sync fehlgeschlagen · zuerst am 17.12.2026, 08:41. Die gespeicherte Nutzlast geht noch einmal an die aktuelle URL des Webhooks, mit bis zu drei Versuchen. Das Ergebnis erscheint als neuer Eintrag im Audit.',
+        );
+        expect(d.confirmLabel).toBe('Erneut zustellen');
+        expect(d.cancelLabel).toBe('Abbrechen');
+    });
+
+    it('holds the server refusals', () => {
+        expect(REDELIVER_DISABLED).toBe('Der Webhook ist ausgeschaltet. Schalten Sie ihn unter „Ausgehend“ ein und versuchen Sie es erneut.');
+        expect(REDELIVER_FAILED).toBe('Die Zustellung konnte nicht eingereiht werden.');
     });
 });

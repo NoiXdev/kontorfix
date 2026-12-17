@@ -276,3 +276,98 @@ export function pingSettled(knownPingIds: readonly string[], deliveries: readonl
 
 /** How long a sent test waits before its one reload of the deliveries. No polling after it. */
 export const PING_SETTLE_MS = 5000;
+
+// --- The audit tab (V53, V63) ---
+
+export const AUDIT_COPY = {
+    heading: 'Audit',
+    webhookFilter: 'Webhook',
+    statusFilter: 'Status',
+    all: 'Alle',
+    ok: 'Erfolgreich',
+    failed: 'Fehlgeschlagen',
+    reset: 'Zurücksetzen',
+    // "plan copy": the filter bar's own name; the mockup shows no text for it.
+    filterLabel: 'Audit filtern',
+    emptyIncoming: 'Noch keine eingehenden Ereignisse.',
+    emptyOutgoing: 'Noch keine ausgehenden Zustellungen.',
+    signatureValid: 'Signatur gültig',
+    signatureInvalid: 'Signatur ungültig',
+    payload: 'Nutzlast',
+    redeliver: 'Erneut zustellen',
+    redeliverHint: 'Sendet dieselbe Nutzlast noch einmal an die aktuelle URL.',
+    incomingHeading: (n: number) => `Eingehend (letzte ${n})`,
+    outgoingHeading: (n: number) => `Ausgehend (letzte ${n})`,
+    attemptLabel: (n: number) => `Versuch ${n}`,
+    senderIp: (ip: string) => `Absender-IP ${ip}`,
+} as const;
+
+export type AuditStatusFilter = 'all' | 'ok' | 'failed';
+
+export interface AuditFilter {
+    /** `all`, `in:{id}` or `out:{id}`. */
+    webhook: string;
+    status: AuditStatusFilter;
+}
+
+/** The Webhook filter's choices: „Alle“, then each incoming endpoint by name, then each outgoing one by its redacted URL. */
+export function auditWebhookOptions(
+    incoming: readonly { id: string; name: string }[],
+    outgoing: readonly { id: string; url: string }[],
+): { value: string; label: string }[] {
+    return [
+        { value: 'all', label: AUDIT_COPY.all },
+        ...incoming.map((i) => ({ value: `in:${i.id}`, label: i.name })),
+        ...outgoing.map((o) => ({ value: `out:${o.id}`, label: o.url })),
+    ];
+}
+
+/**
+ * The audit entries that pass both filters, client-side over what is loaded. Incoming „ok“ is a
+ * valid signature, outgoing „ok“ a successful delivery (the pill colours). A webhook filter names
+ * one side, so the other side is empty.
+ */
+export function filterAudit<
+    I extends { incoming_webhook_id: string | null; signature_valid: boolean },
+    O extends { webhook_id: string; success: boolean },
+>(audit: { incoming: readonly I[]; outgoing: readonly O[] }, filter: AuditFilter): { incoming: I[]; outgoing: O[]; shown: number; total: number } {
+    const wantsOk = filter.status === 'ok';
+    const byStatus = (ok: boolean) => filter.status === 'all' || ok === wantsOk;
+
+    const incoming = audit.incoming.filter((e) => {
+        if (filter.webhook !== 'all' && filter.webhook !== `in:${e.incoming_webhook_id}`) {
+            return false;
+        }
+        return byStatus(e.signature_valid);
+    });
+    const outgoing = audit.outgoing.filter((d) => {
+        if (filter.webhook !== 'all' && filter.webhook !== `out:${d.webhook_id}`) {
+            return false;
+        }
+        return byStatus(d.success);
+    });
+
+    return { incoming, outgoing, shown: incoming.length + outgoing.length, total: audit.incoming.length + audit.outgoing.length };
+}
+
+/** The count in the audit's filter bar: „x von y“ while filtered, else how many entries are loaded. "plan copy" for the unfiltered form. */
+export function auditCountLabel(shown: number, total: number, filtered: boolean): string {
+    if (filtered) {
+        return `${shown} von ${total}`;
+    }
+    return total === 1 ? '1 Eintrag' : `${total} Einträge`;
+}
+
+/** The redelivery question (V53): the redacted URL is the subject; event and first delivery lead the description. */
+export function redeliverDialog(row: { url: string; event: string; firstAt: string }): DialogWords {
+    return {
+        title: 'Zustellung erneut senden?',
+        subject: row.url,
+        description: `${webhookEventLabel(row.event)} · zuerst am ${row.firstAt}. Die gespeicherte Nutzlast geht noch einmal an die aktuelle URL des Webhooks, mit bis zu drei Versuchen. Das Ergebnis erscheint als neuer Eintrag im Audit.`,
+        confirmLabel: 'Erneut zustellen',
+        cancelLabel: 'Abbrechen',
+    };
+}
+
+export const REDELIVER_DISABLED = 'Der Webhook ist ausgeschaltet. Schalten Sie ihn unter „Ausgehend“ ein und versuchen Sie es erneut.';
+export const REDELIVER_FAILED = 'Die Zustellung konnte nicht eingereiht werden.';

@@ -1,23 +1,20 @@
 <script setup lang="ts">
 import { useHeldFlash } from '@/composables/useHeldFlash';
 import { useUrlTab } from '@/composables/useUrlTab';
-import { packageCount } from '@/lib/counts';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, usePage } from '@inertiajs/vue3';
-import { Badge, PageHeader, Tabs } from '@noix-dev/brix-vue';
+import { PageHeader, Tabs } from '@noix-dev/brix-vue';
 import { nextTick, onMounted, provide, ref, watch } from 'vue';
+import AuditTab from './partials/AuditTab.vue';
 import IncomingTab from './partials/IncomingTab.vue';
 import OutgoingTab from './partials/OutgoingTab.vue';
 import WebhookReveal from './partials/WebhookReveal.vue';
 import { createRevealHandoff, revealHandoffKey } from './revealHandoff';
 import {
     deliveryAnchor,
-    deliveryTone,
-    incomingProviderLabel,
     PAGE_COPY,
     WEBHOOK_TABS,
-    webhookEventLabel,
     type AuditIncoming,
     type AuditOutgoing,
     type IncomingRow,
@@ -69,24 +66,19 @@ onMounted(() => {
     }
 });
 
-// --- A recent delivery opens its audit entry (V63). Task 9's audit tab reads `openDelivery`. ---
+// --- A recent delivery opens its audit entry (V63); the audit tab reads `openDelivery`. ---
 const openDelivery = ref<string | null>(null);
 
 async function onOpenDelivery(id: string) {
+    // Cleared first, so a second click on an entry the reader has closed opens it again.
+    openDelivery.value = null;
+    await nextTick();
     openDelivery.value = id;
     tab.value = 'audit';
     // The audit panel mounts when its tab is chosen, one render after the switch.
     await nextTick();
     await nextTick();
     document.getElementById(deliveryAnchor(id))?.scrollIntoView({ block: 'start' });
-}
-
-function pretty(payload: unknown): string {
-    try {
-        return JSON.stringify(payload, null, 2);
-    } catch {
-        return String(payload);
-    }
 }
 </script>
 
@@ -112,58 +104,9 @@ function pretty(payload: unknown): string {
                     </div>
                 </template>
 
-                <!-- Today's audit, on theme roles only. Task 9 rebuilds it as AuditTab. -->
                 <template #audit>
-                    <div class="flex flex-col gap-6 pt-4">
-                        <section class="flex flex-col gap-2">
-                            <h2 class="text-base font-semibold">Eingehend (letzte {{ props.audit.incoming.length }})</h2>
-                            <div class="flex flex-col gap-2">
-                                <details v-for="e in props.audit.incoming" :key="e.id" class="rounded-lg border border-border px-3 py-2 text-sm">
-                                    <summary class="flex cursor-pointer flex-wrap items-center gap-2">
-                                        <Badge :tone="e.signature_valid ? 'success' : 'danger'">{{ e.status_code ?? '—' }}</Badge>
-                                        <span>{{ incomingProviderLabel(e.provider) }}</span>
-                                        <span v-if="e.source" class="text-xs text-muted-foreground">· {{ e.source }}</span>
-                                        <span class="font-mono text-xs [overflow-wrap:anywhere] text-muted-foreground">{{ e.repo_url ?? '—' }}</span>
-                                        <span class="ml-auto text-xs text-muted-foreground"
-                                            >{{ packageCount(e.matched_packages) }} · {{ e.received_at }}</span
-                                        >
-                                    </summary>
-                                    <pre class="mt-2 max-h-80 overflow-auto rounded-md border border-border bg-muted p-3 text-xs">{{
-                                        pretty(e.payload)
-                                    }}</pre>
-                                </details>
-                                <p v-if="props.audit.incoming.length === 0" class="text-sm text-muted-foreground">
-                                    Noch keine eingehenden Ereignisse.
-                                </p>
-                            </div>
-                        </section>
-
-                        <section class="flex flex-col gap-2">
-                            <h2 class="text-base font-semibold">Ausgehend (letzte {{ props.audit.outgoing.length }})</h2>
-                            <div class="flex flex-col gap-2">
-                                <details
-                                    v-for="d in props.audit.outgoing"
-                                    :id="deliveryAnchor(d.id)"
-                                    :key="d.id"
-                                    :open="openDelivery === d.id"
-                                    class="scroll-mt-4 rounded-lg border border-border px-3 py-2 text-sm"
-                                >
-                                    <summary class="flex cursor-pointer flex-wrap items-center gap-2">
-                                        <Badge :tone="deliveryTone(d)">{{ d.status_code ?? '—' }}</Badge>
-                                        <span>{{ webhookEventLabel(d.event) }}</span>
-                                        <span class="font-mono text-xs [overflow-wrap:anywhere] text-muted-foreground">{{ d.url }}</span>
-                                        <span class="ml-auto text-xs text-muted-foreground">Versuch {{ d.attempts }} · {{ d.delivered_at }}</span>
-                                    </summary>
-                                    <p v-if="d.error" class="mt-2 text-xs text-destructive">{{ d.error }}</p>
-                                    <pre class="mt-2 max-h-80 overflow-auto rounded-md border border-border bg-muted p-3 text-xs">{{
-                                        pretty(d.payload)
-                                    }}</pre>
-                                </details>
-                                <p v-if="props.audit.outgoing.length === 0" class="text-sm text-muted-foreground">
-                                    Noch keine ausgehenden Zustellungen.
-                                </p>
-                            </div>
-                        </section>
+                    <div class="pt-4">
+                        <AuditTab :audit="props.audit" :webhooks="props.webhooks" :incoming="props.incoming" :open-delivery="openDelivery" />
                     </div>
                 </template>
             </Tabs>
