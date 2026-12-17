@@ -2,8 +2,11 @@
  * The words of the retention pages, beyond the editor and dry-run copy in `policies.ts`: the index
  * (V48), its delete question, and the policy form around the shared rules editor (V49). No brix
  * import here: the pages hand these to brix components, and the sentences stay testable on their
- * own. Task 7 adds the dry-run words.
+ * own. The dry run (V50) and its honest apply question close the module.
  */
+
+import { tagCount } from '../packages/dockerRetention';
+import { NO_SPACE_FREED_YET } from './policies';
 
 export const RETENTION_INDEX_COPY = {
     title: 'Aufbewahrungsrichtlinien',
@@ -74,3 +77,57 @@ const PICKER_BOUND = 200;
 export function pickerBoundHint(count: number): string | null {
     return count >= PICKER_BOUND ? `Die ersten ${PICKER_BOUND} Docker-Repositories, nach Name.` : null;
 }
+
+/** „1 Repository“ / „{n} Repositories“. */
+export function repositoryCount(n: number): string {
+    return n === 1 ? '1 Repository' : `${n} Repositories`;
+}
+
+/** The dry run's three tiles (V50). */
+export const DRY_RUN_TILES = { removed: 'Würden entfernt', kept: 'Bleiben erhalten', evaluated: 'Ausgewertet' } as const;
+
+/** A bounded report says it is bounded: silent truncation reads as full coverage. */
+export function truncationNotice(n: number): string {
+    const tail = 'Der echte Lauf erfasst alle.';
+
+    return n === 1
+        ? `1 weiteres Repository fällt ebenfalls unter diese Richtlinie, wurde hier aber nicht ausgewertet. ${tail}`
+        : `${n} weitere Repositories fallen ebenfalls unter diese Richtlinie, wurden hier aber nicht ausgewertet. ${tail}`;
+}
+
+/** The header line of one repository's disclosure. */
+export function reportLine(removed: number, kept: number): string {
+    return `${removed} entfernt · ${kept} ${kept === 1 ? 'bleibt' : 'bleiben'}`;
+}
+
+/**
+ * The apply question (V50). A cut report says „mindestens“ and names the repositories it has not
+ * counted: the real run covers them too.
+ */
+export function applyPolicyDialog(
+    name: string,
+    removed: number,
+    truncated: number,
+): { title: string; description: string; warning: string; confirmLabel: string; cancelLabel: string } {
+    const verb = removed === 1 ? 'wird' : 'werden';
+    const tail = 'Beim Anwenden wird neu ausgewertet — pusht jemand zwischenzeitlich, zählt der Stand von jetzt.';
+    const head =
+        truncated > 0
+            ? `Mindestens ${tagCount(removed)} ${verb} entfernt — ${repositoryCount(truncated)} ${truncated === 1 ? 'ist' : 'sind'} darin noch nicht gezählt.`
+            : `${tagCount(removed)} ${verb} entfernt.`;
+
+    return {
+        title: `Richtlinie „${name}“ anwenden?`,
+        description: `${head} ${tail}`,
+        warning: NO_SPACE_FREED_YET,
+        confirmLabel: 'Anwenden',
+        cancelLabel: 'Abbrechen',
+    };
+}
+
+/** A 5xx from the apply: Inertia cannot show it, so it goes into the dialog. */
+export const APPLY_FAILED = 'Das Anwenden ist fehlgeschlagen. Es wurde nichts oder nur ein Teil entfernt; der Probelauf zeigt den aktuellen Stand.';
+
+export const NO_GOVERNED = 'Kein Repository fällt unter diese Richtlinie.';
+
+export const NO_TAGS_ROW = 'Keine Tags.';

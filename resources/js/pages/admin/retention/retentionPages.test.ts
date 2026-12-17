@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest';
+import { NO_SPACE_FREED_YET } from './policies';
 import {
+    APPLY_FAILED,
+    applyPolicyDialog,
     DELETE_POLICY_FAILED,
     DELETE_POLICY_REFUSED,
     deletePolicyDialog,
+    DRY_RUN_TILES,
+    NO_GOVERNED,
+    NO_TAGS_ROW,
     pickerBoundHint,
     POLICY_FORM_COPY,
+    reportLine,
+    repositoryCount,
     RETENTION_INDEX_COPY,
+    truncationNotice,
 } from './retentionPages';
 
 describe('deletePolicyDialog', () => {
@@ -91,5 +100,80 @@ describe('pickerBoundHint', () => {
     it('states the cap once the list may be cut', () => {
         expect(pickerBoundHint(200)).toBe('Die ersten 200 Docker-Repositories, nach Name.');
         expect(pickerBoundHint(201)).toBe('Die ersten 200 Docker-Repositories, nach Name.');
+    });
+});
+
+describe('repositoryCount', () => {
+    it.each([
+        [0, '0 Repositories'],
+        [1, '1 Repository'],
+        [2, '2 Repositories'],
+    ])('%i', (n, text) => expect(repositoryCount(n)).toBe(text));
+});
+
+describe('DRY_RUN_TILES', () => {
+    it('names the three tiles', () => {
+        expect(DRY_RUN_TILES).toEqual({ removed: 'Würden entfernt', kept: 'Bleiben erhalten', evaluated: 'Ausgewertet' });
+    });
+});
+
+describe('truncationNotice', () => {
+    it('uses the singular for one', () => {
+        expect(truncationNotice(1)).toBe(
+            '1 weiteres Repository fällt ebenfalls unter diese Richtlinie, wurde hier aber nicht ausgewertet. Der echte Lauf erfasst alle.',
+        );
+    });
+
+    it.each([2, 14])('uses the plural for %i', (n) => {
+        expect(truncationNotice(n)).toBe(
+            `${n} weitere Repositories fallen ebenfalls unter diese Richtlinie, wurden hier aber nicht ausgewertet. Der echte Lauf erfasst alle.`,
+        );
+    });
+});
+
+describe('reportLine', () => {
+    it.each([
+        [0, 0, '0 entfernt · 0 bleiben'],
+        [3, 1, '3 entfernt · 1 bleibt'],
+        [1, 2, '1 entfernt · 2 bleiben'],
+    ])('%i removed, %i kept', (removed, kept, text) => expect(reportLine(removed, kept)).toBe(text));
+});
+
+describe('applyPolicyDialog', () => {
+    const tail = 'Beim Anwenden wird neu ausgewertet — pusht jemand zwischenzeitlich, zählt der Stand von jetzt.';
+
+    it('names the policy and carries the fixed labels and warning', () => {
+        expect(applyPolicyDialog('Standard', 2, 0)).toMatchObject({
+            title: 'Richtlinie „Standard“ anwenden?',
+            warning: NO_SPACE_FREED_YET,
+            confirmLabel: 'Anwenden',
+            cancelLabel: 'Abbrechen',
+        });
+    });
+
+    it.each([
+        [0, '0 Tags werden entfernt.'],
+        [1, '1 Tag wird entfernt.'],
+        [2, '2 Tags werden entfernt.'],
+    ])('says it exactly when nothing is cut (%i removed)', (removed, head) => {
+        expect(applyPolicyDialog('x', removed, 0).description).toBe(`${head} ${tail}`);
+    });
+
+    it.each([
+        [1, 1, 'Mindestens 1 Tag wird entfernt — 1 Repository ist darin noch nicht gezählt.'],
+        [2, 14, 'Mindestens 2 Tags werden entfernt — 14 Repositories sind darin noch nicht gezählt.'],
+        [0, 14, 'Mindestens 0 Tags werden entfernt — 14 Repositories sind darin noch nicht gezählt.'],
+    ])('says „mindestens“ when cut (%i removed, %i cut)', (removed, truncated, head) => {
+        expect(applyPolicyDialog('x', removed, truncated).description).toBe(`${head} ${tail}`);
+    });
+});
+
+describe('dry-run sentences', () => {
+    it('keeps the failure and empty words', () => {
+        expect(APPLY_FAILED).toBe(
+            'Das Anwenden ist fehlgeschlagen. Es wurde nichts oder nur ein Teil entfernt; der Probelauf zeigt den aktuellen Stand.',
+        );
+        expect(NO_GOVERNED).toBe('Kein Repository fällt unter diese Richtlinie.');
+        expect(NO_TAGS_ROW).toBe('Keine Tags.');
     });
 });

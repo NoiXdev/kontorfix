@@ -1,11 +1,28 @@
 <script setup lang="ts">
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
-import { Head, router } from '@inertiajs/vue3';
+import { Head } from '@inertiajs/vue3';
+import {
+    Badge,
+    Button,
+    Callout,
+    Disclosure,
+    PageHeader,
+    StatSummary,
+    StatTile,
+    Table,
+    TableBody,
+    TableCell,
+    TableEmpty,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@noix-dev/brix-vue';
 import { ref } from 'vue';
-import { DRY_RUN_EXCLUDES_INLINE_NOTE, DRY_RUN_EXPLANATION, NO_SPACE_FREED_YET } from './policies';
+import { DECISION_COLUMNS, decisionBadge, formatPushedAt, tagCount } from '../packages/dockerRetention';
+import ApplyPolicyDialog from './partials/ApplyPolicyDialog.vue';
+import { DRY_RUN_EXCLUDES_INLINE_NOTE, DRY_RUN_EXPLANATION } from './policies';
+import { DRY_RUN_TILES, NO_GOVERNED, NO_TAGS_ROW, repositoryCount, reportLine, truncationNotice } from './retentionPages';
 
 interface ReportTag {
     name: string;
@@ -32,128 +49,78 @@ const props = defineProps<{
     packages_truncated: number;
 }>();
 
+const title = `Probelauf: ${props.policy.name}`;
+
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Retention', href: '/admin/retention-policies' },
-    { title: `Probelauf: ${props.policy.name}`, href: '#' },
+    { title: 'Retention', href: route('admin.retention-policies.index') },
+    { title, href: route('admin.retention-policies.dry-run', props.policy.id) },
 ];
 
-const confirmOpen = ref(false);
-const applying = ref(false);
-
-function apply() {
-    applying.value = true;
-
-    router.post(
-        route('admin.retention-policies.apply', props.policy.id),
-        {},
-        {
-            preserveScroll: true,
-            onFinish: () => {
-                applying.value = false;
-                confirmOpen.value = false;
-            },
-        },
-    );
-}
+const applyOpen = ref(false);
 </script>
 
 <template>
-    <Head :title="`Probelauf: ${props.policy.name}`" />
+    <Head :title="title" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="flex flex-1 flex-col gap-6 p-4">
-            <div class="flex items-start justify-between gap-4">
-                <div>
-                    <h1 class="text-xl font-semibold">Probelauf: {{ props.policy.name }}</h1>
-                    <p class="text-sm text-muted-foreground">{{ DRY_RUN_EXPLANATION }}</p>
-                    <p class="text-sm text-muted-foreground">{{ DRY_RUN_EXCLUDES_INLINE_NOTE }}</p>
-                </div>
-                <Button variant="destructive" :disabled="props.totals.removed === 0" @click="confirmOpen = true"> Jetzt anwenden </Button>
-            </div>
+        <div class="flex max-w-5xl flex-1 flex-col gap-6 p-4">
+            <PageHeader :title="title" :description="`${DRY_RUN_EXPLANATION} ${DRY_RUN_EXCLUDES_INLINE_NOTE}`">
+                <template #actions>
+                    <Button variant="destructive" :disabled="props.totals.removed === 0" @click="applyOpen = true">Jetzt anwenden</Button>
+                </template>
+            </PageHeader>
 
-            <div class="flex gap-6 rounded-xl border border-sidebar-border/70 p-4 text-sm dark:border-sidebar-border">
-                <div>
-                    <span class="font-semibold">{{ props.totals.removed }}</span> Tag(s) würden entfernt
-                </div>
-                <div>
-                    <span class="font-semibold">{{ props.totals.kept }}</span> bleiben erhalten
-                </div>
-                <div class="text-muted-foreground">{{ props.packages_evaluated }} Repository/Repositories ausgewertet</div>
-            </div>
+            <StatSummary class="w-fit">
+                <StatTile size="summary" :label="DRY_RUN_TILES.removed" :value="tagCount(props.totals.removed)" />
+                <StatTile size="summary" :label="DRY_RUN_TILES.kept" :value="tagCount(props.totals.kept)" />
+                <StatTile size="summary" :label="DRY_RUN_TILES.evaluated" :value="repositoryCount(props.packages_evaluated)" />
+            </StatSummary>
 
             <!-- A bounded report SAYS it is bounded — silent truncation reads as full coverage. -->
-            <div
-                v-if="props.packages_truncated > 0"
-                class="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-700 dark:text-amber-400"
-            >
-                {{ props.packages_truncated }} weitere(s) Repository/Repositories fallen ebenfalls unter diese Richtlinie, wurden hier aber nicht
-                ausgewertet. Der echte Lauf erfasst alle.
-            </div>
+            <Callout v-if="props.packages_truncated > 0" tone="warning">{{ truncationNotice(props.packages_truncated) }}</Callout>
 
-            <div
-                v-if="props.reports.length === 0"
-                class="rounded-xl border border-sidebar-border/70 p-6 text-sm text-muted-foreground dark:border-sidebar-border"
-            >
-                Kein Repository fällt unter diese Richtlinie.
-            </div>
+            <p v-if="props.reports.length === 0" class="text-sm text-muted-foreground">{{ NO_GOVERNED }}</p>
 
-            <div
-                v-for="report in props.reports"
-                :key="report.package.id"
-                class="rounded-xl border border-sidebar-border/70 dark:border-sidebar-border"
-            >
-                <div class="flex items-center justify-between border-b border-sidebar-border/70 px-4 py-3 dark:border-sidebar-border">
-                    <span class="font-medium">{{ report.package.name }}</span>
-                    <span class="text-sm text-muted-foreground">{{ report.removed_count }} entfernt · {{ report.kept_count }} bleibt</span>
-                </div>
-                <table class="w-full text-sm">
-                    <thead>
-                        <tr class="border-b border-sidebar-border/40 text-left dark:border-sidebar-border/40">
-                            <th class="px-4 py-2 font-medium">Tag</th>
-                            <th class="px-4 py-2 font-medium">Gepusht</th>
-                            <th class="px-4 py-2 font-medium">Entscheidung</th>
-                            <th class="px-4 py-2 font-medium">Begründung</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr
-                            v-for="tag in report.tags"
-                            :key="tag.name"
-                            class="border-b border-sidebar-border/40 last:border-b-0 dark:border-sidebar-border/40"
-                        >
-                            <td class="px-4 py-2 font-mono">{{ tag.name }}</td>
-                            <td class="px-4 py-2 text-muted-foreground">{{ tag.pushed_at ?? '—' }}</td>
-                            <td class="px-4 py-2">
-                                <span v-if="tag.keep" class="text-emerald-600 dark:text-emerald-400">bleibt</span>
-                                <span v-else class="text-destructive">wird entfernt</span>
-                            </td>
-                            <!-- An em dash for a removed tag, never an empty cell: empty reads
-                                 like a missing value, the dash reads as "no rule keeps it". -->
-                            <td class="px-4 py-2 text-muted-foreground">{{ tag.reason ?? '—' }}</td>
-                        </tr>
-                        <tr v-if="report.tags.length === 0">
-                            <td colspan="4" class="px-4 py-2 text-muted-foreground">Keine Tags.</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
+            <section v-for="report in props.reports" :key="report.package.id" class="rounded-lg border border-border">
+                <Disclosure :open="report.removed_count > 0" title-as="h2">
+                    <template #summary>
+                        <span class="font-mono break-words">{{ report.package.name }}</span>
+                    </template>
+                    <template #end>
+                        <span class="text-sm text-muted-foreground">{{ reportLine(report.removed_count, report.kept_count) }}</span>
+                    </template>
 
-            <Dialog v-model:open="confirmOpen">
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>Richtlinie „{{ props.policy.name }}“ anwenden?</DialogTitle>
-                    </DialogHeader>
-                    <p class="text-sm">
-                        {{ props.totals.removed }} Tag(s) werden entfernt. Beim Anwenden wird neu ausgewertet — pusht jemand zwischenzeitlich, zählt
-                        der Stand von jetzt.
-                    </p>
-                    <p class="text-sm text-muted-foreground">{{ NO_SPACE_FREED_YET }}</p>
-                    <DialogFooter>
-                        <Button variant="outline" :disabled="applying" @click="confirmOpen = false">Abbrechen</Button>
-                        <Button variant="destructive" :disabled="applying" @click="apply">{{ applying ? 'Läuft …' : 'Anwenden' }}</Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+                    <Table :aria-label="report.package.name">
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead v-for="column in DECISION_COLUMNS" :key="column">{{ column }}</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            <TableRow v-for="tag in report.tags" :key="tag.name" class="align-top">
+                                <TableCell class="font-mono break-words whitespace-normal">{{ tag.name }}</TableCell>
+                                <TableCell class="text-muted-foreground">{{ formatPushedAt(tag.pushed_at) }}</TableCell>
+                                <TableCell>
+                                    <Badge :tone="decisionBadge(tag.keep).tone">{{ decisionBadge(tag.keep).label }}</Badge>
+                                </TableCell>
+                                <!-- An em dash for a removed tag, never an empty cell: empty reads like a missing
+                                     value, the dash reads as "no rule keeps it". -->
+                                <TableCell class="min-w-40 break-words whitespace-normal text-muted-foreground">{{ tag.reason ?? '—' }}</TableCell>
+                            </TableRow>
+                            <TableEmpty v-if="report.tags.length === 0" :colspan="DECISION_COLUMNS.length" class="text-muted-foreground">
+                                {{ NO_TAGS_ROW }}
+                            </TableEmpty>
+                        </TableBody>
+                    </Table>
+                </Disclosure>
+            </section>
+
+            <ApplyPolicyDialog
+                v-model:open="applyOpen"
+                :policy="props.policy"
+                :removed="props.totals.removed"
+                :truncated="props.packages_truncated"
+            />
         </div>
     </AppLayout>
 </template>
