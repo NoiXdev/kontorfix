@@ -22,5 +22,6 @@ it('refuses to revoke a foreign-org token while scoped to a different organizati
         ->delete("/admin/tokens/{$foreign->id}")
         ->assertForbidden();
 
-    expect(RegistryToken::find($foreign->id))->not->toBeNull();
+    expect(RegistryToken::find($foreign->id))->not->toBeNull()
+        ->and($foreign->fresh()->revoked_at)->toBeNull();
 });

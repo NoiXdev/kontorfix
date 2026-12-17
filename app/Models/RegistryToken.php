@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Enums\TokenAbility;
+use App\Enums\TokenKind;
+use App\Enums\TokenStatus;
 use Database\Factories\RegistryTokenFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -67,6 +69,49 @@ class RegistryToken extends Model
     public function scopeNotRevoked(Builder $query): Builder
     {
         return $query->whereNull('revoked_at');
+    }
+
+    /**
+     * Narrows to one lifecycle status, with the same boundaries as status(): null and
+     * Active mean live (not revoked, not expired), Expired means lapsed but not revoked,
+     * Revoked means revoked (revocation wins over expiry).
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeInStatus(Builder $query, ?TokenStatus $status): Builder
+    {
+        return match ($status) {
+            TokenStatus::Revoked => $query->whereNotNull('revoked_at'),
+            TokenStatus::Expired => $query->whereNull('revoked_at')->whereNotNull('expires_at')->where('expires_at', '<=', now()),
+            default => $query->whereNull('revoked_at')
+                ->where(fn (Builder $q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now())),
+        };
+    }
+
+    /**
+     * Revoked wins over expired: a revoked token stays revoked after its expiry passes.
+     */
+    public function status(): TokenStatus
+    {
+        if ($this->revoked_at !== null) {
+            return TokenStatus::Revoked;
+        }
+
+        if ($this->expires_at !== null && ! $this->expires_at->isAfter(now())) {
+            return TokenStatus::Expired;
+        }
+
+        return TokenStatus::Active;
+    }
+
+    public function kind(): ?TokenKind
+    {
+        if ($this->for_scanner) {
+            return TokenKind::Scanner;
+        }
+
+        return $this->user_id !== null ? TokenKind::Personal : null;
     }
 
     /**

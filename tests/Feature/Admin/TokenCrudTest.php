@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\TokenStatus;
 use App\Enums\UserRole;
 use App\Models\Group;
 use App\Models\Organization;
@@ -71,12 +72,96 @@ it('validates that the group belongs to the chosen organization', function () {
         ->assertSessionHasErrors('group_id');
 });
 
-it('revokes tokens by deletion', function () {
+it('revokes a token by marking it and keeps the row', function () {
+    $org = Organization::factory()->create();
+    [$token, $plain] = RegistryToken::issue($org, 'x', null);
+    $this->actingAs(User::factory()->operator()->create(['role' => UserRole::Admin]))
+        ->delete("/admin/tokens/{$token->id}")
+        ->assertRedirect()
+        ->assertSessionHas('success', 'Token widerrufen.');
+    expect($token->fresh()->revoked_at)->not->toBeNull()
+        ->and(RegistryToken::findByPlainText($plain))->toBeNull();
+});
+
+it('keeps the first revocation time', function () {
     $org = Organization::factory()->create();
     [$token] = RegistryToken::issue($org, 'x', null);
+    $admin = User::factory()->operator()->create(['role' => UserRole::Admin]);
+
+    $this->travelTo(now()->startOfSecond());
+    $first = now()->toIso8601String();
+    $this->actingAs($admin)->delete("/admin/tokens/{$token->id}")->assertRedirect();
+
+    $this->travelTo(now()->addHours(2));
+    $this->actingAs($admin)->delete("/admin/tokens/{$token->id}")->assertRedirect();
+
+    expect($token->fresh()->revoked_at->toIso8601String())->toBe($first);
+});
+
+it('filters the index by status and defaults to active', function () {
+    $org = Organization::factory()->create();
+    [$active] = RegistryToken::issue($org, 'active', null);
+    [$expired] = RegistryToken::issue($org, 'expired', null);
+    $expired->forceFill(['expires_at' => now()->subDay()])->save();
+    [$revoked] = RegistryToken::issue($org, 'revoked', null);
+    $revoked->forceFill(['revoked_at' => now()])->save();
+    $admin = User::factory()->operator()->create(['role' => UserRole::Admin]);
+
+    $this->actingAs($admin)->get('/admin/tokens')->assertInertia(fn ($page) => $page
+        ->has('tokens', 1)
+        ->where('tokens.0.id', $active->id)
+        ->where('tokens.0.status', 'active'));
+
+    $this->actingAs($admin)->get('/admin/tokens?status=bogus')->assertInertia(fn ($page) => $page
+        ->has('tokens', 1)->where('tokens.0.id', $active->id));
+
+    $this->actingAs($admin)->get('/admin/tokens?status=all')->assertInertia(fn ($page) => $page
+        ->has('tokens', 3)
+        ->where('tokens', fn ($tokens) => $tokens->pluck('status')->sort()->values()->all() === ['active', 'expired', 'revoked'])
+        ->where('tokens', fn ($tokens) => $tokens->firstWhere('id', $revoked->id)['revoked_at'] === now()->toDateString()));
+
+    $this->actingAs($admin)->get('/admin/tokens?status=revoked')->assertInertia(fn ($page) => $page
+        ->has('tokens', 1)->where('tokens.0.id', $revoked->id));
+
+    $this->actingAs($admin)->get('/admin/tokens?status=expired')->assertInertia(fn ($page) => $page
+        ->has('tokens', 1)->where('tokens.0.id', $expired->id));
+});
+
+it('lets revocation win over expiry in the status', function () {
+    $org = Organization::factory()->create();
+    [$token] = RegistryToken::issue($org, 'both', null);
+    $token->forceFill(['expires_at' => now()->subDay(), 'revoked_at' => now()])->save();
+
+    expect($token->fresh()->status())->toBe(TokenStatus::Revoked);
+});
+
+it('marks personal and scanner tokens with their owner', function () {
+    $org = Organization::factory()->create();
+    $jana = User::factory()->for($org)->create(['name' => 'Jana Becker']);
+    RegistryToken::issue($org, 'personal', null, owner: $jana);
+    RegistryToken::factory()->create(['organization_id' => $org->id, 'name' => 'scanner', 'for_scanner' => true]);
+    RegistryToken::issue($org, 'plain', null);
+
     $this->actingAs(User::factory()->operator()->create(['role' => UserRole::Admin]))
-        ->delete("/admin/tokens/{$token->id}")->assertRedirect();
-    expect(RegistryToken::find($token->id))->toBeNull();
+        ->get('/admin/tokens')->assertInertia(fn ($page) => $page
+        ->where('tokens', function ($tokens) {
+            $by = $tokens->keyBy('name');
+
+            return $by['personal']['kind'] === 'personal' && $by['personal']['owner'] === 'Jana Becker'
+                && $by['scanner']['kind'] === 'scanner' && $by['scanner']['owner'] === null
+                && $by['plain']['kind'] === null && $by['plain']['owner'] === null;
+        }));
+});
+
+it('accepts an expiry from the admin form', function () {
+    $org = Organization::factory()->create();
+    $date = now()->addDays(90)->toDateString();
+
+    $this->actingAs(User::factory()->operator()->create(['role' => UserRole::Admin]))
+        ->post('/admin/tokens', ['name' => 'dated', 'organization_id' => $org->id, 'group_id' => '', 'expires_at' => $date])
+        ->assertRedirect();
+
+    expect(RegistryToken::where('name', 'dated')->firstOrFail()->expires_at->toDateString())->toBe($date);
 });
 
 it('forbids members from managing tokens', function () {

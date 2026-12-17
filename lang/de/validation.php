@@ -169,6 +169,7 @@ return [
         'code' => 'Code',
         'slug' => 'Kürzel',
         'url' => 'URL',
+        'repository_url' => 'Repository-URL',
         'username' => 'Benutzername',
         'description' => 'Beschreibung',
         'organization' => 'Organisation',

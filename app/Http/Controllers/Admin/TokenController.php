@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\TokenAbility;
+use App\Enums\TokenKind;
+use App\Enums\TokenStatus;
 use App\Http\Controllers\Concerns\ScopesToAdministeredOrgs;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreTokenRequest;
@@ -11,6 +13,7 @@ use App\Models\Organization;
 use App\Models\RegistryToken;
 use App\Services\Scope\OrgScope;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -18,13 +21,20 @@ class TokenController extends Controller
 {
     use ScopesToAdministeredOrgs;
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
         $orgIds = $this->scopedOrgIds();
 
+        // The list is not paginated, so the default must keep the ever-growing pile of
+        // revoked scanner tokens (one per scan) off the page: absent or unknown means
+        // active only, `all` means every row.
+        $status = (string) $request->query('status', '');
+        $filter = $status === 'all' ? null : (TokenStatus::tryFrom($status) ?? TokenStatus::Active);
+
         return Inertia::render('admin/tokens/Index', [
-            'tokens' => RegistryToken::with(['organization:id,name', 'group:id,name'])
-                ->notRevoked()->whereIn('organization_id', $orgIds)->latest()->get()
+            'tokens' => RegistryToken::with(['organization:id,name', 'group:id,name', 'user:id,name'])
+                ->when($status !== 'all', fn ($q) => $q->inStatus($filter))
+                ->whereIn('organization_id', $orgIds)->latest()->get()
                 ->map(fn (RegistryToken $t) => [
                     'id' => $t->id,
                     'name' => $t->name,
@@ -39,6 +49,10 @@ class TokenController extends Controller
                     // and the sort value have to travel separately.
                     'last_used_at_iso' => $t->last_used_at?->toIso8601String(),
                     'expires_at' => $t->expires_at?->toDateString(),
+                    'status' => $t->status()->value,
+                    'kind' => $t->kind()?->value,
+                    'owner' => $t->kind() === TokenKind::Personal ? $t->user?->name : null,
+                    'revoked_at' => $t->revoked_at?->toDateString(),
                 ]),
             // Only organizations (and their registries) the user may administer.
             'organizations' => app(OrgScope::class)->organizations(),
@@ -91,11 +105,17 @@ class TokenController extends Controller
             ->with('plainTextToken', $plain)->with('success', "Token {$token->name} erstellt.");
     }
 
+    /**
+     * Revokes, it does not delete: the UI and the flash say "widerrufen", and revoked
+     * rows are kept for audit (see scopeNotRevoked). A second revoke keeps the first time.
+     */
     public function destroy(RegistryToken $token): RedirectResponse
     {
         $this->assertAdministersOrgInScope($token->organization_id);
 
-        $token->delete();
+        if ($token->revoked_at === null) {
+            $token->forceFill(['revoked_at' => now()])->save();
+        }
 
         return back()->with('success', 'Token widerrufen.');
     }

@@ -27,9 +27,37 @@ it('refuses to verify a credential against a host it is not bound to', function 
 
     $this->actingAs(hostBindingAdmin($org))->postJson("/admin/git-credentials/{$cred->id}/test", [
         'repository_url' => 'https://evil.test/acme/private.git',
-    ])->assertStatus(422)->assertJsonValidationErrors('repository_url');
+    ])->assertStatus(422)->assertJsonPath('errors.repository_url.0', $cred->hostMismatchMessage());
 
     Process::assertNothingRan();
+});
+
+it('names the repository field when the test URL is not https', function () {
+    Process::fake();
+    $org = Organization::factory()->create();
+    $cred = GitCredential::factory()->for($org)->create(['provider' => GitProvider::GitHub]);
+
+    $this->actingAs(hostBindingAdmin($org))->postJson("/admin/git-credentials/{$cred->id}/test", [
+        'repository_url' => 'http://github.com/acme/private.git',
+    ])->assertStatus(422)
+        ->assertJsonPath('errors.repository_url.0', 'Das Feld Repository-URL muss eine gültige URL sein.');
+});
+
+it('throttles the git token test to ten requests a minute', function () {
+    Process::fake(['*ls-remote*' => Process::result(output: "ref: refs/heads/main\tHEAD\n")]);
+    $org = Organization::factory()->create();
+    $cred = GitCredential::factory()->for($org)->create(['provider' => GitProvider::GitHub]);
+    $admin = hostBindingAdmin($org);
+
+    foreach (range(1, 10) as $_) {
+        $this->actingAs($admin)->postJson("/admin/git-credentials/{$cred->id}/test", [
+            'repository_url' => 'https://github.com/acme/private.git',
+        ])->assertOk();
+    }
+
+    $this->actingAs($admin)->postJson("/admin/git-credentials/{$cred->id}/test", [
+        'repository_url' => 'https://github.com/acme/private.git',
+    ])->assertStatus(429);
 });
 
 it('verifies a credential against the host it is bound to', function () {

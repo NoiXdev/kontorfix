@@ -62,7 +62,7 @@ it('forbids revoking a foreign orgs token but allows the own', function () {
     expect(RegistryToken::find($foreign->id))->not->toBeNull();
 
     $this->actingAs($this->adminA)->delete("/admin/tokens/{$own->id}")->assertRedirect();
-    expect(RegistryToken::find($own->id))->toBeNull();
+    expect($own->fresh()->revoked_at)->not->toBeNull();
 });
 
 it('forbids issuing a token for a foreign organization', function () {

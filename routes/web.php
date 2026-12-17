@@ -150,7 +150,10 @@ Route::middleware(['auth', 'operator'])->prefix('admin')->name('admin.')->group(
     Route::resource('domains', Admin\DomainController::class)->only(['index', 'destroy']);
     // Reusable git access tokens (for syncing private repositories), org-scoped.
     Route::resource('git-credentials', Admin\GitCredentialController::class)->only(['index', 'create', 'store', 'edit', 'update', 'destroy']);
-    Route::post('git-credentials/{gitCredential}/test', [Admin\GitCredentialController::class, 'test'])->name('git-credentials.test');
+    // Dials a repository host the caller names, with the stored token: throttled like
+    // `packages.probe` above, per user, so one tenant cannot spend another's allowance.
+    Route::post('git-credentials/{gitCredential}/test', [Admin\GitCredentialController::class, 'test'])
+        ->middleware('throttle:10,1')->name('git-credentials.test');
     // Reusable, org-scoped pointers at a foreign Composer/npm/PyPI registry that packages
     // can mirror from. No sharing (unlike git-credentials) — a mirror source belongs to
     // exactly one organization.
