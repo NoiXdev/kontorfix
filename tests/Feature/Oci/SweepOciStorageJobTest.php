@@ -45,3 +45,15 @@ it('declares its own timeout rather than inheriting the supervisor default', fun
     // idempotent and the remaining count carries over by construction.
     expect((new SweepOciStorage)->timeout)->toBe(600);
 });
+
+it('lets its unique lock expire after an hour', function () {
+    // ShouldBeUnique holds a cache lock from dispatch until the job ends. A lock that leaks
+    // (a queue cleared with the job still on it, an error between the lock and the push)
+    // would otherwise live a day on the database store and forever on redis, and the admin
+    // page, which reads that lock, would refuse every manual sweep as "läuft bereits". An
+    // hour is above the job's ten-minute timeout plus any sane queue wait.
+    $job = new SweepOciStorage;
+
+    expect($job->uniqueFor)->toBe(3600)
+        ->and($job->uniqueFor)->toBeGreaterThan($job->timeout);
+});

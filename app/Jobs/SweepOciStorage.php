@@ -33,6 +33,16 @@ class SweepOciStorage implements ShouldBeUnique, ShouldQueue
      */
     public int $timeout = 600;
 
+    /**
+     * Bounds the ShouldBeUnique lock, which the admin page reads as "a sweep is pending". The
+     * worker releases it when the job ends; this only matters for a lock that leaked (a queue
+     * cleared with the job on it, an error between the lock and the push), which would
+     * otherwise live a day on the database store and forever on redis and refuse every manual
+     * sweep. An hour is above the timeout plus any sane queue wait. The lock lives on the
+     * default cache store (no uniqueVia()), the one SweepPending probes.
+     */
+    public int $uniqueFor = 3600;
+
     public function handle(OciSweeper $sweeper): void
     {
         $sweeper->sweep((int) config('kontorfix.oci_sweep_blob_limit', 1000));

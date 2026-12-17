@@ -95,6 +95,18 @@ it('updates an upstream and keeps the token when the field is left blank', funct
         ->and($up->auth_token)->toBe('keep-me');
 });
 
+it('switches an upstream off on update and keeps it off', function () {
+    // The edit form sends `enabled` on every save, so a switched-off upstream must stay off.
+    $up = Upstream::factory()->create(['policy' => 'proxy', 'enabled' => true]);
+    $admin = User::factory()->operator()->create(['role' => UserRole::Admin]);
+
+    $this->actingAs($admin)->put("/admin/upstreams/{$up->id}", [
+        'type' => $up->type->value, 'url' => $up->url, 'policy' => 'proxy', 'enabled' => false,
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect($up->fresh()->enabled)->toBeFalse();
+});
+
 it('replaces the token when provided and removes it on request', function () {
     $up = Upstream::factory()->create(['auth_token' => 'old', 'policy' => 'proxy']);
     $admin = User::factory()->operator()->create(['role' => UserRole::Admin]);
