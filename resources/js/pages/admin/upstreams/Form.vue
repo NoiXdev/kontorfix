@@ -106,9 +106,17 @@ const urlHelpOpen = ref(false);
             placeholder="symfony/console&#10;psr/log"
             class="font-mono"
             :aria-invalid="allowlistMessages.length > 0 ? 'true' : undefined"
-            :aria-describedby="[attrs['aria-describedby'], allowlistMessages.length > 0 ? 'upstream-allowlist-errors' : undefined].filter(Boolean).join(' ') || undefined"
+            :aria-describedby="
+                [attrs['aria-describedby'], allowlistMessages.length > 0 ? 'upstream-allowlist-errors' : undefined].filter(Boolean).join(' ') ||
+                undefined
+            "
         />
-        <ul v-if="allowlistMessages.length > 0" id="upstream-allowlist-errors" role="alert" class="mt-1 flex flex-col gap-0.5 text-sm text-destructive">
+        <ul
+            v-if="allowlistMessages.length > 0"
+            id="upstream-allowlist-errors"
+            role="alert"
+            class="mt-1 flex flex-col gap-0.5 text-sm text-destructive"
+        >
             <li v-for="message in allowlistMessages" :key="message">{{ message }}</li>
         </ul>
     </FormField>

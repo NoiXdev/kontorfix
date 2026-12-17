@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
+import { useConfirmVisit } from '@/composables/useConfirmVisit';
 import { ConfirmDialog } from '@noix-dev/brix-vue';
 import { ref, watch } from 'vue';
 import { APPLY_FAILED, APPLY_RETRY_LABELS, applyPolicyDialog } from '../retentionPages';
@@ -7,9 +8,9 @@ import { APPLY_FAILED, APPLY_RETRY_LABELS, applyPolicyDialog } from '../retentio
 /**
  * The apply question of the dry run (V50). The apply POST is synchronous: it removes the tags and
  * comes back with the counts flash, which the toasts show. While it runs the dialog stays open
- * with an indeterminate bar. A 5xx or a lost connection is a page Inertia cannot show, so the
- * sentence goes into the dialog, which stays open with nothing lost. The words are taken when the
- * dialog opens, so the reload after a success does not change them while it closes.
+ * with an indeterminate bar. A failure of any kind, a lost connection included, is said in the
+ * dialog, which stays open with nothing lost and offers a retry (`useConfirmVisit`). The words are
+ * taken when the dialog opens, so the reload after a success does not change them while it closes.
  */
 const props = defineProps<{
     open: boolean;
@@ -22,8 +23,10 @@ const emit = defineEmits<{
     (e: 'update:open', value: boolean): void;
 }>();
 
-const busy = ref(false);
-const error = ref<string | null>(null);
+const { busy, error, guardOpen, submit } = useConfirmVisit({
+    failed: APPLY_FAILED,
+    onSuccess: () => emit('update:open', false),
+});
 const words = ref(applyPolicyDialog(props.policy.name, props.removed, props.truncated));
 
 watch(
@@ -37,40 +40,11 @@ watch(
 );
 
 function onOpen(value: boolean) {
-    // A dismissal while the request runs would hide a dialog whose answer is still coming.
-    if (!value && busy.value) {
-        return;
-    }
-    emit('update:open', value);
+    guardOpen(value, (open) => emit('update:open', open));
 }
 
 function confirm() {
-    if (busy.value) {
-        return;
-    }
-
-    error.value = null;
-    // Set before the request goes out, so a second click cannot post twice.
-    busy.value = true;
-    router.post(
-        route('admin.retention-policies.apply', props.policy.id),
-        {},
-        {
-            preserveScroll: true,
-            onSuccess: () => emit('update:open', false),
-            onHttpException: (response) => {
-                if (response.status >= 500) {
-                    error.value = APPLY_FAILED;
-                    return false;
-                }
-            },
-            onNetworkError: () => {
-                error.value = APPLY_FAILED;
-                return false;
-            },
-            onFinish: () => (busy.value = false),
-        },
-    );
+    submit((callbacks) => router.post(route('admin.retention-policies.apply', props.policy.id), {}, callbacks));
 }
 </script>
 

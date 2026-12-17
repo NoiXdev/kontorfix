@@ -23,7 +23,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import { UPSTREAM_POLICY_OPTIONS, UPSTREAM_TYPES, upstreamPolicyLabel } from '../groups/registryLinks';
 import DeleteUpstreamDialog from './partials/DeleteUpstreamDialog.vue';
-import { INDEX_COPY } from './upstreams';
+import { INDEX_COPY, upstreamCountLabel } from './upstreams';
 
 interface UpstreamRow {
     id: string;
@@ -140,6 +140,7 @@ const typeFilter = selectFilter('type');
 const policyFilter = selectFilter('policy');
 const activeFilter = selectFilter('active');
 
+const countLabel = computed(() => upstreamCountLabel(table.matchCount.value, table.totalCount.value));
 const emptyText = computed(() => (table.hasActiveFilters.value ? INDEX_COPY.filteredEmpty : INDEX_COPY.empty));
 
 // --- Delete (V45). `deleteTarget` stays set while the dialog closes, so its words stay. ---
@@ -192,7 +193,7 @@ function askDelete(row: UpstreamRow) {
                         <Button v-if="table.hasActiveFilters.value" variant="ghost" size="sm" @click="table.reset()">{{ INDEX_COPY.reset }}</Button>
                     </template>
                     <template #count>
-                        <ResultCount :shown="table.matchCount.value" :total="table.totalCount.value" />
+                        <ResultCount :shown="table.matchCount.value" :total="table.totalCount.value" :label="countLabel" />
                     </template>
                 </FilterBar>
 
@@ -208,9 +209,12 @@ function askDelete(row: UpstreamRow) {
                     @update:sort="pressSort"
                 >
                     <template #cell:group="{ row }">
-                        <Link v-if="row.group !== null" :href="route('admin.groups.show', row.group_id)" class="font-medium text-primary-on-wash hover:underline">{{
-                            row.group
-                        }}</Link>
+                        <Link
+                            v-if="row.group !== null"
+                            :href="route('admin.groups.show', row.group_id)"
+                            class="font-medium text-primary-on-wash hover:underline"
+                            >{{ row.group }}</Link
+                        >
                         <span v-else class="text-muted-foreground">—</span>
                     </template>
                     <template #cell:type="{ row }"><TypeBadge :type="row.type" /></template>

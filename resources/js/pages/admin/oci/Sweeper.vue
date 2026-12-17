@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useConfirmVisit } from '@/composables/useConfirmVisit';
 import { useSweepAwait } from '@/composables/useSweepAwait';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
@@ -48,48 +49,25 @@ useSweepAwait(
 );
 
 const confirmOpen = ref(false);
-const busy = ref(false);
-const error = ref<string | null>(null);
 const graceWhy = ref(false);
 
+// A failure of any kind, a lost connection included, is said in the dialog, which stays open.
+const { busy, error, guardOpen, submit } = useConfirmVisit({
+    failed: COPY.queueFailed,
+    onSuccess: () => (confirmOpen.value = false),
+});
+
 function onOpen(value: boolean) {
-    // A dismissal while the request runs would hide a dialog whose answer is still coming.
-    if (!value && busy.value) {
-        return;
-    }
-    if (value) {
-        error.value = null;
-    }
-    confirmOpen.value = value;
+    guardOpen(value, (open) => {
+        if (open) {
+            error.value = null;
+        }
+        confirmOpen.value = open;
+    });
 }
 
 function runSweep() {
-    if (busy.value) {
-        return;
-    }
-
-    error.value = null;
-    // Set before the request goes out, so a second click cannot post twice.
-    busy.value = true;
-    router.post(
-        route('admin.oci.sweeper.run'),
-        {},
-        {
-            preserveScroll: true,
-            onSuccess: () => (confirmOpen.value = false),
-            onHttpException: (response) => {
-                if (response.status >= 500) {
-                    error.value = COPY.queueFailed;
-                    return false;
-                }
-            },
-            onNetworkError: () => {
-                error.value = COPY.queueFailed;
-                return false;
-            },
-            onFinish: () => (busy.value = false),
-        },
-    );
+    submit((callbacks) => router.post(route('admin.oci.sweeper.run'), {}, callbacks));
 }
 </script>
 

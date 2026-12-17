@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
+import { useConfirmVisit } from '@/composables/useConfirmVisit';
 import { ConfirmDialog } from '@noix-dev/brix-vue';
 import { ref, watch } from 'vue';
 import { DELETE_POLICY_FAILED, DELETE_POLICY_REFUSED, deletePolicyDialog } from '../retentionPages';
@@ -7,8 +8,8 @@ import { DELETE_POLICY_FAILED, DELETE_POLICY_REFUSED, deletePolicyDialog } from 
 /**
  * The policy delete question (V48). The index owns `open` and keeps `target` set while the dialog
  * closes. The words live in their own ref, taken when the dialog opens, so the dialog never blanks
- * during the close animation. A 409 (the instance default) or another error is a page Inertia
- * cannot show: the sentence goes into the dialog, which stays open.
+ * during the close animation. A failure of any kind is said in the dialog, which stays open
+ * (`useConfirmVisit`); a 409 (the instance default) has a sentence of its own.
  */
 const props = defineProps<{
     open: boolean;
@@ -19,8 +20,11 @@ const emit = defineEmits<{
     (e: 'update:open', value: boolean): void;
 }>();
 
-const busy = ref(false);
-const error = ref<string | null>(null);
+const { busy, error, guardOpen, submit } = useConfirmVisit({
+    failed: DELETE_POLICY_FAILED,
+    statusSentences: { 409: DELETE_POLICY_REFUSED },
+    onSuccess: () => emit('update:open', false),
+});
 const words = ref(deletePolicyDialog(''));
 
 watch(
@@ -35,30 +39,16 @@ watch(
 );
 
 function onOpen(value: boolean) {
-    // A dismissal while the request runs would hide a dialog whose answer is still coming.
-    if (!value && busy.value) {
-        return;
-    }
-    emit('update:open', value);
+    guardOpen(value, (open) => emit('update:open', open));
 }
 
 function confirm() {
-    if (props.target === null || busy.value) {
+    const target = props.target;
+    if (target === null) {
         return;
     }
 
-    error.value = null;
-    router.delete(route('admin.retention-policies.destroy', props.target.id), {
-        preserveScroll: true,
-        onStart: () => (busy.value = true),
-        onSuccess: () => emit('update:open', false),
-        onHttpException: (response) => {
-            error.value = response.status === 409 ? DELETE_POLICY_REFUSED : DELETE_POLICY_FAILED;
-            return false;
-        },
-        onError: () => (error.value = DELETE_POLICY_FAILED),
-        onFinish: () => (busy.value = false),
-    });
+    submit((callbacks) => router.delete(route('admin.retention-policies.destroy', target.id), callbacks));
 }
 </script>
 

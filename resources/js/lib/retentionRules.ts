@@ -4,8 +4,8 @@
  * server's fact (`RetentionRuleType::options()` flags `shield` and `untagged`), never restated
  * here from the type names.
  *
- * Mirrors `pages/admin/retention/Form.vue` exactly (its split, `normalise`, `mergedRules` and
- * `canSave`), so that page can move onto the shared editor in 5c as a host change only.
+ * The one copy of this logic: the shared `RetentionRulesEditor` uses it, and both hosts of that
+ * editor (`pages/admin/retention/Form.vue`, `pages/admin/packages/DockerTags.vue`) go through it.
  */
 
 /** One rule as the form holds it: inputs may still be strings until the rule is normalised. */

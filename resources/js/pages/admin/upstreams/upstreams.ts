@@ -37,7 +37,18 @@ export const INDEX_COPY = {
     deleteLabel: 'Upstream löschen',
 } as const;
 
-/** The delete question (V45): the URL is the subject, type and registry say where it belongs. */
+/** The count above the table: all of them, or how many of them match the filters. */
+export function upstreamCountLabel(shown: number, total: number): string {
+    if (shown !== total) {
+        return `${shown} von ${total}`;
+    }
+    return total === 1 ? '1 Upstream' : `${total} Upstreams`;
+}
+
+/**
+ * The delete question (V45): the URL is the subject, type and registry say where it belongs. The
+ * description does not break lines, so the location ends with its own full stop.
+ */
 export function deleteUpstreamDialog(
     url: string,
     typeLabel: string,
@@ -48,7 +59,7 @@ export function deleteUpstreamDialog(
     return {
         title: 'Upstream wirklich löschen?',
         subject: url,
-        description: `${where} Die Registry fragt diesen Upstream danach nicht mehr. Ein gespeicherter Token geht mit.`,
+        description: `${where}. Die Registry fragt diesen Upstream danach nicht mehr. Ein gespeicherter Token geht mit.`,
         confirmLabel: 'Löschen',
         cancelLabel: 'Abbrechen',
     };
