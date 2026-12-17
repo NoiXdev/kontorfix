@@ -143,3 +143,18 @@ it('forbids members', function () {
     $this->actingAs(User::factory()->create(['role' => UserRole::Member]))
         ->get('/admin/upstreams')->assertForbidden();
 });
+
+it('names an over-long allowlist entry "Paketname" in its error', function () {
+    $group = Group::factory()->create();
+    $response = $this->actingAs(User::factory()->operator()->create(['role' => UserRole::Admin]))
+        ->post('/admin/upstreams', [
+            'group_id' => $group->id,
+            'type' => 'composer',
+            'url' => 'https://repo.packagist.org',
+            'policy' => 'strict',
+            'allowed_packages' => [str_repeat('a', 191)],
+        ]);
+
+    $response->assertSessionHasErrors('allowed_packages.0');
+    expect(session('errors')->first('allowed_packages.0'))->toContain('Paketname');
+});

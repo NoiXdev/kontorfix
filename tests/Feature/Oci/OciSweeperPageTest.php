@@ -4,6 +4,8 @@ use App\Jobs\SweepOciStorage;
 use App\Models\OciBlob;
 use App\Models\Organization;
 use App\Models\Package;
+use Illuminate\Bus\UniqueLock;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -91,4 +93,37 @@ it('refuses a non-super-admin, and queues nothing', function () {
         ->assertForbidden();
 
     Queue::assertNothingPushed();
+});
+
+it('reports no pending sweep on a fresh page', function () {
+    $this->actingAs(superAdmin())
+        ->get(route('admin.oci.sweeper'))
+        ->assertInertia(fn (Assert $page) => $page->where('sweep_pending', false));
+});
+
+it('reports a pending sweep from the unique lock until it is released', function () {
+    Queue::fake();
+    $admin = superAdmin();
+
+    $this->actingAs($admin)->post(route('admin.oci.sweeper.run'))->assertRedirect();
+
+    $this->actingAs($admin)->get(route('admin.oci.sweeper'))
+        ->assertInertia(fn (Assert $page) => $page->where('sweep_pending', true));
+
+    (new UniqueLock(Cache::driver()))->release(new SweepOciStorage);
+
+    $this->actingAs($admin)->get(route('admin.oci.sweeper'))
+        ->assertInertia(fn (Assert $page) => $page->where('sweep_pending', false));
+});
+
+it('does not dispatch a second sweep while one is pending', function () {
+    Queue::fake();
+    $admin = superAdmin();
+
+    $this->actingAs($admin)->post(route('admin.oci.sweeper.run'))->assertRedirect();
+    $this->actingAs($admin)->post(route('admin.oci.sweeper.run'))
+        ->assertRedirect()
+        ->assertSessionHas('success', 'Eine Bereinigung läuft bereits. Die Zahlen aktualisieren sich, sobald sie fertig ist.');
+
+    Queue::assertPushed(SweepOciStorage::class, 1);
 });

@@ -31,4 +31,14 @@ class StoreUpstreamRequest extends FormRequest
             'allowed_packages.*' => ['string', 'max:190'],
         ];
     }
+
+    /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'allowed_packages.*' => 'Paketname',
+        ];
+    }
 }

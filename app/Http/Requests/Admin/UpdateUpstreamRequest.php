@@ -88,6 +88,16 @@ class UpdateUpstreamRequest extends FormRequest
     }
 
     /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'allowed_packages.*' => 'Paketname',
+        ];
+    }
+
+    /**
      * The stored mirror credential belongs to the host it was entered for. Moving the
      * upstream to a different host while keeping that token would hand the secret to the
      * new host on the next metadata request — a credential nobody can read back through
