@@ -1,9 +1,11 @@
 <?php
 
+use App\Enums\ApiKeyPermission;
 use App\Enums\UserRole;
 use App\Enums\WebhookEvent;
 use App\Events\WebhookDeliveryFailed;
 use App\Jobs\DeliverWebhook;
+use App\Models\ApiKey;
 use App\Models\IncomingWebhook;
 use App\Models\IncomingWebhookEvent;
 use App\Models\Organization;
@@ -223,6 +225,19 @@ it('refuses a new webhook without an event in German', function () {
         ->assertSessionHasErrors(['events' => 'Wählen Sie mindestens ein Event.']);
 });
 
+it('keeps the API store validation text as it was', function () {
+    $admin = lifecycleAdmin();
+    [, $plain] = ApiKey::issue($admin, 'w', ApiKeyPermission::Write);
+
+    $response = $this->withToken($plain)
+        ->postJson('/api/v1/webhooks', ['url' => 'https://hooks.example.com/x'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('events');
+
+    expect($response->json('errors.events.0'))->not->toBe('Wählen Sie mindestens ein Event.');
+    $response->assertDontSee('Wählen Sie mindestens ein Event.', false);
+});
+
 it('queues a test ping for an enabled webhook', function () {
     Queue::fake();
     $webhook = Webhook::factory()->create(['enabled' => true]);
@@ -245,8 +260,9 @@ it('refuses a test ping for a disabled webhook with 409', function () {
     $webhook = Webhook::factory()->create(['enabled' => false]);
 
     $this->actingAs(lifecycleAdmin())
-        ->post(route('admin.webhooks.test', $webhook))
-        ->assertStatus(409);
+        ->postJson(route('admin.webhooks.test', $webhook))
+        ->assertStatus(409)
+        ->assertJson(['message' => 'Der Webhook ist ausgeschaltet. Schalten Sie ihn unter „Ausgehend“ ein und versuchen Sie es erneut.']);
 
     Queue::assertNothingPushed();
 });
@@ -273,8 +289,9 @@ it('refuses to redeliver a successful delivery with 422', function () {
     $delivery = failedDelivery($webhook, ['success' => true, 'status_code' => 200, 'error' => null]);
 
     $this->actingAs(lifecycleAdmin())
-        ->post(route('admin.webhook-deliveries.redeliver', $delivery))
-        ->assertStatus(422);
+        ->postJson(route('admin.webhook-deliveries.redeliver', $delivery))
+        ->assertStatus(422)
+        ->assertJson(['message' => 'Nur eine fehlgeschlagene Zustellung lässt sich erneut senden.']);
 
     Queue::assertNothingPushed();
 });
@@ -285,8 +302,9 @@ it('refuses to redeliver for a disabled webhook with 409', function () {
     $delivery = failedDelivery($webhook);
 
     $this->actingAs(lifecycleAdmin())
-        ->post(route('admin.webhook-deliveries.redeliver', $delivery))
-        ->assertStatus(409);
+        ->postJson(route('admin.webhook-deliveries.redeliver', $delivery))
+        ->assertStatus(409)
+        ->assertJson(['message' => 'Der Webhook ist ausgeschaltet. Schalten Sie ihn unter „Ausgehend“ ein und versuchen Sie es erneut.']);
 
     Queue::assertNothingPushed();
 });

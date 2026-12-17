@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Concerns\ScopesToAdministeredOrgs;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SetEnabledRequest;
+use App\Http\Requests\Admin\StoreAdminWebhookRequest;
 use App\Http\Requests\Admin\StoreIncomingWebhookRequest;
-use App\Http\Requests\Admin\StoreWebhookRequest;
 use App\Http\Requests\Admin\UpdateWebhookRequest;
 use App\Jobs\DeliverWebhook;
 use App\Models\IncomingWebhook;
@@ -137,7 +137,7 @@ class WebhookController extends Controller
         ]);
     }
 
-    public function store(StoreWebhookRequest $request): RedirectResponse
+    public function store(StoreAdminWebhookRequest $request): RedirectResponse
     {
         $data = $request->validated();
 

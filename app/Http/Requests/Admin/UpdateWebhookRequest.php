@@ -9,7 +9,7 @@ namespace App\Http\Requests\Admin;
  * (V69): the operator meant one of the two, and guessing which would sign or stop signing
  * deliveries behind their back.
  */
-class UpdateWebhookRequest extends StoreWebhookRequest
+class UpdateWebhookRequest extends StoreAdminWebhookRequest
 {
     /**
      * @return array<string, array<int, mixed>>
