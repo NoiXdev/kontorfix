@@ -2,7 +2,7 @@
 import { router } from '@inertiajs/vue3';
 import { ConfirmDialog } from '@noix-dev/brix-vue';
 import { ref, watch } from 'vue';
-import { APPLY_FAILED, applyPolicyDialog } from '../retentionPages';
+import { APPLY_FAILED, APPLY_RETRY_LABELS, applyPolicyDialog } from '../retentionPages';
 
 /**
  * The apply question of the dry run (V50). The apply POST is synchronous: it removes the tags and
@@ -50,12 +50,13 @@ function confirm() {
     }
 
     error.value = null;
+    // Set before the request goes out, so a second click cannot post twice.
+    busy.value = true;
     router.post(
         route('admin.retention-policies.apply', props.policy.id),
         {},
         {
             preserveScroll: true,
-            onStart: () => (busy.value = true),
             onSuccess: () => emit('update:open', false),
             onHttpException: (response) => {
                 if (response.status >= 500) {
@@ -67,7 +68,6 @@ function confirm() {
                 error.value = APPLY_FAILED;
                 return false;
             },
-            onError: () => (error.value = APPLY_FAILED),
             onFinish: () => (busy.value = false),
         },
     );
@@ -81,8 +81,8 @@ function confirm() {
         :title="words.title"
         :description="words.description"
         :warning="words.warning"
-        :confirm-label="words.confirmLabel"
-        :cancel-label="words.cancelLabel"
+        :confirm-label="error ? APPLY_RETRY_LABELS.confirm : words.confirmLabel"
+        :cancel-label="error ? APPLY_RETRY_LABELS.cancel : words.cancelLabel"
         :busy="busy"
         :progress="null"
         :error="error"

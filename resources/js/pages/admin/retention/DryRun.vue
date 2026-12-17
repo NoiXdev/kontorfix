@@ -2,24 +2,10 @@
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head } from '@inertiajs/vue3';
-import {
-    Badge,
-    Button,
-    Callout,
-    Disclosure,
-    PageHeader,
-    StatSummary,
-    StatTile,
-    Table,
-    TableBody,
-    TableCell,
-    TableEmpty,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@noix-dev/brix-vue';
+import { Button, Callout, Disclosure, PageHeader, StatSummary, StatTile } from '@noix-dev/brix-vue';
 import { ref } from 'vue';
-import { DECISION_COLUMNS, decisionBadge, formatPushedAt, tagCount } from '../packages/dockerRetention';
+import { tagCount } from '../packages/dockerRetention';
+import RetentionDecisions from '../packages/partials/RetentionDecisions.vue';
 import ApplyPolicyDialog from './partials/ApplyPolicyDialog.vue';
 import { DRY_RUN_EXCLUDES_INLINE_NOTE, DRY_RUN_EXPLANATION } from './policies';
 import { DRY_RUN_TILES, NO_GOVERNED, NO_TAGS_ROW, repositoryCount, reportLine, truncationNotice } from './retentionPages';
@@ -90,28 +76,7 @@ const applyOpen = ref(false);
                         <span class="text-sm text-muted-foreground">{{ reportLine(report.removed_count, report.kept_count) }}</span>
                     </template>
 
-                    <Table :aria-label="report.package.name">
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead v-for="column in DECISION_COLUMNS" :key="column">{{ column }}</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            <TableRow v-for="tag in report.tags" :key="tag.name" class="align-top">
-                                <TableCell class="font-mono break-words whitespace-normal">{{ tag.name }}</TableCell>
-                                <TableCell class="text-muted-foreground">{{ formatPushedAt(tag.pushed_at) }}</TableCell>
-                                <TableCell>
-                                    <Badge :tone="decisionBadge(tag.keep).tone">{{ decisionBadge(tag.keep).label }}</Badge>
-                                </TableCell>
-                                <!-- An em dash for a removed tag, never an empty cell: empty reads like a missing
-                                     value, the dash reads as "no rule keeps it". -->
-                                <TableCell class="min-w-40 break-words whitespace-normal text-muted-foreground">{{ tag.reason ?? '—' }}</TableCell>
-                            </TableRow>
-                            <TableEmpty v-if="report.tags.length === 0" :colspan="DECISION_COLUMNS.length" class="text-muted-foreground">
-                                {{ NO_TAGS_ROW }}
-                            </TableEmpty>
-                        </TableBody>
-                    </Table>
+                    <RetentionDecisions :tags="report.tags" :label="report.package.name" :empty-text="NO_TAGS_ROW" />
                 </Disclosure>
             </section>
 

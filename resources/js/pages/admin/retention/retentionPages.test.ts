@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { NO_SPACE_FREED_YET } from './policies';
 import {
     APPLY_FAILED,
+    APPLY_RETRY_LABELS,
     applyPolicyDialog,
     DELETE_POLICY_FAILED,
     DELETE_POLICY_REFUSED,
@@ -175,5 +176,11 @@ describe('dry-run sentences', () => {
         );
         expect(NO_GOVERNED).toBe('Kein Repository fällt unter diese Richtlinie.');
         expect(NO_TAGS_ROW).toBe('Keine Tags.');
+    });
+});
+
+describe('APPLY_RETRY_LABELS', () => {
+    it('names the retry and the close of a failed apply', () => {
+        expect(APPLY_RETRY_LABELS).toEqual({ confirm: 'Erneut versuchen', cancel: 'Schließen' });
     });
 });

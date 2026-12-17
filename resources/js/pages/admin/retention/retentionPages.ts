@@ -128,6 +128,9 @@ export function applyPolicyDialog(
 /** A 5xx from the apply: Inertia cannot show it, so it goes into the dialog. */
 export const APPLY_FAILED = 'Das Anwenden ist fehlgeschlagen. Es wurde nichts oder nur ein Teil entfernt; der Probelauf zeigt den aktuellen Stand.';
 
+/** After a failed apply the dialog offers a retry and a close (approved mockup, V50). */
+export const APPLY_RETRY_LABELS = { confirm: 'Erneut versuchen', cancel: 'Schließen' } as const;
+
 export const NO_GOVERNED = 'Kein Repository fällt unter diese Richtlinie.';
 
 export const NO_TAGS_ROW = 'Keine Tags.';

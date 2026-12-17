@@ -8,10 +8,15 @@ import { DECISION_COLUMNS, decisionBadge, formatPushedAt, NO_TAGS } from '../doc
  * stays muted on the preview's wash too: it measures about 5.2:1 there in light mode and 5.5:1
  * in dark mode.
  */
-const props = defineProps<{
-    tags: { name: string; pushed_at: string | null; keep: boolean; reason: string | null }[];
-    label: string;
-}>();
+const props = withDefaults(
+    defineProps<{
+        tags: { name: string; pushed_at: string | null; keep: boolean; reason: string | null }[];
+        label: string;
+        // The empty row's words; the dry run of a policy says „Keine Tags.“ under a repository's name.
+        emptyText?: string;
+    }>(),
+    { emptyText: NO_TAGS },
+);
 </script>
 
 <template>
@@ -31,7 +36,7 @@ const props = defineProps<{
                 <TableCell class="min-w-40 break-words whitespace-normal text-muted-foreground">{{ tag.reason ?? '—' }}</TableCell>
             </TableRow>
             <TableEmpty v-if="props.tags.length === 0" :colspan="DECISION_COLUMNS.length" class="text-muted-foreground">
-                {{ NO_TAGS }}
+                {{ props.emptyText }}
             </TableEmpty>
         </TableBody>
     </Table>
