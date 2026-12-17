@@ -10,6 +10,8 @@ export interface MirrorSourceFormData {
     // server (see MirrorSourceController::edit()) — the token is write-only from the UI.
     // Also fine left blank on create: some mirrored registries need no auth at all.
     auth_token: string;
+    // Edit only: drop the stored token. A new token in `auth_token` wins over this (server ruling).
+    remove_auth_token: boolean;
 }
 
 // Create.vue / Edit.vue own the Inertia form — they still need `form.processing` and

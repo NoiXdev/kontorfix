@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Button, PageHeader } from '@noix-dev/brix-vue';
 import { provide } from 'vue';
 import Form from './Form.vue';
 import { mirrorSourceFormKey, type MirrorSourceFormData } from './mirrorSourceForm';
+import { FORM_COPY, INDEX_COPY } from './mirrorSources';
 
 interface OrganizationOption {
     id: string;
@@ -22,6 +23,8 @@ interface MirrorSourceRecord {
     name: string;
     type: string;
     url: string;
+    has_auth: boolean;
+    packages_count: number;
     organization_id: string | null;
 }
 
@@ -32,8 +35,8 @@ const props = defineProps<{
 }>();
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Mirror-Quellen', href: route('admin.mirror-sources.index') },
-    { title: 'Bearbeiten', href: route('admin.mirror-sources.edit', props.source.id) },
+    { title: INDEX_COPY.title, href: route('admin.mirror-sources.index') },
+    { title: FORM_COPY.crumbEdit, href: route('admin.mirror-sources.edit', props.source.id) },
 ];
 
 const form = useForm<MirrorSourceFormData>({
@@ -44,6 +47,7 @@ const form = useForm<MirrorSourceFormData>({
     // Never pre-filled — the stored token itself never leaves the server (see
     // MirrorSourceController::edit()). Blank keeps it; a value replaces it.
     auth_token: '',
+    remove_auth_token: false,
 });
 
 provide(mirrorSourceFormKey, form);
@@ -54,21 +58,27 @@ function submit() {
 </script>
 
 <template>
-    <Head title="Quelle bearbeiten" />
+    <Head :title="FORM_COPY.editTitle" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
             <div class="mx-auto flex w-full max-w-2xl flex-col gap-4">
-                <h1 class="text-xl font-semibold">Quelle bearbeiten</h1>
+                <PageHeader :title="FORM_COPY.editTitle" />
 
                 <form class="space-y-4" @submit.prevent="submit">
-                    <Form :organizations="props.organizations" :types="props.types" mode="edit" />
+                    <Form
+                        :organizations="props.organizations"
+                        :types="props.types"
+                        :has-auth="props.source.has_auth"
+                        :packages-count="props.source.packages_count"
+                        mode="edit"
+                    />
 
                     <div class="flex justify-end gap-2">
                         <Button as-child variant="outline">
-                            <Link :href="route('admin.mirror-sources.index')">Abbrechen</Link>
+                            <Link :href="route('admin.mirror-sources.index')">{{ FORM_COPY.cancel }}</Link>
                         </Button>
-                        <Button type="submit" :disabled="form.processing">Speichern</Button>
+                        <Button type="submit" :loading="form.processing">{{ FORM_COPY.save }}</Button>
                     </div>
                 </form>
             </div>
