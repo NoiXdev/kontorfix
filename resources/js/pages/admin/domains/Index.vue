@@ -1,17 +1,25 @@
 <script setup lang="ts">
-import InputError from '@/components/InputError.vue';
-import DataTable from '@/components/kontorfix/DataTable.vue';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useTableState, type ColumnDef } from '@/composables/useTableState';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem, type SharedData } from '@/types';
-import { Head, router, useForm, usePage } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
+import {
+    Button,
+    Callout,
+    DataTable,
+    FilterBar,
+    PageHeader,
+    ResultCount,
+    SearchField,
+    SearchSelect,
+    type DataTableColumn,
+    type TableSort,
+} from '@noix-dev/brix-vue';
 import { Plus, Trash2 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
+import { DOMAINS_COPY, domainCountLabel, domainsLead } from './domains';
+import AddDomainDialog from './partials/AddDomainDialog.vue';
+import RemoveDomainDialog from './partials/RemoveDomainDialog.vue';
 
 interface DomainRow {
     id: string;
@@ -30,7 +38,7 @@ const props = defineProps<{
     groups: GroupOption[];
 }>();
 
-const breadcrumbs: BreadcrumbItem[] = [{ title: 'Domains', href: '/admin/domains' }];
+const breadcrumbs: BreadcrumbItem[] = [{ title: DOMAINS_COPY.title, href: '/admin/domains' }];
 
 const page = usePage<SharedData>();
 
@@ -39,12 +47,13 @@ const page = usePage<SharedData>();
 // stays available to the owning organization, so the table's delete button is unguarded.
 const canAttach = computed(() => page.props.auth?.can?.super === true);
 
+const lead = domainsLead();
+
 const groupOptions = computed(() => props.groups.map((g) => ({ value: g.id, label: g.name })));
 
 const columns: ColumnDef<DomainRow>[] = [
-    { key: 'hostname', label: 'Hostname' },
-    { key: 'group', label: 'Gruppe' },
-    { key: 'actions', label: 'Aktionen', sortable: false },
+    { key: 'hostname', label: DOMAINS_COPY.columns.hostname },
+    { key: 'group', label: DOMAINS_COPY.columns.group },
 ];
 
 const table = useTableState<DomainRow>({
@@ -54,116 +63,132 @@ const table = useTableState<DomainRow>({
     defaultSort: { key: 'hostname', direction: 'asc' },
     filters: {
         group: {
-            label: 'Gruppe',
+            label: DOMAINS_COPY.registryFilter,
             options: groupOptions.value,
             match: (row, value) => row.group_id === value,
         },
     },
 });
 
-const dialogOpen = ref(false);
+// The actions cell is brix's own trailing column, so the head lists the data columns only.
+// Long cells wrap instead of widening the table: brix cells default to `whitespace-nowrap`.
+const headColumns: DataTableColumn[] = columns.map((column) => ({
+    key: column.key,
+    label: column.label,
+    sortable: true,
+    cellClass: 'whitespace-normal break-words',
+}));
 
-const form = useForm({
-    group_id: '',
-    hostname: '',
-});
+const sort = computed<TableSort>(() => (table.sortKey.value === null ? null : { column: table.sortKey.value, direction: table.sortDirection.value }));
 
-function submit() {
-    form.post(route('admin.domains.store'), {
-        onSuccess: () => {
-            dialogOpen.value = false;
-            form.reset();
-        },
-    });
+function pressSort(next: TableSort) {
+    if (next !== null) {
+        table.toggleSort(next.column);
+    }
 }
 
-function destroyDomain(id: string) {
-    router.delete(route('admin.domains.destroy', id), {
-        onBefore: () => confirm('Domain wirklich entfernen?'),
-    });
+const groupFilter = computed({
+    get: () => table.filterValues.group.value || null,
+    set: (value: string | number | null) => table.setFilter('group', value === null ? '' : String(value)),
+});
+
+const countLabel = computed(() => domainCountLabel(table.matchCount.value, table.totalCount.value));
+const emptyText = computed(() => (table.hasActiveFilters.value ? DOMAINS_COPY.filteredEmpty : DOMAINS_COPY.empty));
+
+// --- Add (V47) ---
+const addOpen = ref(false);
+
+// --- Remove (V47). `removeTarget` stays set while the dialog closes, so its words stay. ---
+const removeOpen = ref(false);
+const removeTarget = ref<{ id: string; hostname: string; registry: string | null } | null>(null);
+
+function askRemove(row: DomainRow) {
+    removeTarget.value = { id: row.id, hostname: row.hostname, registry: row.group };
+    removeOpen.value = true;
 }
 </script>
 
 <template>
-    <Head title="Domains" />
+    <Head :title="DOMAINS_COPY.title" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
-            <div class="flex items-center justify-between">
-                <h1 class="text-xl font-semibold">Domains</h1>
-                <Button v-if="canAttach" @click="dialogOpen = true">
-                    <Plus class="size-4" />
-                    Domain hinzufügen
-                </Button>
-            </div>
+            <PageHeader :title="DOMAINS_COPY.title">
+                <template #actions>
+                    <Button v-if="canAttach" @click="addOpen = true">
+                        <Plus class="size-4" />
+                        {{ DOMAINS_COPY.add }}
+                    </Button>
+                </template>
+            </PageHeader>
 
-            <p class="text-sm text-muted-foreground">
-                Eine Gruppe ist unter <code class="font-mono">https://&lt;Hostname&gt;/</code> erreichbar, sobald DNS und Reverse-Proxy auf diesen
-                Host zeigen.
-            </p>
-            <p v-if="!canAttach" class="text-sm text-muted-foreground">
-                Neue Hostnamen werden vom Betreiber der Instanz eingetragen — ein Hostname gilt instanzweit. Bitte wenden Sie sich an den Betreiber.
+            <!-- PageHeader's `description` is a plain string, and the lead draws its address as code. -->
+            <p class="-mt-2 text-sm text-muted-foreground">
+                {{ lead.before }}<code class="font-mono">{{ lead.code }}</code
+                >{{ lead.after }}
             </p>
 
-            <DataTable :columns="columns" :state="table" empty-message="Noch keine Domains angelegt.">
-                <template #filters>
-                    <SearchableSelect
-                        :model-value="table.filterValues.group.value"
+            <Callout v-if="!canAttach" tone="info">{{ DOMAINS_COPY.operatorOnly }}</Callout>
+
+            <div class="flex flex-col gap-3">
+                <FilterBar :label="DOMAINS_COPY.filterLabel">
+                    <template #search>
+                        <SearchField
+                            :model-value="table.search.value"
+                            :placeholder="DOMAINS_COPY.searchPlaceholder"
+                            :aria-label="DOMAINS_COPY.searchLabel"
+                            @update:model-value="(value) => table.setSearch(value ?? '')"
+                        />
+                    </template>
+                    <SearchSelect
+                        v-model="groupFilter"
                         :options="groupOptions"
-                        placeholder="Gruppe"
-                        class="w-48"
-                        @update:model-value="(v) => table.setFilter('group', String(v))"
+                        :placeholder="DOMAINS_COPY.registryFilter"
+                        :aria-label="DOMAINS_COPY.registryFilter"
+                        class="w-52"
                     />
-                </template>
+                    <template #actions>
+                        <Button v-if="table.hasActiveFilters.value" variant="ghost" size="sm" @click="table.reset()">{{ DOMAINS_COPY.reset }}</Button>
+                    </template>
+                    <template #count>
+                        <ResultCount :shown="table.matchCount.value" :total="table.totalCount.value" :label="countLabel" />
+                    </template>
+                </FilterBar>
 
-                <template #default="{ rows }">
-                    <tr
-                        v-for="domain in rows"
-                        :key="domain.id"
-                        class="border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border"
-                    >
-                        <td class="px-4 py-3 font-mono text-xs">{{ domain.hostname }}</td>
-                        <td class="px-4 py-3">{{ domain.group ?? '—' }}</td>
-                        <td class="px-4 py-3">
-                            <Button variant="ghost" size="icon" @click="destroyDomain(domain.id)" aria-label="Domain entfernen">
-                                <Trash2 class="size-4 text-destructive" />
-                            </Button>
-                        </td>
-                    </tr>
-                </template>
-            </DataTable>
+                <DataTable
+                    :columns="headColumns"
+                    :rows="table.visibleRows.value"
+                    :row-key="(domain: DomainRow) => domain.id"
+                    :row-label="(domain: DomainRow) => domain.hostname"
+                    :sort="sort"
+                    sort-cycle="asc-desc"
+                    :column-menu="false"
+                    :empty-text="emptyText"
+                    :aria-label="DOMAINS_COPY.title"
+                    @update:sort="pressSort"
+                >
+                    <template #cell:hostname="{ row }">
+                        <span class="font-mono">{{ row.hostname }}</span>
+                    </template>
+                    <template #cell:group="{ row }">
+                        <Link
+                            v-if="row.group !== null"
+                            :href="route('admin.groups.show', row.group_id)"
+                            class="font-medium text-primary-on-wash hover:underline"
+                            >{{ row.group }}</Link
+                        >
+                        <span v-else class="text-muted-foreground">—</span>
+                    </template>
+                    <template #actions="{ row }">
+                        <Button variant="ghost" size="icon" :aria-label="DOMAINS_COPY.removeLabel" @click="askRemove(row)">
+                            <Trash2 class="size-4 text-destructive" />
+                        </Button>
+                    </template>
+                </DataTable>
+            </div>
         </div>
 
-        <Dialog v-model:open="dialogOpen">
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>Domain hinzufügen</DialogTitle>
-                </DialogHeader>
-
-                <form class="space-y-4" @submit.prevent="submit">
-                    <div class="grid gap-2">
-                        <Label for="group_id">Gruppe</Label>
-                        <SearchableSelect
-                            id="group_id"
-                            v-model="form.group_id"
-                            placeholder="Bitte wählen"
-                            :options="props.groups.map((g) => ({ value: g.id, label: g.name }))"
-                        />
-                        <InputError :message="form.errors.group_id" />
-                    </div>
-
-                    <div class="grid gap-2">
-                        <Label for="hostname">Hostname</Label>
-                        <Input id="hostname" v-model="form.hostname" placeholder="packages.kunde.de" autocomplete="off" />
-                        <InputError :message="form.errors.hostname" />
-                    </div>
-
-                    <DialogFooter>
-                        <Button type="button" variant="outline" @click="dialogOpen = false">Abbrechen</Button>
-                        <Button type="submit" :disabled="form.processing">Anlegen</Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
+        <AddDomainDialog v-if="canAttach" v-model:open="addOpen" :groups="props.groups" />
+        <RemoveDomainDialog v-model:open="removeOpen" :target="removeTarget" />
     </AppLayout>
 </template>
