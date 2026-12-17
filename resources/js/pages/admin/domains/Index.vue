@@ -123,7 +123,8 @@ function askRemove(row: DomainRow) {
             </PageHeader>
 
             <!-- PageHeader's `description` is a plain string, and the lead draws its address as code. -->
-            <p class="-mt-2 text-sm text-muted-foreground">
+            <!-- It takes the header's own inset (p-3.5, sm:px-[18px]) so it lines up with the title. -->
+            <p class="-mt-2 max-w-[70ch] px-3.5 text-[13.5px] text-muted-foreground sm:px-[18px]">
                 {{ lead.before }}<code class="font-mono">{{ lead.code }}</code
                 >{{ lead.after }}
             </p>

@@ -78,7 +78,7 @@ function runSweep() {
         <div class="flex max-w-5xl flex-1 flex-col gap-6 p-4">
             <PageHeader :title="COPY.title" :description="SWEEPER_EXPLANATION">
                 <template #actions>
-                    <div class="flex flex-col items-end gap-1">
+                    <div class="flex flex-col items-start gap-1 sm:items-end">
                         <Button :disabled="props.sweep_pending || !hasWork(props.pending)" @click="confirmOpen = true">{{ COPY.run }}</Button>
                         <p v-if="!props.sweep_pending && !hasWork(props.pending)" class="text-xs text-muted-foreground">{{ NOTHING_TO_SWEEP }}</p>
                     </div>

@@ -73,18 +73,28 @@ const urlHelpOpen = ref(false);
         <SegmentedChoice v-bind="attrs" v-model="form.type" :options="typeOptions" :group-label="FORM_COPY.type" />
     </FormField>
 
-    <FormField v-slot="{ attrs }" :label="FORM_COPY.url" :hint="URL_HELP.first" :error="form.errors.url">
-        <Input v-bind="attrs" v-model="form.url" :placeholder="FORM_COPY.urlPlaceholder" autocomplete="off" class="font-mono" />
+    <FormField v-slot="{ attrs }" :label="FORM_COPY.url" :error="form.errors.url">
+        <Input
+            v-bind="attrs"
+            v-model="form.url"
+            :placeholder="FORM_COPY.urlPlaceholder"
+            autocomplete="off"
+            class="font-mono"
+            :aria-describedby="[attrs['aria-describedby'], 'upstream-url-first'].filter(Boolean).join(' ')"
+        />
         <div class="mt-1">
-            <button
-                type="button"
-                class="text-xs font-medium text-primary-on-wash hover:underline"
-                :aria-expanded="urlHelpOpen"
-                aria-controls="upstream-url-help"
-                @click="urlHelpOpen = !urlHelpOpen"
-            >
-                {{ urlHelpOpen ? FORM_COPY.less : FORM_COPY.more }}
-            </button>
+            <p id="upstream-url-first" class="text-xs text-muted-foreground">
+                {{ URL_HELP.first }}
+                <button
+                    type="button"
+                    class="font-medium text-primary-on-wash hover:underline"
+                    :aria-expanded="urlHelpOpen"
+                    aria-controls="upstream-url-help"
+                    @click="urlHelpOpen = !urlHelpOpen"
+                >
+                    {{ urlHelpOpen ? FORM_COPY.less : FORM_COPY.more }}
+                </button>
+            </p>
             <p v-show="urlHelpOpen" id="upstream-url-help" class="mt-1 text-xs text-muted-foreground">{{ URL_HELP.rest }}</p>
         </div>
     </FormField>
