@@ -1,6 +1,7 @@
 import type { NavNode } from '@noix-dev/brix-vue';
 import {
     Activity,
+    BellRing,
     BookOpen,
     Bot,
     Boxes,
@@ -70,6 +71,8 @@ export function consoleNav(can: Can, portalHome: string): NavNode[] {
                 { label: 'Mirror-Quellen', to: '/admin/mirror-sources', icon: DatabaseZap },
                 // Outgoing webhooks are instance-wide config — super-admin only.
                 ...(can.super ? [{ label: 'Webhooks', to: '/admin/webhooks', icon: Webhook }] : []),
+                // The digest recipients are instance-wide config too — super-admin only (V55).
+                ...(can.super ? [{ label: 'Benachrichtigungen', to: '/admin/notification-recipients', icon: BellRing }] : []),
             ],
         },
     ];

@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import InputError from '@/components/InputError.vue';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import { type SharedData } from '@/types';
 import { usePage } from '@inertiajs/vue3';
+import { Checkbox, FormField, Input, SwitchField } from '@noix-dev/brix-vue';
 import { computed, inject } from 'vue';
 import { recipientFormKey } from './recipientForm';
+import { FORM_COPY } from './recipients';
 
 // Provided by Create.vue (see recipientForm.ts) rather than passed as a prop: this form
 // object is meant to be written into (`v-model="form.xxx"`), and an injected value is not
@@ -25,7 +23,7 @@ const eventOptions = computed(() => page.props.notificationEventMeta ?? []);
 function toggleEvent(value: string, checked: boolean) {
     if (checked) {
         if (!form.events.includes(value)) {
-            form.events.push(value);
+            form.events = [...form.events, value];
         }
     } else {
         form.events = form.events.filter((e) => e !== value);
@@ -34,37 +32,29 @@ function toggleEvent(value: string, checked: boolean) {
 </script>
 
 <template>
-    <div class="grid gap-2">
-        <Label for="email">E-Mail</Label>
-        <Input id="email" v-model="form.email" type="email" placeholder="ops@example.com" autocomplete="off" />
-        <InputError :message="form.errors.email" />
-    </div>
+    <FormField v-slot="{ attrs }" :label="FORM_COPY.email" :error="form.errors.email">
+        <Input v-bind="attrs" v-model="form.email" type="email" :placeholder="FORM_COPY.emailPlaceholder" autocomplete="off" class="font-mono" />
+    </FormField>
 
-    <div class="grid gap-2">
-        <Label for="name">Name (optional)</Label>
-        <Input id="name" v-model="form.name" autocomplete="off" />
-        <InputError :message="form.errors.name" />
-    </div>
+    <FormField v-slot="{ attrs }" :label="FORM_COPY.name" :error="form.errors.name">
+        <Input v-bind="attrs" v-model="form.name" autocomplete="off" />
+    </FormField>
 
-    <div class="grid gap-2">
-        <Label>Events</Label>
-        <div class="space-y-2">
+    <fieldset class="flex flex-col gap-2">
+        <legend class="mb-1 text-sm font-semibold">{{ FORM_COPY.events }}</legend>
+        <div class="flex flex-col gap-2">
             <label v-for="option in eventOptions" :key="option.value" class="flex items-center gap-2 text-sm">
-                <input
-                    type="checkbox"
-                    :checked="form.events.includes(option.value)"
-                    class="size-4 rounded border-input"
-                    @change="toggleEvent(option.value, ($event.target as HTMLInputElement).checked)"
+                <Checkbox
+                    :model-value="form.events.includes(option.value)"
+                    @update:model-value="(checked: boolean) => toggleEvent(option.value, checked)"
                 />
                 {{ option.label }}
             </label>
         </div>
-        <InputError :message="form.errors.events" />
-    </div>
+        <p v-if="form.errors.events" role="alert" class="text-sm text-destructive">{{ form.errors.events }}</p>
+    </fieldset>
 
-    <label class="flex items-center gap-2 text-sm">
-        <Switch v-model="form.enabled" />
-        Aktiv
-    </label>
-    <InputError :message="form.errors.enabled" />
+    <FormField :error="form.errors.enabled">
+        <SwitchField v-model="form.enabled" side="start" :label="FORM_COPY.enabled" />
+    </FormField>
 </template>

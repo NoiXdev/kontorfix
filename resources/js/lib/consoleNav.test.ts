@@ -1,6 +1,7 @@
 import type { NavNode } from '@noix-dev/brix-vue';
 import { describe, expect, it } from 'vitest';
 import { consoleFooterNav, consoleNav } from './consoleNav';
+import { navCurrent } from './navPath';
 
 const titles = (nodes: NavNode[]) => nodes.map((n) => ('section' in n ? n.section : n.label));
 const section = (nodes: NavNode[], name: string) => nodes.find((n) => 'section' in n && n.section === name);
@@ -33,7 +34,8 @@ describe('consoleNav', () => {
         const nav = consoleNav({ console: true, super: true }, '/portal');
         expect(titles(nav)).toEqual(['Übersicht', 'Registry', 'Zugriff', 'Verwaltung', 'System', 'Portal']);
         expect(labelsIn(nav, 'Übersicht')).toEqual(['Dashboard', 'Status']);
-        expect(labelsIn(nav, 'Zugriff')).toContain('Webhooks');
+        expect(labelsIn(nav, 'Zugriff')).toEqual(['Tokens', 'Git-Tokens', 'Mirror-Quellen', 'Webhooks', 'Benachrichtigungen']);
+        expect(navCurrent(nav, '/admin/notification-recipients/create')).toBe('/admin/notification-recipients');
         expect(childLabels(nav, 'System', 'System')).toEqual(['Allgemein', 'E-Mail', 'Storage']);
     });
 

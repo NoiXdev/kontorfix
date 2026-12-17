@@ -9,7 +9,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { OCI_AUTO_CREATE_LABEL } from '@/pages/admin/ociAutoCreate';
 import LizenzEditor, { type LicencePreview } from '@/pages/admin/packages/partials/LizenzEditor.vue';
 import { type BreadcrumbItem } from '@/types';
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { Trash2 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
@@ -515,7 +515,11 @@ function removeLicence(row: LicenceRow) {
                         <label for="org-cadence" class="text-sm font-medium">Ausfall-Digest</label>
                         <p class="text-xs text-muted-foreground">
                             Wie oft diese Organisation eine Sammel-Mail über neue Hintergrund-Fehlschläge erhält. „Aus“ stoppt jede Mail für diese
-                            Organisation, unabhängig davon, wie viele Empfänger eingetragen sind.
+                            Organisation, unabhängig davon, wie viele
+                            <Link :href="route('admin.notification-recipients.index')" class="underline underline-offset-2 hover:text-foreground"
+                                >Empfänger</Link
+                            >
+                            eingetragen sind.
                         </p>
                         <SearchableSelect id="org-cadence" v-model="settingsForm.notification_cadence" class="w-48" :options="cadenceOptions" />
                         <InputError :message="settingsForm.errors.notification_cadence" />
