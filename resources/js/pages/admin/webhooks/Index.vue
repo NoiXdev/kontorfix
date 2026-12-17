@@ -6,10 +6,11 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, usePage } from '@inertiajs/vue3';
 import { Badge, PageHeader, Tabs } from '@noix-dev/brix-vue';
-import { nextTick, onMounted, ref, watch } from 'vue';
+import { nextTick, onMounted, provide, ref, watch } from 'vue';
 import IncomingTab from './partials/IncomingTab.vue';
 import OutgoingTab from './partials/OutgoingTab.vue';
 import WebhookReveal from './partials/WebhookReveal.vue';
+import { createRevealHandoff, revealHandoffKey } from './revealHandoff';
 import {
     deliveryAnchor,
     deliveryTone,
@@ -46,15 +47,19 @@ const { held: reveal, clear: clearReveal } = useHeldFlash(() => {
 const revealPart = ref<InstanceType<typeof WebhookReveal> | null>(null);
 
 // A new secret (after create or „Secret neu erzeugen“ far down the table) is scrolled into view
-// and takes the focus, so it is never revealed out of sight.
+// and takes the focus, so it is never revealed out of sight. After „Secret neu erzeugen“ that waits
+// until the dialog is gone (`revealHandoff`): its focus trap and return focus would win otherwise.
 async function showReveal() {
     await nextTick();
     revealPart.value?.show();
 }
 
+const handoff = createRevealHandoff(() => void showReveal());
+provide(revealHandoffKey, handoff);
+
 watch(reveal, (value) => {
     if (value !== null) {
-        void showReveal();
+        handoff.request();
     }
 });
 

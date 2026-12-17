@@ -2,7 +2,8 @@
 import { useConfirmVisit } from '@/composables/useConfirmVisit';
 import { router } from '@inertiajs/vue3';
 import { ConfirmDialog } from '@noix-dev/brix-vue';
-import { ref, watch } from 'vue';
+import { inject, onBeforeUnmount, ref, watch } from 'vue';
+import { revealHandoffKey } from '../revealHandoff';
 import { REGENERATE_FAILED, regenerateDialog } from '../webhooks';
 
 /**
@@ -10,6 +11,9 @@ import { REGENERATE_FAILED, regenerateDialog } from '../webhooks';
  * set while the dialog closes; the words live in their own ref, taken when the dialog opens. A
  * failure is said in the dialog, which stays open (`useConfirmVisit`). The visit keeps the page's
  * state, so a reveal already held survives, and the new secret arrives as a flash the page holds.
+ * That flash lands before `onSuccess` closes the dialog, so the page's reveal is held back
+ * (`revealHandoff`) until the dialog is gone: `close-auto-focus` then cancels the return focus to
+ * the row's button and lets the reveal scroll into view and take the focus.
  */
 const props = defineProps<{
     open: boolean;
@@ -37,6 +41,13 @@ watch(
     { immediate: true },
 );
 
+const handoff = inject(revealHandoffKey, null);
+onBeforeUnmount(() => handoff?.release());
+
+function onClosed(event: Event) {
+    handoff?.release(event);
+}
+
 function onOpen(value: boolean) {
     guardOpen(value, (open) => emit('update:open', open));
 }
@@ -47,6 +58,7 @@ function confirm() {
         return;
     }
 
+    handoff?.hold();
     submit((callbacks) => router.post(route('admin.incoming-webhooks.regenerate', target.id), {}, { ...callbacks, preserveState: true }));
 }
 </script>
@@ -64,5 +76,6 @@ function confirm() {
         :error="error"
         @update:open="onOpen"
         @confirm="confirm"
+        @close-auto-focus="onClosed"
     />
 </template>
