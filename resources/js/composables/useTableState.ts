@@ -12,8 +12,20 @@ export interface ColumnDef<T> {
     sortValue?: (row: T) => string | number | null;
 }
 
+/**
+ * The value of a filter with a `default` that means "no filter". An empty URL param already
+ * means the default there, so "show everything" needs a value of its own, written as `?name=all`.
+ */
+export const FILTER_ALL = 'all';
+
 export interface FilterDef<T> {
     label: string;
+    /**
+     * Opt-in. The value the filter starts at when the URL has none. It is not written to the URL,
+     * so the default view keeps a clean URL, and `reset()` returns to it. `hasActiveFilters` is
+     * false there. Its `match` must accept `FILTER_ALL` as every row.
+     */
+    default?: string;
     options: { value: string; label: string }[];
     match: (row: T, value: string) => boolean;
 }
@@ -62,9 +74,13 @@ export function useTableState<T>(options: Options<T>): TableState<T> {
     );
     const search = ref(readParam(`${p}q`));
 
+    function defaultOf(name: string): string {
+        return options.filters?.[name]?.default ?? '';
+    }
+
     const filterValues: Record<string, Ref<string>> = {};
     for (const name of Object.keys(options.filters ?? {})) {
-        filterValues[name] = ref(readParam(`${p}${name}`));
+        filterValues[name] = ref(readParam(`${p}${name}`) || defaultOf(name));
     }
 
     // Only this table's own keys are written; `mergeQuery` keeps everything else that is
@@ -79,7 +95,7 @@ export function useTableState<T>(options: Options<T>): TableState<T> {
             [`${p}q`]: search.value || undefined,
         };
         for (const [name, value] of Object.entries(filterValues)) {
-            updates[`${p}${name}`] = value.value || undefined;
+            updates[`${p}${name}`] = value.value === defaultOf(name) ? undefined : value.value || undefined;
         }
         return mergeQuery(updates);
     }
@@ -197,11 +213,12 @@ export function useTableState<T>(options: Options<T>): TableState<T> {
 
     function reset(): void {
         search.value = '';
-        for (const value of Object.values(filterValues)) value.value = '';
+        for (const [name, value] of Object.entries(filterValues)) value.value = defaultOf(name);
     }
 
     const hasActiveFilters = computed(
-        () => search.value !== '' || Object.values(filterValues).some((v) => v.value !== ''),
+        () =>
+            search.value !== '' || Object.entries(filterValues).some(([name, v]) => v.value !== defaultOf(name)),
     );
 
     return {

@@ -48,3 +48,49 @@ export async function postPreviewJson(
 
     return record;
 }
+
+export type JsonPostResult =
+    | { kind: 'ok'; data: Record<string, unknown> }
+    | { kind: 'invalid'; errors: Record<string, string[]>; message: string | null }
+    | { kind: 'throttled' }
+    | { kind: 'failed' };
+
+/**
+ * A JSON POST that sorts every answer into a result instead of throwing: 2xx is `ok`, 422 is
+ * `invalid` with the field errors, 429 is `throttled`, anything else, including a lost
+ * connection, is `failed`. It never rejects.
+ */
+export async function postJson(url: string, body: Record<string, unknown>): Promise<JsonPostResult> {
+    try {
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+                'X-XSRF-TOKEN': xsrfToken(),
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify(body),
+        });
+
+        if (response.status === 429) {
+            return { kind: 'throttled' };
+        }
+
+        const data: unknown = await response.json().catch(() => null);
+        const record = data !== null && typeof data === 'object' ? (data as Record<string, unknown>) : {};
+
+        if (response.status === 422) {
+            const errors =
+                record.errors !== null && typeof record.errors === 'object'
+                    ? (record.errors as Record<string, string[]>)
+                    : {};
+
+            return { kind: 'invalid', errors, message: typeof record.message === 'string' ? record.message : null };
+        }
+
+        return response.ok ? { kind: 'ok', data: record } : { kind: 'failed' };
+    } catch {
+        return { kind: 'failed' };
+    }
+}

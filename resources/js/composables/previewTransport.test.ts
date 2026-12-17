@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { postPreviewJson, xsrfToken } from './previewTransport';
+import { postJson, postPreviewJson, xsrfToken } from './previewTransport';
 
 /**
  * The transport itself, mocked at the `fetch` boundary — this repo's vitest runs in a `node`
@@ -92,5 +92,48 @@ describe('postPreviewJson', () => {
                 body: JSON.stringify({ a: 1 }),
             }),
         );
+    });
+});
+
+describe('postJson', () => {
+    function stubFetch(response: Response | Error): ReturnType<typeof vi.fn> {
+        const fetchMock = vi.fn(() => (response instanceof Error ? Promise.reject(response) : Promise.resolve(response)));
+        vi.stubGlobal('fetch', fetchMock);
+        vi.stubGlobal('document', { cookie: 'XSRF-TOKEN=tok' });
+        return fetchMock;
+    }
+
+    it('answers ok with the body of a 2xx', async () => {
+        const fetchMock = stubFetch(jsonResponse({ success: true }, true, 200));
+
+        await expect(postJson('/x', { a: 1 })).resolves.toEqual({ kind: 'ok', data: { success: true } });
+        expect(fetchMock).toHaveBeenCalledWith(
+            '/x',
+            expect.objectContaining({ method: 'POST', body: JSON.stringify({ a: 1 }) }),
+        );
+    });
+
+    it('answers invalid with the errors and the message of a 422', async () => {
+        stubFetch(jsonResponse({ message: 'Nope', errors: { repository_url: ['x'] } }, false, 422));
+
+        await expect(postJson('/x', {})).resolves.toEqual({
+            kind: 'invalid',
+            errors: { repository_url: ['x'] },
+            message: 'Nope',
+        });
+    });
+
+    it('answers throttled on 429', async () => {
+        stubFetch(jsonResponse({ message: 'Too Many Attempts.' }, false, 429));
+
+        await expect(postJson('/x', {})).resolves.toEqual({ kind: 'throttled' });
+    });
+
+    it('answers failed on a 500 and on a network error, and never rejects', async () => {
+        stubFetch(jsonResponse({}, false, 500));
+        await expect(postJson('/x', {})).resolves.toEqual({ kind: 'failed' });
+
+        stubFetch(new TypeError('network'));
+        await expect(postJson('/x', {})).resolves.toEqual({ kind: 'failed' });
     });
 });

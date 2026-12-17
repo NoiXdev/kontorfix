@@ -1,6 +1,6 @@
 import { nextTick } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useTableState, type ColumnDef, type FilterDef } from './useTableState';
+import { FILTER_ALL, useTableState, type ColumnDef, type FilterDef } from './useTableState';
 
 // useTableState calls router.get() from a `watch` every time sort/search/filter state
 // changes, to mirror it into the URL. Real navigation has no place in a unit test, so the
@@ -229,5 +229,68 @@ describe('URL sync (currentQuery, via the sort/filter watcher)', () => {
 
         const [, query] = vi.mocked(router.get).mock.calls.at(-1)!;
         expect(query).not.toHaveProperty('page');
+    });
+});
+
+describe('a filter with a default (opt-in)', () => {
+    interface Tok {
+        id: number;
+        status: string;
+    }
+    const rows: Tok[] = [
+        { id: 1, status: 'active' },
+        { id: 2, status: 'revoked' },
+    ];
+    const filters: Record<string, FilterDef<Tok>> = {
+        status: {
+            label: 'Status',
+            default: 'active',
+            options: [
+                { value: 'active', label: 'Aktiv' },
+                { value: 'revoked', label: 'Widerrufen' },
+                { value: FILTER_ALL, label: 'Alle' },
+            ],
+            match: (row, value) => value === FILTER_ALL || row.status === value,
+        },
+    };
+    const make = () =>
+        useTableState<Tok>({ rows: () => rows, columns: [{ key: 'id', label: 'Id' }], filters });
+
+    it('starts at the default and keeps it out of the URL', async () => {
+        const table = make();
+        expect(table.filterValues.status.value).toBe('active');
+        expect(table.hasActiveFilters.value).toBe(false);
+
+        table.toggleSort('id');
+        await nextTick();
+        const [, query] = vi.mocked(router.get).mock.calls.at(-1)!;
+        expect(query).not.toHaveProperty('status');
+    });
+
+    it('writes status=all for "no filter" and matches every row', async () => {
+        const table = make();
+        table.setFilter('status', FILTER_ALL);
+        await nextTick();
+
+        const [, query] = vi.mocked(router.get).mock.calls.at(-1)!;
+        expect(query).toMatchObject({ status: 'all' });
+        expect(table.visibleRows.value).toHaveLength(2);
+        expect(table.hasActiveFilters.value).toBe(true);
+    });
+
+    it('keeps all after a reload with ?status=all', () => {
+        stubLocation('/test', '?status=all');
+        expect(make().filterValues.status.value).toBe('all');
+    });
+
+    it('returns to the default on reset', async () => {
+        const table = make();
+        table.setFilter('status', 'revoked');
+        await nextTick();
+        expect(table.hasActiveFilters.value).toBe(true);
+
+        table.reset();
+        expect(table.filterValues.status.value).toBe('active');
+        expect(table.hasActiveFilters.value).toBe(false);
     });
 });

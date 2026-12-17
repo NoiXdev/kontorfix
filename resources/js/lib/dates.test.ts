@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDay, formatDayOrDash } from './dates';
+import { formatDateTime, formatDay, formatDayOrDash } from './dates';
 
 describe('formatDay', () => {
     it('writes a day the German way', () => {
@@ -22,5 +22,17 @@ describe('formatDayOrDash', () => {
 
     it('returns a dash for null', () => {
         expect(formatDayOrDash(null)).toBe('—');
+    });
+});
+
+describe('formatDateTime', () => {
+    it('writes date and minutes the German way', () => {
+        expect(formatDateTime('2026-12-17T09:14:07+00:00', { timeZone: 'UTC' })).toBe('17.12.2026, 09:14');
+    });
+
+    it('adds the seconds on request', () => {
+        expect(formatDateTime('2026-12-17T09:14:07+00:00', { seconds: true, timeZone: 'UTC' })).toBe(
+            '17.12.2026, 09:14:07',
+        );
     });
 });
