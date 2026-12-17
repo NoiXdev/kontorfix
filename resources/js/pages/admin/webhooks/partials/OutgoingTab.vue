@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useTableState, type ColumnDef } from '@/composables/useTableState';
+import { FILTER_ALL, useTableState, type ColumnDef } from '@/composables/useTableState';
 import { useToggleVisit } from '@/composables/useToggleVisit';
 import { Link, router } from '@inertiajs/vue3';
 import { toast } from '@noix-dev/brix-core';
@@ -98,11 +98,10 @@ function pressSort(next: TableSort) {
 }
 
 // brix's select cannot hold an empty value, so "all" stands for the cleared filter.
-const ALL = 'all';
-const activeChoices = [{ value: ALL, label: OUTGOING_COPY.allActive }, ...activeOptions];
+const activeChoices = [{ value: FILTER_ALL, label: OUTGOING_COPY.allActive }, ...activeOptions];
 const activeFilter = computed({
-    get: () => table.filterValues.enabled.value || ALL,
-    set: (value: string) => table.setFilter('enabled', value === ALL ? '' : value),
+    get: () => table.filterValues.enabled.value || FILTER_ALL,
+    set: (value: string) => table.setFilter('enabled', value === FILTER_ALL ? '' : value),
 });
 
 const countLabel = computed(() => webhookCountLabel(table.matchCount.value, table.totalCount.value));

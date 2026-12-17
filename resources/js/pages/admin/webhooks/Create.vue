@@ -14,7 +14,7 @@ const props = defineProps<{
 }>();
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: FORM_COPY.crumbIndex, href: route('admin.webhooks.index') },
+    { title: FORM_COPY.crumbIndex, href: route('admin.webhooks.index', { tab: 'ausgehend' }) },
     { title: FORM_COPY.crumbCreate, href: route('admin.webhooks.create') },
 ];
 

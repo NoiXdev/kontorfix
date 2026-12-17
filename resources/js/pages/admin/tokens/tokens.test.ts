@@ -13,6 +13,7 @@ import {
     TOKEN_BADGES,
     TOKEN_STATUS_DEFAULT,
     TOKEN_STATUS_OPTIONS,
+    tokenEmptyText,
     tokenStatusChoices,
     tokenStatusMatches,
 } from './tokens';
@@ -161,10 +162,23 @@ describe('copy', () => {
             organization: 'Organisation',
             ability: 'Recht',
             expires: 'Läuft ab',
+            expiresHint: 'Nie · 30 Tage · 90 Tage · 365 Tage, wie auf der Registry-Seite.',
             namePlaceholder: 'kadenz-ci',
             choose: 'Bitte wählen',
             cancel: 'Abbrechen',
             create: 'Erstellen',
         });
+    });
+});
+
+describe('tokenEmptyText', () => {
+    it('says no tokens exist only when none exist', () => {
+        expect(tokenEmptyText(false, false)).toBe('Noch keine Tokens erstellt.');
+        expect(tokenEmptyText(false, true)).toBe('Noch keine Tokens erstellt.');
+    });
+
+    it('tells the default status from a narrowed list', () => {
+        expect(tokenEmptyText(true, false)).toBe('Keine aktiven Tokens.');
+        expect(tokenEmptyText(true, true)).toBe('Keine Treffer für diese Filter.');
     });
 });

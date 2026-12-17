@@ -89,7 +89,7 @@ async function onOpenDelivery(id: string) {
         <div class="flex flex-1 flex-col gap-4 p-4">
             <PageHeader :title="PAGE_COPY.title" />
 
-            <WebhookReveal v-if="reveal" ref="revealPart" :secret="reveal.secret" :url="reveal.url" @close="clearReveal" />
+            <WebhookReveal v-if="reveal" :key="reveal.secret" ref="revealPart" :secret="reveal.secret" :url="reveal.url" @close="clearReveal" />
 
             <Tabs :items="tabItems" :model-value="tab" kind="tabs" :list-label="PAGE_COPY.listLabel" @update:model-value="tab = $event as WebhookTab">
                 <template #eingehend>

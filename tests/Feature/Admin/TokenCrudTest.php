@@ -127,6 +127,20 @@ it('filters the index by status and defaults to active', function () {
         ->has('tokens', 1)->where('tokens.0.id', $expired->id));
 });
 
+it('tells the page whether any token exists, whatever the status', function () {
+    $org = Organization::factory()->create();
+    $admin = User::factory()->operator()->create(['role' => UserRole::Admin]);
+
+    $this->actingAs($admin)->get('/admin/tokens')->assertInertia(fn ($page) => $page
+        ->has('tokens', 0)->where('has_tokens', false));
+
+    [$revoked] = RegistryToken::issue($org, 'revoked', null);
+    $revoked->forceFill(['revoked_at' => now()])->save();
+
+    $this->actingAs($admin)->get('/admin/tokens')->assertInertia(fn ($page) => $page
+        ->has('tokens', 0)->where('has_tokens', true));
+});
+
 it('lets revocation win over expiry in the status', function () {
     $org = Organization::factory()->create();
     [$token] = RegistryToken::issue($org, 'both', null);

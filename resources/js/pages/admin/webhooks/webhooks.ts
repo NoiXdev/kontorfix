@@ -291,6 +291,8 @@ export const AUDIT_COPY = {
     filterLabel: 'Audit filtern',
     emptyIncoming: 'Noch keine eingehenden Ereignisse.',
     emptyOutgoing: 'Noch keine ausgehenden Zustellungen.',
+    // "plan copy": the shared filtered-empty sentence the other pages use.
+    filteredEmpty: 'Keine Treffer für diese Filter.',
     signatureValid: 'Signatur gültig',
     signatureInvalid: 'Signatur ungültig',
     payload: 'Nutzlast',

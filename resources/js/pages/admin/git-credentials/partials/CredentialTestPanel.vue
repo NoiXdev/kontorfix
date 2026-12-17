@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { postJson } from '@/composables/previewTransport';
 import { Button, Callout, FormField, Input } from '@noix-dev/brix-vue';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { TEST_COPY, testLabel, testOutcome } from '../gitCredentials';
 
 /**
@@ -16,6 +16,13 @@ const props = defineProps<{
 const url = ref('');
 const running = ref(false);
 const result = ref<ReturnType<typeof testOutcome> | null>(null);
+
+// An edited URL was not tested: do not keep the last answer beside it.
+watch(url, () => {
+    if (!running.value) {
+        result.value = null;
+    }
+});
 
 const canRun = computed(() => !running.value && url.value.trim() !== '');
 

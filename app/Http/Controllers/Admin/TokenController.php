@@ -32,6 +32,8 @@ class TokenController extends Controller
         $filter = $status === 'all' ? null : (TokenStatus::tryFrom($status) ?? TokenStatus::Active);
 
         return Inertia::render('admin/tokens/Index', [
+            // Any token in scope, whatever its status: tells „no tokens yet“ from „none match the status“.
+            'has_tokens' => RegistryToken::whereIn('organization_id', $orgIds)->exists(),
             'tokens' => RegistryToken::with(['organization:id,name', 'group:id,name', 'user:id,name'])
                 ->when($status !== 'all', fn ($q) => $q->inStatus($filter))
                 ->whereIn('organization_id', $orgIds)->latest()->get()

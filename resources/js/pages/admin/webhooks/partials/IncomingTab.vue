@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import LabelScope from '@/components/kontorfix/LabelScope.vue';
-import { useTableState, type ColumnDef } from '@/composables/useTableState';
+import { FILTER_ALL, useTableState, type ColumnDef } from '@/composables/useTableState';
 import { useToggleVisit } from '@/composables/useToggleVisit';
 import { COPY_LABELS_DE } from '@/lib/copyLabels';
 import { Link, router } from '@inertiajs/vue3';
@@ -94,11 +94,10 @@ const providerFilter = computed({
 });
 
 // brix's select cannot hold an empty value, so "all" stands for the cleared filter.
-const ALL = 'all';
-const activeChoices = [{ value: ALL, label: INCOMING_COPY.allActive }, ...activeOptions];
+const activeChoices = [{ value: FILTER_ALL, label: INCOMING_COPY.allActive }, ...activeOptions];
 const activeFilter = computed({
-    get: () => table.filterValues.enabled.value || ALL,
-    set: (value: string) => table.setFilter('enabled', value === ALL ? '' : value),
+    get: () => table.filterValues.enabled.value || FILTER_ALL,
+    set: (value: string) => table.setFilter('enabled', value === FILTER_ALL ? '' : value),
 });
 
 const countLabel = computed(() => endpointCountLabel(table.matchCount.value, table.totalCount.value));

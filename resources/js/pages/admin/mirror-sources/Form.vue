@@ -59,7 +59,7 @@ const tokenLabel = computed(() => (props.mode === 'edit' ? FORM_COPY.tokenEdit :
     <div v-else-if="mode === 'edit'" class="flex flex-col gap-1.5">
         <span class="text-sm font-semibold">{{ FORM_COPY.organization }}</span>
         <p class="text-sm">
-            <span v-if="organizationName !== null" class="font-medium">{{ organizationName }}</span>
+            <span class="font-medium">{{ organizationName ?? '—' }}</span>
             <span class="text-muted-foreground"> · {{ FORM_COPY.organizationFixed }}</span>
         </p>
         <p v-if="form.errors.organization_id" role="alert" class="text-sm text-destructive">{{ form.errors.organization_id }}</p>

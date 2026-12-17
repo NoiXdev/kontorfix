@@ -199,6 +199,7 @@ describe('audit copy', () => {
         expect(AUDIT_COPY.reset).toBe('Zurücksetzen');
         expect(AUDIT_COPY.emptyIncoming).toBe('Noch keine eingehenden Ereignisse.');
         expect(AUDIT_COPY.emptyOutgoing).toBe('Noch keine ausgehenden Zustellungen.');
+        expect(AUDIT_COPY.filteredEmpty).toBe('Keine Treffer für diese Filter.');
         expect(AUDIT_COPY.signatureValid).toBe('Signatur gültig');
         expect(AUDIT_COPY.signatureInvalid).toBe('Signatur ungültig');
         expect(AUDIT_COPY.payload).toBe('Nutzlast');

@@ -32,9 +32,22 @@ export const INDEX_COPY = {
     reset: 'Zurücksetzen',
     empty: 'Noch keine Tokens erstellt.',
     filteredEmpty: 'Keine Treffer für diese Filter.',
+    // "plan copy": tokens exist, but none is active (the default status).
+    emptyActive: 'Keine aktiven Tokens.',
     never: 'nie',
     allGroups: 'Alle Registries',
 } as const;
+
+/**
+ * The empty sentence of the token list. The status filter always has a value, so "filtered" alone
+ * cannot tell the default „Aktiv“ with only revoked tokens from a list that never had one.
+ */
+export function tokenEmptyText(hasTokens: boolean, filtered: boolean): string {
+    if (!hasTokens) {
+        return INDEX_COPY.empty;
+    }
+    return filtered ? INDEX_COPY.filteredEmpty : INDEX_COPY.emptyActive;
+}
 
 export type TokenStatus = 'active' | 'expired' | 'revoked';
 
@@ -116,6 +129,7 @@ export const FORM_COPY = {
     group: 'Registry',
     ability: 'Recht',
     expires: 'Läuft ab',
+    expiresHint: 'Nie · 30 Tage · 90 Tage · 365 Tage, wie auf der Registry-Seite.',
     namePlaceholder: 'kadenz-ci',
     choose: 'Bitte wählen',
     allGroups: 'Alle Registries',

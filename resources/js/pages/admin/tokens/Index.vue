@@ -34,6 +34,7 @@ import {
     revokeTokenLabel,
     TOKEN_BADGES,
     TOKEN_STATUS_DEFAULT,
+    tokenEmptyText,
     tokenStatusChoices,
     tokenStatusMatches,
     type TokenStatus,
@@ -73,6 +74,7 @@ interface GroupOption {
 
 const props = defineProps<{
     tokens: TokenRow[];
+    has_tokens: boolean;
     organizations: OrganizationOption[];
     groups: GroupOption[];
 }>();
@@ -189,7 +191,7 @@ const statusFilter = computed({
 });
 
 const countLabel = computed(() => tokenCountLabel(table.matchCount.value, table.totalCount.value, table.matchCount.value !== table.totalCount.value));
-const emptyText = computed(() => (table.hasActiveFilters.value ? INDEX_COPY.filteredEmpty : INDEX_COPY.empty));
+const emptyText = computed(() => tokenEmptyText(props.has_tokens, table.hasActiveFilters.value));
 
 // A revoked row is greyed inside each cell: brix's DataTable has no row class.
 function greyed(row: TokenRow): string {

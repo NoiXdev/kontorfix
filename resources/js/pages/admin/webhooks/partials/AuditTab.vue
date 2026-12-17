@@ -83,8 +83,14 @@ function askRedeliver(d: AuditOutgoing) {
         <h2 class="sr-only">{{ AUDIT_COPY.heading }}</h2>
 
         <FilterBar :label="AUDIT_COPY.filterLabel">
-            <SelectField v-model="webhookFilter" :options="webhookOptions" :aria-label="AUDIT_COPY.webhookFilter" class="w-64" />
-            <SelectField v-model="statusFilter" :options="statusOptions" :aria-label="AUDIT_COPY.statusFilter" class="w-44" />
+            <label class="inline-flex items-center gap-2 text-sm">
+                <span class="text-muted-foreground">{{ AUDIT_COPY.webhookFilter }}</span>
+                <SelectField v-model="webhookFilter" :options="webhookOptions" :aria-label="AUDIT_COPY.webhookFilter" class="w-64" />
+            </label>
+            <label class="inline-flex items-center gap-2 text-sm">
+                <span class="text-muted-foreground">{{ AUDIT_COPY.statusFilter }}</span>
+                <SelectField v-model="statusFilter" :options="statusOptions" :aria-label="AUDIT_COPY.statusFilter" class="w-44" />
+            </label>
             <template #actions>
                 <Button v-if="filtered" variant="ghost" size="sm" @click="reset">{{ AUDIT_COPY.reset }}</Button>
             </template>
@@ -123,6 +129,7 @@ function askRedeliver(d: AuditOutgoing) {
                     </div>
                 </Disclosure>
                 <p v-if="props.audit.incoming.length === 0" class="text-sm text-muted-foreground">{{ AUDIT_COPY.emptyIncoming }}</p>
+                <p v-else-if="result.incoming.length === 0" class="text-sm text-muted-foreground">{{ AUDIT_COPY.filteredEmpty }}</p>
             </div>
         </section>
 
@@ -165,6 +172,7 @@ function askRedeliver(d: AuditOutgoing) {
                     </div>
                 </Disclosure>
                 <p v-if="props.audit.outgoing.length === 0" class="text-sm text-muted-foreground">{{ AUDIT_COPY.emptyOutgoing }}</p>
+                <p v-else-if="result.outgoing.length === 0" class="text-sm text-muted-foreground">{{ AUDIT_COPY.filteredEmpty }}</p>
             </div>
         </section>
     </div>

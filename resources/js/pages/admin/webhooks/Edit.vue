@@ -24,7 +24,7 @@ const props = defineProps<{
 }>();
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: FORM_COPY.crumbIndex, href: route('admin.webhooks.index') },
+    { title: FORM_COPY.crumbIndex, href: route('admin.webhooks.index', { tab: 'ausgehend' }) },
     { title: FORM_COPY.crumbEdit, href: route('admin.webhooks.edit', props.webhook.id) },
 ];
 
@@ -48,6 +48,11 @@ function submit() {
 
 // The test goes to the stored webhook, so it needs the stored state to be on.
 const testing = ref(false);
+// Returning false keeps Inertia's error dialog off the screen.
+function failed() {
+    toast.error(TEST_FAILED);
+    return false as const;
+}
 function sendTest() {
     router.post(
         route('admin.webhooks.test', props.webhook.id),
@@ -56,9 +61,11 @@ function sendTest() {
             preserveScroll: true,
             preserveState: true,
             onStart: () => (testing.value = true),
-            onError: () => toast.error(TEST_FAILED),
-            onHttpException: () => toast.error(TEST_FAILED),
-            onNetworkError: () => toast.error(TEST_FAILED),
+            onError: () => {
+                failed();
+            },
+            onHttpException: failed,
+            onNetworkError: failed,
             onFinish: () => (testing.value = false),
         },
     );
@@ -76,7 +83,7 @@ function sendTest() {
                 <div class="flex flex-col gap-1.5">
                     <span class="text-sm font-semibold">{{ FORM_COPY.organization }}</span>
                     <p class="text-sm">
-                        <span v-if="props.webhook.organization !== null" class="font-medium">{{ props.webhook.organization }}</span>
+                        <span class="font-medium">{{ props.webhook.organization ?? '—' }}</span>
                         <span class="text-muted-foreground"> · {{ FORM_COPY.organizationFixed }}</span>
                     </p>
                 </div>

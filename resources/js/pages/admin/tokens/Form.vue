@@ -86,7 +86,7 @@ watch(
         <SegmentedChoice v-bind="attrs" v-model="form.ability" :options="abilityOptions" :group-label="FORM_COPY.ability" />
     </FormField>
 
-    <FormField v-slot="{ attrs }" :label="FORM_COPY.expires" :error="expiresError" class="max-w-60">
+    <FormField v-slot="{ attrs }" :label="FORM_COPY.expires" :hint="FORM_COPY.expiresHint" :error="expiresError" class="max-w-60">
         <SelectField v-bind="attrs" v-model="expiry" :options="TOKEN_EXPIRY_CHOICES" />
     </FormField>
 </template>

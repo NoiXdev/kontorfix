@@ -106,7 +106,7 @@ function pressSort(next: TableSort) {
 }
 
 // brix's select cannot hold an empty value, so "all" stands for the cleared filter.
-const activeChoices = [...activeOptions, { value: FILTER_ALL, label: INDEX_COPY.allActive }];
+const activeChoices = [{ value: FILTER_ALL, label: INDEX_COPY.allActive }, ...activeOptions];
 const activeFilter = computed({
     get: () => table.filterValues.enabled.value || FILTER_ALL,
     set: (value: string) => table.setFilter('enabled', value === FILTER_ALL ? '' : value),
