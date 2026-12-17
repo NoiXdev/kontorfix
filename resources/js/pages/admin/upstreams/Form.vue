@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import InputError from '@/components/InputError.vue';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { SearchableSelect } from '@/components/ui/searchable-select';
-import { Switch } from '@/components/ui/switch';
 import { useRegistryTypes } from '@/composables/useRegistryTypes';
-import { computed, inject } from 'vue';
-import { upstreamFormKey } from './upstreamForm';
+import { Link } from '@inertiajs/vue3';
+import { FormField, Input, SearchSelect, SegmentedChoice, SwitchField, Textarea } from '@noix-dev/brix-vue';
+import { computed, inject, ref } from 'vue';
+import { UPSTREAM_POLICY_OPTIONS, UPSTREAM_TYPES } from '../groups/registryLinks';
+import { FORM_COPY, URL_HELP } from './upstreams';
+import { allowlistErrors, upstreamFormKey } from './upstreamForm';
 
 interface GroupOption {
     id: string;
@@ -30,89 +29,107 @@ if (!injectedForm) {
 }
 const form = injectedForm;
 
-// Upstream types are the registry types — from the single source of truth.
+// Upstream types are the registry types, from the single source of truth.
 const { options: registryTypeOptions } = useRegistryTypes();
-// `registryTypeOptions()` is generically `{ value: string; label: string }[]` (it's shared
-// across call sites with different literal-union needs); `form.type` is the narrower
-// `'composer' | 'npm' | 'python'`. This asserts the already-true invariant — the options
-// always come from the registry-type enum — so `SearchableSelect`'s `v-model` lines up.
-const upstreamTypeOptions = computed(() => registryTypeOptions() as { value: 'composer' | 'npm' | 'python'; label: string }[]);
+const typeOptions = computed(() => registryTypeOptions(UPSTREAM_TYPES));
 
 const groupOptions = computed(() => props.groups.map((g) => ({ value: g.id, label: g.name })));
+const registryName = computed(() => props.groups.find((g) => g.id === form.group_id)?.name ?? null);
 
-const policyOptions: { value: 'proxy' | 'strict'; label: string }[] = [
-    { value: 'proxy', label: 'Proxy' },
-    { value: 'strict', label: 'Strict' },
-];
+// The picker holds `string | number | null`; the form's field is a plain string.
+const groupId = computed<string | number | null>({
+    get: () => form.group_id || null,
+    set: (value) => (form.group_id = value === null ? '' : String(value)),
+});
+
+// `form.transform()` submits the allowlist under `allowed_packages`, which is not part of the form's
+// own data shape, so `form.errors` doesn't statically know those keys.
+const allowlistMessages = computed(() => allowlistErrors(form.errors as Record<string, string | undefined>, form.allowed_packages_text));
+
+const urlHelpOpen = ref(false);
 </script>
 
 <template>
-    <div class="grid gap-2">
-        <Label for="group_id">Gruppe</Label>
-        <SearchableSelect id="group_id" v-model="form.group_id" placeholder="Bitte wählen" :disabled="mode === 'edit'" :options="groupOptions" />
-        <InputError :message="form.errors.group_id" />
+    <div v-if="mode === 'create'">
+        <FormField v-slot="{ attrs }" :label="FORM_COPY.registry" :error="form.errors.group_id">
+            <SearchSelect v-bind="attrs" v-model="groupId" :options="groupOptions" :placeholder="FORM_COPY.registryPlaceholder" :clearable="false" />
+        </FormField>
     </div>
-
-    <div class="grid gap-2">
-        <Label for="type">Typ</Label>
-        <SearchableSelect id="type" v-model="form.type" :options="upstreamTypeOptions" />
-        <InputError :message="form.errors.type" />
-    </div>
-
-    <div class="grid gap-2">
-        <Label for="url">URL</Label>
-        <Input id="url" v-model="form.url" placeholder="https://repo.packagist.org" autocomplete="off" />
-        <p class="text-xs text-muted-foreground">
-            Zugangsdaten gehören in das Token-Feld, nicht in die URL. Eine URL der Form
-            <code class="font-mono">https://user:passwort@host/…</code> funktioniert zwar, wird aber niemandem mehr angezeigt — auch nicht
-            hier im Formular, nicht einmal für den Admin, der sie eingetragen hat. Unverändert lassen behält die gespeicherten
-            Zugangsdaten; wer die URL bearbeitet, muss sie vollständig neu eingeben, inklusive Zugangsdaten. Da niemand sie im
-            Nachhinein auslesen kann: Ist das Passwort nicht anderweitig bekannt, lässt sich nur Pfad oder Host ändern, indem der
-            Upstream gelöscht und neu angelegt wird.
+    <div v-else class="flex flex-col gap-1.5">
+        <span class="text-sm font-semibold">{{ FORM_COPY.registry }}</span>
+        <p class="text-sm">
+            <Link
+                v-if="registryName !== null"
+                :href="route('admin.groups.show', form.group_id)"
+                class="font-medium text-primary-on-wash hover:underline"
+                >{{ registryName }}</Link
+            >
+            <span class="text-muted-foreground"> · {{ FORM_COPY.registryFixed }}</span>
         </p>
-        <InputError :message="form.errors.url" />
+        <p v-if="form.errors.group_id" role="alert" class="text-sm text-destructive">{{ form.errors.group_id }}</p>
     </div>
 
-    <div class="grid gap-2">
-        <Label for="policy">Policy</Label>
-        <SearchableSelect id="policy" v-model="form.policy" :options="policyOptions" />
-        <InputError :message="form.errors.policy" />
-    </div>
+    <FormField v-slot="{ attrs }" :label="FORM_COPY.type" :error="form.errors.type">
+        <SegmentedChoice v-bind="attrs" v-model="form.type" :options="typeOptions" :group-label="FORM_COPY.type" />
+    </FormField>
 
-    <div class="grid gap-2">
-        <Label for="auth_token">Auth-Token (optional)</Label>
-        <Input
-            id="auth_token"
-            v-model="form.auth_token"
-            type="password"
-            autocomplete="off"
-            :placeholder="hasAuth ? 'Leer lassen, um den bestehenden Token zu behalten' : 'für private Upstreams'"
-        />
-        <label v-if="hasAuth" class="flex items-center gap-2 text-sm text-muted-foreground">
-            <Switch v-model="form.remove_auth_token" />
-            Gespeicherten Token entfernen
-        </label>
-        <InputError :message="form.errors.auth_token" />
-    </div>
+    <FormField v-slot="{ attrs }" :label="FORM_COPY.url" :hint="URL_HELP.first" :error="form.errors.url">
+        <Input v-bind="attrs" v-model="form.url" :placeholder="FORM_COPY.urlPlaceholder" autocomplete="off" class="font-mono" />
+        <div class="mt-1">
+            <button
+                type="button"
+                class="text-xs font-medium text-primary-on-wash hover:underline"
+                :aria-expanded="urlHelpOpen"
+                aria-controls="upstream-url-help"
+                @click="urlHelpOpen = !urlHelpOpen"
+            >
+                {{ urlHelpOpen ? FORM_COPY.less : FORM_COPY.more }}
+            </button>
+            <p v-show="urlHelpOpen" id="upstream-url-help" class="mt-1 text-xs text-muted-foreground">{{ URL_HELP.rest }}</p>
+        </div>
+    </FormField>
 
-    <div class="grid gap-2">
-        <Label for="priority">Priorität</Label>
-        <Input id="priority" v-model.number="form.priority" type="number" min="0" />
-        <InputError :message="form.errors.priority" />
-    </div>
+    <FormField
+        v-slot="{ attrs }"
+        :label="FORM_COPY.policy"
+        :hint="form.policy === 'strict' ? FORM_COPY.strictHint : undefined"
+        :error="form.errors.policy"
+    >
+        <SegmentedChoice v-bind="attrs" v-model="form.policy" :options="UPSTREAM_POLICY_OPTIONS" :group-label="FORM_COPY.policy" />
+    </FormField>
 
-    <div v-if="form.policy === 'strict'" class="grid gap-2">
-        <Label for="allowed_packages_text">Allowlist (ein Paket pro Zeile)</Label>
-        <textarea
-            id="allowed_packages_text"
+    <FormField v-if="form.policy === 'strict'" v-slot="{ attrs }" :label="FORM_COPY.allowlist">
+        <Textarea
+            v-bind="attrs"
             v-model="form.allowed_packages_text"
             rows="4"
             placeholder="symfony/console&#10;psr/log"
-            class="flex w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-sm ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden"
+            class="font-mono"
+            :aria-invalid="allowlistMessages.length > 0 ? 'true' : undefined"
         />
-        <!-- `form.transform()` submits this field under the server-side key `allowed_packages`
-             (see UpstreamController), which isn't part of the form's own data shape, so
-             `form.errors` doesn't statically know about it. -->
-        <InputError :message="(form.errors as Record<string, string | undefined>).allowed_packages" />
+        <ul v-if="allowlistMessages.length > 0" role="alert" class="mt-1 flex flex-col gap-0.5 text-sm text-destructive">
+            <li v-for="message in allowlistMessages" :key="message">{{ message }}</li>
+        </ul>
+    </FormField>
+
+    <div class="grid grid-cols-[1fr_7.5rem] items-start gap-4">
+        <FormField v-slot="{ attrs }" :label="FORM_COPY.authToken" optional :error="form.errors.auth_token">
+            <Input
+                v-bind="attrs"
+                v-model="form.auth_token"
+                type="password"
+                autocomplete="off"
+                :placeholder="hasAuth ? FORM_COPY.authTokenKeepPlaceholder : FORM_COPY.authTokenPlaceholder"
+            />
+            <SwitchField v-if="hasAuth" v-model="form.remove_auth_token" side="start" :label="FORM_COPY.removeToken" class="mt-2" />
+        </FormField>
+
+        <FormField v-slot="{ attrs }" :label="FORM_COPY.priority" :error="form.errors.priority">
+            <Input v-bind="attrs" v-model="form.priority" type="number" min="0" />
+        </FormField>
     </div>
+
+    <FormField v-if="mode === 'edit'" :error="form.errors.enabled">
+        <SwitchField v-model="form.enabled" side="start" :label="FORM_COPY.enabled" :description="FORM_COPY.enabledHint" />
+    </FormField>
 </template>

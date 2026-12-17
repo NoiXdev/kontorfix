@@ -110,7 +110,18 @@ it('renders the upstream edit page with the record, not a listing row', function
             // Loaded from the record: `has_auth` isn't on any prior page's props for this
             // upstream, it's derived fresh from `auth_token` the same way the index is.
             ->where('upstream.has_auth', true)
+            ->where('upstream.enabled', true)
             ->has('groups', 1));
+});
+
+it('sends an inactive upstream to the edit page as inactive', function () {
+    $admin = User::factory()->create(['role' => UserRole::Admin]);
+    $group = Group::factory()->for($admin->organization)->create();
+    $upstream = Upstream::factory()->create(['group_id' => $group->id, 'enabled' => false]);
+
+    $this->actingAs($admin)
+        ->get(route('admin.upstreams.edit', $upstream))
+        ->assertInertia(fn ($page) => $page->where('upstream.enabled', false));
 });
 
 it('refuses the upstream edit page for an admin of a different organization', function () {

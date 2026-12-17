@@ -114,6 +114,7 @@ class UpstreamController extends Controller
                 'url' => CredentialUrl::redact($upstream->url),
                 'policy' => $upstream->policy,
                 'priority' => $upstream->priority,
+                'enabled' => (bool) $upstream->enabled,
                 'has_auth' => (bool) $upstream->auth_token,
                 'allowed_packages' => $upstream->allowedPackages->pluck('name'),
             ],

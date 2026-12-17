@@ -1,5 +1,5 @@
 /**
- * The words of the upstreams index and its delete dialog. No brix import here: the page hands
+ * The words of the upstreams index, its form and its delete dialog. No brix import here: the page hands
  * these to brix components, and the sentences stay testable on their own. Every visible word
  * says "Registry", never "Gruppe" (V34); routes and props keep their group names.
  */
@@ -56,3 +56,37 @@ export function deleteUpstreamDialog(
 
 /** The dialog's answer when the server refuses or fails an upstream's delete. */
 export const DELETE_UPSTREAM_FAILED = 'Der Upstream konnte nicht gelöscht werden.';
+
+/** The add and edit form (V46). */
+export const FORM_COPY = {
+    createTitle: 'Upstream hinzufügen',
+    editTitle: 'Upstream bearbeiten',
+    registry: 'Registry',
+    type: 'Typ',
+    url: 'URL',
+    policy: 'Policy',
+    authToken: 'Auth-Token',
+    priority: 'Priorität',
+    allowlist: 'Allowlist (ein Paket pro Zeile)',
+    urlPlaceholder: 'https://repo.packagist.org',
+    authTokenPlaceholder: 'für private Upstreams',
+    authTokenKeepPlaceholder: 'Leer lassen, um den bestehenden Token zu behalten',
+    registryPlaceholder: 'Bitte wählen',
+    removeToken: 'Gespeicherten Token entfernen',
+    enabled: 'Aktiv',
+    enabledHint: 'Ein inaktiver Upstream wird nicht gefragt. Die Einstellungen bleiben erhalten.',
+    strictHint: 'Strict holt nur Pakete aus der Allowlist.',
+    registryFixed: 'lässt sich nachträglich nicht ändern',
+    create: 'Anlegen',
+    save: 'Speichern',
+    cancel: 'Abbrechen',
+    back: 'Zurück zur Liste',
+    more: 'Mehr',
+    less: 'Weniger',
+} as const;
+
+/** The URL field's help, split after its first sentence: `first` shows, `rest` opens with "Mehr". */
+export const URL_HELP = {
+    first: 'Zugangsdaten gehören in das Token-Feld, nicht in die URL.',
+    rest: 'Eine URL der Form https://user:passwort@host/… funktioniert zwar, wird aber niemandem mehr angezeigt — auch nicht hier im Formular, nicht einmal für den Admin, der sie eingetragen hat. Unverändert lassen behält die gespeicherten Zugangsdaten; wer die URL bearbeitet, muss sie vollständig neu eingeben, inklusive Zugangsdaten. Da niemand sie im Nachhinein auslesen kann: Ist das Passwort nicht anderweitig bekannt, lässt sich nur Pfad oder Host ändern, indem der Upstream gelöscht und neu angelegt wird.',
+} as const;
