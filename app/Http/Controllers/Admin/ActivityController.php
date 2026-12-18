@@ -128,7 +128,11 @@ class ActivityController extends Controller
             $class = $this->qualify($subjectType);
             $label = null;
 
+            // Only application models: a vendor model such as Pivot or the Activity model
+            // itself passes the Model check but has no table or a non-UUID key, and find()
+            // would raise.
             if (is_string($subjectId) && Str::isUuid($subjectId)
+                && str_starts_with($class, 'App\\Models\\')
                 && class_exists($class) && is_subclass_of($class, Model::class)) {
                 $model = $class::query()->find($subjectId);
                 $label = $model?->getAttribute('name') ?? $model?->getKey();

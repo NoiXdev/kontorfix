@@ -7,6 +7,7 @@ use App\Models\Organization;
 use App\Models\Package;
 use App\Models\User;
 use App\Support\ActivityPresenter;
+use Illuminate\Database\Eloquent\Relations\Pivot;
 use Spatie\Activitylog\Models\Activity;
 
 function scopeAdmin(): User
@@ -53,6 +54,14 @@ it('survives an unknown type and a malformed id', function () {
         ->assertOk()
         ->assertInertia(fn ($page) => $page->where('scope.subject.label', null));
 
+    $this->actingAs($admin)->get('/admin/activity?subject_type='.urlencode(Pivot::class).'&subject_id='.fake()->uuid())
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('scope.subject', ['type' => 'Pivot', 'label' => null]));
+
+    $this->actingAs($admin)->get('/admin/activity?subject_type='.urlencode(Activity::class).'&subject_id='.fake()->uuid())
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('scope.subject.label', null));
+
     $this->actingAs($admin)->get('/admin/activity?causer=x')
         ->assertOk()
         ->assertInertia(fn ($page) => $page->where('scope.causer', null));
@@ -78,6 +87,7 @@ it('does not link a deleted subject or a robot', function () {
     $user = User::factory()->create();
     $user->update(['name' => 'Changed']);
     $user->delete();
+    expect(User::find($user->getKey()))->toBeNull();
     $robot = User::factory()->robot()->create();
     $robot->update(['name' => 'Bot']);
 
@@ -94,4 +104,16 @@ it('keeps links off the per-subject timelines', function () {
     $org = Organization::factory()->create();
 
     expect(ActivityPresenter::recentFor($org)[0])->not->toHaveKey('subject_url')->not->toHaveKey('causer_id');
+});
+
+it('links a group and a package subject', function () {
+    $this->actingAs(scopeAdmin());
+    $group = Group::factory()->create();
+    $package = Package::factory()->create();
+
+    foreach ([[$group, 'groups'], [$package, 'packages']] as [$model, $segment]) {
+        $activity = Activity::query()->where('subject_type', $model::class)->where('subject_id', $model->getKey())->latest('id')->first();
+        expect($activity)->not->toBeNull()
+            ->and(ActivityPresenter::present($activity, true)['subject_url'])->toEndWith('/admin/'.$segment.'/'.$model->getKey());
+    }
 });
