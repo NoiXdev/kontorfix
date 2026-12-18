@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { groupBursts, type ActivityEntry } from '@/lib/activityGroups';
 import { toTimelineItems } from '@/lib/activityPresentation';
 
-import { actionButtonClass, burstOutcomes, entryLine, timelineProps } from './activityTimeline';
+import { actionButtonClass, burstOutcomes, entryLine, rowActionClass, timelineProps } from './activityTimeline';
 
 function entry(id: number, over: Partial<ActivityEntry> = {}): ActivityEntry {
     return {
@@ -88,6 +88,20 @@ describe('actionButtonClass', () => {
     it('fills the line only at comfortable density', () => {
         expect(actionButtonClass('comfortable')).toContain('w-full');
         expect(actionButtonClass('compact')).not.toMatch(/w-full|flex-1/);
+    });
+});
+
+describe('rowActionClass', () => {
+    it('keeps group children compact on a comfortable timeline, and lets a top-level entry fill the line', () => {
+        const rows = groupBursts([entry(1), entry(2), entry(3), entry(9, { created_at_exact: '2026-12-18 08:00:00' })], true);
+        const { items } = toTimelineItems(rows, { showSubject: true, compact: false });
+        const group = items.find((item) => item.children?.length);
+        const single = items.find((item) => !item.children?.length);
+
+        expect(group?.children?.length).toBe(3);
+        expect(rowActionClass(group!.children![0].id, items, 'comfortable')).toBe(actionButtonClass('compact'));
+        expect(rowActionClass(single!.id, items, 'comfortable')).toBe(actionButtonClass('comfortable'));
+        expect(rowActionClass(single!.id, items, 'compact')).toBe(actionButtonClass('compact'));
     });
 });
 

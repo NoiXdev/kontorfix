@@ -35,6 +35,16 @@ export function actionButtonClass(density: 'comfortable' | 'compact'): string {
     return density === 'comfortable' ? `${base} w-full` : base;
 }
 
+/**
+ * Class of one row's `#action` button. brix always draws a group's children as compact
+ * (truncating) rows, whatever the timeline's density, so those never get the full-width class.
+ */
+export function rowActionClass(id: string | number, items: TimelineItem[], density: 'comfortable' | 'compact'): string {
+    const isChild = items.some((item) => item.children?.some((child) => child.id === id));
+
+    return actionButtonClass(isChild ? 'compact' : density);
+}
+
 /** What the `#action` button shows for one entry. */
 export function entryLine(
     entry: ActivityEntry,

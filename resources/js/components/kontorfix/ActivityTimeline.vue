@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ActivityDetailDialog from '@/components/kontorfix/ActivityDetailDialog.vue';
-import { actionButtonClass, burstOutcomes, entryLine, timelineProps } from '@/components/kontorfix/activityTimeline';
+import { burstOutcomes, entryLine, rowActionClass, timelineProps } from '@/components/kontorfix/activityTimeline';
 import { groupBursts, type ActivityEntry } from '@/lib/activityGroups';
 import { toTimelineItems } from '@/lib/activityPresentation';
 import { Badge, Button, Timeline, type TimelineItem } from '@noix-dev/brix-vue';
@@ -63,7 +63,7 @@ function openDetail(item: TimelineItem) {
                     <Button
                         type="button"
                         variant="ghost"
-                        :class="actionButtonClass(tl.density)"
+                        :class="rowActionClass(item.id, view.items, tl.density)"
                         @click="openDetail(item)"
                     >
                         <Badge :tone="view.lines.get(item.id)!.tone">{{ view.lines.get(item.id)!.label }}</Badge>
