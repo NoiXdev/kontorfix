@@ -1,77 +1,92 @@
 <script setup lang="ts">
-import InputError from '@/components/InputError.vue';
-import DataTable from '@/components/kontorfix/DataTable.vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { SearchableSelect } from '@/components/ui/searchable-select';
-import { Switch } from '@/components/ui/switch';
+import SecretReveal from '@/components/kontorfix/SecretReveal.vue';
+import { useHeldFlash } from '@/composables/useHeldFlash';
 import { useTableState, type ColumnDef } from '@/composables/useTableState';
+import { useUrlParam } from '@/composables/useUrlParam';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { formatDateTime } from '@/lib/dates';
+import { ROLE_OPTIONS, roleLabel } from '@/lib/roles';
+import { createRevealHandoff, revealHandoffKey } from '@/pages/admin/webhooks/revealHandoff';
 import { type BreadcrumbItem, type SharedData } from '@/types';
-import { Head, router, useForm, usePage } from '@inertiajs/vue3';
-import { Copy, KeyRound, Plus, Trash2 } from 'lucide-vue-next';
-import { computed, ref, watch } from 'vue';
-
-interface RobotRow {
-    id: string;
-    name: string;
-    role: string;
-    is_super_admin: boolean;
-    organization: string | null;
-    organization_id: string | null;
-    keys_count: number;
-}
+import { Head, usePage } from '@inertiajs/vue3';
+import {
+    Badge,
+    Button,
+    DataTable,
+    FilterBar,
+    PageHeader,
+    ResultCount,
+    SearchField,
+    SelectField,
+    type DataTableColumn,
+    type TableSort,
+} from '@noix-dev/brix-vue';
+import { ChevronDown, ChevronRight, KeyRound, Plus, Trash2 } from 'lucide-vue-next';
+import { computed, nextTick, onMounted, provide, ref, watch } from 'vue';
+import CreateRobotCard from './partials/CreateRobotCard.vue';
+import DeleteRobotDialog from './partials/DeleteRobotDialog.vue';
+import IssueKeyDialog from './partials/IssueKeyDialog.vue';
+import RevokeKeyDialog from './partials/RevokeKeyDialog.vue';
+import RobotKeys from './partials/RobotKeys.vue';
+import { INDEX_COPY, REVEAL_COPY, robotCountLabel, type RobotKey, type RobotRow } from './robots';
 
 const props = defineProps<{
     robots: RobotRow[];
     organizations: { id: string; name: string }[];
+    apiKeyMaxTtlDays: number;
 }>();
 
-const breadcrumbs: BreadcrumbItem[] = [{ title: 'Robots', href: '/admin/robots' }];
+const breadcrumbs: BreadcrumbItem[] = [{ title: INDEX_COPY.title, href: '/admin/robots' }];
 
+// --- The one-time key reveal (V84): held after the flash is gone, until „Ich habe den Key gespeichert“. ---
+// Every visit on this page keeps its state (`preserveState`), so revoke, delete, create and the
+// table's own URL visits leave the held key in place (V56).
 const page = usePage<SharedData>();
-
-// Plaintext callout: the API key is shown only once (via flash).
-const plainApiKey = computed(() => page.props.flash?.plainApiKey ?? null);
-const keyCalloutDismissed = ref(false);
-watch(plainApiKey, (value) => {
-    if (value) {
-        keyCalloutDismissed.value = false;
-    }
+const { held: reveal, clear: clearReveal } = useHeldFlash(() => {
+    const key = page.props.flash?.plainApiKey;
+    return key ? { key, owner: page.props.flash?.apiKeyIssued?.owner ?? '', expires_at: page.props.flash?.apiKeyIssued?.expires_at ?? null } : null;
 });
-const showKeyCallout = computed(() => !!plainApiKey.value && !keyCalloutDismissed.value);
+const revealPart = ref<InstanceType<typeof SecretReveal> | null>(null);
+const revealDetail = computed(() => (reveal.value === null ? null : REVEAL_COPY.expiryDetail(reveal.value.expires_at, props.apiKeyMaxTtlDays)));
 
-const keyCopied = ref(false);
-async function copyKey() {
-    if (!plainApiKey.value) {
-        return;
-    }
-    try {
-        await navigator.clipboard.writeText(plainApiKey.value);
-        keyCopied.value = true;
-        setTimeout(() => (keyCopied.value = false), 2000);
-    } catch {
-        // Clipboard API not available (insecure context) — the key can be selected manually.
-        keyCopied.value = false;
-    }
+// A new key is scrolled into view and takes the focus. It comes from the key dialog, so that waits
+// until the dialog is gone (`revealHandoff`): its focus trap and return focus would win otherwise.
+async function showReveal() {
+    await nextTick();
+    revealPart.value?.show();
 }
 
-const roleOptions = [
-    { value: 'member', label: 'Member' },
-    { value: 'maintainer', label: 'Maintainer' },
-    { value: 'admin', label: 'Admin' },
-];
+const handoff = createRevealHandoff(() => void showReveal());
+provide(revealHandoffKey, handoff);
 
+watch(reveal, (value) => {
+    if (value !== null) {
+        handoff.request();
+    }
+});
+
+onMounted(() => {
+    if (reveal.value !== null) {
+        void showReveal();
+    }
+});
+
+// --- Create, behind „Robot anlegen“ ---
+const createOpen = ref(false);
+
+// --- Table ---
 const orgOptions = computed(() => props.organizations.map((o) => ({ value: o.id, label: o.name })));
 
 const columns: ColumnDef<RobotRow>[] = [
-    { key: 'name', label: 'Name' },
-    { key: 'role', label: 'Rolle' },
-    { key: 'is_super_admin', label: 'Scope', sortValue: (row) => (row.is_super_admin ? 'Global' : 'Organisation') },
-    { key: 'organization', label: 'Organisation' },
-    { key: 'keys_count', label: 'Keys', sortAs: 'number' },
-    { key: 'actions', label: 'Aktionen', sortable: false },
+    { key: 'name', label: INDEX_COPY.columns.name },
+    { key: 'role', label: INDEX_COPY.columns.role, sortValue: (row) => roleLabel(row.role) },
+    {
+        key: 'is_super_admin',
+        label: INDEX_COPY.columns.scope,
+        sortValue: (row) => (row.is_super_admin ? INDEX_COPY.global : INDEX_COPY.organization),
+    },
+    { key: 'organization', label: INDEX_COPY.columns.organization },
+    { key: 'active_keys_count', label: INDEX_COPY.columns.keys, sortAs: 'number' },
 ];
 
 const table = useTableState<RobotRow>({
@@ -81,215 +96,216 @@ const table = useTableState<RobotRow>({
     defaultSort: { key: 'name', direction: 'asc' },
     filters: {
         role: {
-            label: 'Rolle',
-            options: roleOptions,
+            label: INDEX_COPY.roleFilter,
+            options: [...ROLE_OPTIONS],
             match: (row, value) => row.role === value,
         },
         org: {
-            label: 'Organisation',
-            options: orgOptions.value,
+            label: INDEX_COPY.organizationFilter,
+            get options() {
+                return orgOptions.value;
+            },
             match: (row, value) => row.organization_id === value,
         },
     },
 });
 
-const createForm = useForm({
-    name: '',
-    organization_id: '',
-    role: 'member',
-    is_super_admin: false,
+// The actions cell is brix's own trailing column, so the head lists the data columns only.
+// Long cells wrap instead of widening the table: brix cells default to `whitespace-nowrap`.
+const WRAPPING = new Set(['name', 'organization']);
+const headColumns: DataTableColumn[] = columns.map((column) => ({
+    key: column.key,
+    label: column.label,
+    sortable: column.sortable !== false,
+    ...(WRAPPING.has(column.key) ? { cellClass: 'whitespace-normal [overflow-wrap:anywhere]' } : {}),
+}));
+
+const sort = computed<TableSort>(() => (table.sortKey.value === null ? null : { column: table.sortKey.value, direction: table.sortDirection.value }));
+
+function pressSort(next: TableSort) {
+    if (next !== null) {
+        table.toggleSort(next.column);
+    }
+}
+
+// brix's select cannot hold an empty value, so "all" stands for the cleared filter.
+const ALL = 'all';
+const roleChoices = [{ value: ALL, label: INDEX_COPY.allRoles }, ...ROLE_OPTIONS];
+const orgChoices = computed(() => [{ value: ALL, label: INDEX_COPY.allOrganizations }, ...orgOptions.value]);
+const roleFilter = computed({
+    get: () => table.filterValues.role.value || ALL,
+    set: (value: string) => table.setFilter('role', value === ALL ? '' : value),
+});
+const orgFilter = computed({
+    get: () => table.filterValues.org.value || ALL,
+    set: (value: string) => table.setFilter('org', value === ALL ? '' : value),
 });
 
-function submitCreate() {
-    createForm.post(route('admin.robots.store'), {
-        preserveScroll: true,
-        onSuccess: () => createForm.reset(),
-    });
+const countLabel = computed(() => robotCountLabel(table.matchCount.value, table.totalCount.value));
+const emptyText = computed(() => (table.hasActiveFilters.value ? INDEX_COPY.filteredEmpty : INDEX_COPY.empty));
+
+// --- A robot's key list (V72): one open at a time, the table's expanded panel ---
+const keysOpenFor = ref<string | null>(null);
+const expandedKeys = computed(() => (keysOpenFor.value === null ? [] : [keysOpenFor.value]));
+
+function toggleKeys(id: string) {
+    keysOpenFor.value = keysOpenFor.value === id ? null : id;
 }
 
-// One inline, expandable key form per robot.
-const openKeyForm = ref<string | null>(null);
-const keyForm = useForm({
-    name: '',
-    permission: 'read' as 'read' | 'write',
+// The table's own caret asks for a change too; only a robot with keys has a list to open.
+function onExpanded(keys: (string | number)[]) {
+    const next = keys.map(String).find((key) => key !== keysOpenFor.value);
+    if (next === undefined) {
+        keysOpenFor.value = null;
+    } else if (props.robots.some((robot) => robot.id === next && robot.keys.length > 0)) {
+        keysOpenFor.value = next;
+    }
+}
+
+// --- Key issue (V84): the dialog is in the URL, so it survives the password check ---
+const keyParam = useUrlParam('key');
+const keyRobot = computed(() => {
+    const robot = props.robots.find((candidate) => candidate.id === keyParam.value);
+    return robot === undefined ? null : { id: robot.id, name: robot.name };
 });
 
-function toggleKeyForm(id: string) {
-    openKeyForm.value = openKeyForm.value === id ? null : id;
-    keyForm.reset();
-    keyForm.clearErrors();
+// --- Revoke (V72). `revokeTarget` stays set while the dialog closes, so its words stay. ---
+const revokeOpen = ref(false);
+const revokeTarget = ref<{ robotId: string; keyId: string; key: string; robot: string; permission: string; lastUsed: string | null } | null>(null);
+
+function askRevoke(robot: RobotRow, key: RobotKey) {
+    revokeTarget.value = {
+        robotId: robot.id,
+        keyId: key.id,
+        key: key.name,
+        robot: robot.name,
+        permission: key.permission,
+        lastUsed: key.last_used_at_iso === null ? null : formatDateTime(key.last_used_at_iso),
+    };
+    revokeOpen.value = true;
 }
 
-function submitKey(id: string) {
-    keyForm.post(route('admin.robots.keys.store', id), {
-        preserveScroll: true,
-        onSuccess: () => {
-            openKeyForm.value = null;
-            keyForm.reset();
-        },
-    });
-}
+// --- Delete (V75). `deleteTarget` stays set while the dialog closes, so its words stay. ---
+const deleteOpen = ref(false);
+const deleteTarget = ref<{ id: string; name: string; role: string; organization: string | null; activeKeys: number } | null>(null);
 
-function destroyRobot(id: string) {
-    router.delete(route('admin.robots.destroy', id), {
-        preserveScroll: true,
-        onBefore: () => confirm('Robot wirklich löschen?'),
-    });
-}
-
-function roleLabel(role: string) {
-    return roleOptions.find((opt) => opt.value === role)?.label ?? role;
+function askDelete(robot: RobotRow) {
+    deleteTarget.value = {
+        id: robot.id,
+        name: robot.name,
+        role: robot.role,
+        organization: robot.organization,
+        activeKeys: robot.active_keys_count,
+    };
+    deleteOpen.value = true;
 }
 </script>
 
 <template>
-    <Head title="Robots" />
+    <Head :title="INDEX_COPY.title" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
-            <div>
-                <h1 class="text-xl font-semibold">Robots</h1>
-                <p class="mt-1 text-sm text-muted-foreground">Maschinen-/Service-Accounts für die REST-API — melden sich nur per API-Key an.</p>
-            </div>
+            <SecretReveal
+                v-if="reveal"
+                :key="reveal.key"
+                ref="revealPart"
+                :title="REVEAL_COPY.title(reveal.owner)"
+                :value="reveal.key"
+                :note="REVEAL_COPY.note"
+                :copy-label="REVEAL_COPY.copy"
+                :detail="revealDetail"
+                :dismiss-label="REVEAL_COPY.dismiss"
+                @close="clearReveal"
+            />
 
-            <div v-if="showKeyCallout" class="rounded-xl border border-copper/30 bg-copper/10 p-4">
-                <div class="flex items-start justify-between gap-4">
-                    <div class="min-w-0 flex-1 space-y-2">
-                        <p class="font-medium text-copper-hi">Neuer API-Key erstellt</p>
-                        <p class="rounded-md border border-copper/20 bg-background/60 px-3 py-2 font-mono text-sm break-all select-all">
-                            {{ plainApiKey }}
-                        </p>
-                        <p class="text-sm text-muted-foreground">Dieser Key wird nur einmal angezeigt. Bewahren Sie ihn sicher auf.</p>
-                    </div>
-                    <div class="flex shrink-0 items-center gap-2">
-                        <Button variant="outline" size="sm" @click="copyKey">
-                            <Copy class="size-4" />
-                            {{ keyCopied ? 'Kopiert!' : 'Kopieren' }}
-                        </Button>
-                        <Button variant="ghost" size="sm" @click="keyCalloutDismissed = true">Schließen</Button>
-                    </div>
-                </div>
-            </div>
-
-            <form
-                class="grid gap-4 rounded-xl border border-sidebar-border/70 p-4 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end dark:border-sidebar-border"
-                @submit.prevent="submitCreate"
-            >
-                <div class="grid gap-2">
-                    <Label for="robot_name">Name</Label>
-                    <Input id="robot_name" v-model="createForm.name" placeholder="CI-Runner" autocomplete="off" />
-                    <InputError :message="createForm.errors.name" />
-                </div>
-
-                <div class="grid gap-2">
-                    <Label for="robot_org">Organisation</Label>
-                    <SearchableSelect
-                        id="robot_org"
-                        v-model="createForm.organization_id"
-                        placeholder="Bitte wählen"
-                        :options="props.organizations.map((o) => ({ value: o.id, label: o.name }))"
-                    />
-                    <InputError :message="createForm.errors.organization_id" />
-                </div>
-
-                <div class="grid gap-2">
-                    <Label for="robot_role">Rolle</Label>
-                    <SearchableSelect id="robot_role" v-model="createForm.role" :options="roleOptions" />
-                    <InputError :message="createForm.errors.role" />
-                </div>
-
-                <Button type="submit" :disabled="createForm.processing">
-                    <Plus class="size-4" />
-                    Robot anlegen
-                </Button>
-
-                <label class="flex items-start gap-2 text-sm sm:col-span-full">
-                    <Switch v-model="createForm.is_super_admin" class="mt-1" />
-                    <span>
-                        Global (Super-Admin)
-                        <span class="block text-xs text-muted-foreground">
-                            Statt auf die gewählte Organisation begrenzt, erhält der Robot vollen Zugriff auf alle Organisationen und die
-                            Instanz-Verwaltung.
-                        </span>
-                    </span>
-                </label>
-                <InputError :message="createForm.errors.is_super_admin" class="sm:col-span-full" />
-            </form>
-
-            <DataTable :columns="columns" :state="table" empty-message="Noch keine Robots angelegt.">
-                <template #filters>
-                    <SearchableSelect
-                        :model-value="table.filterValues.role.value"
-                        :options="roleOptions"
-                        placeholder="Rolle"
-                        class="w-40"
-                        @update:model-value="(v) => table.setFilter('role', String(v))"
-                    />
-                    <SearchableSelect
-                        :model-value="table.filterValues.org.value"
-                        :options="orgOptions"
-                        placeholder="Organisation"
-                        class="w-40"
-                        @update:model-value="(v) => table.setFilter('org', String(v))"
-                    />
+            <PageHeader :title="INDEX_COPY.title" :description="INDEX_COPY.lead">
+                <template #actions>
+                    <Button :aria-expanded="createOpen" @click="createOpen = !createOpen">
+                        <Plus class="size-4" />
+                        {{ INDEX_COPY.add }}
+                    </Button>
                 </template>
+            </PageHeader>
 
-                <template #default="{ rows }">
-                    <template v-for="robot in rows" :key="robot.id">
-                        <tr class="border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border">
-                            <td class="px-4 py-3 font-medium">{{ robot.name }}</td>
-                            <td class="px-4 py-3">{{ roleLabel(robot.role) }}</td>
-                            <td class="px-4 py-3">
-                                <span
-                                    v-if="robot.is_super_admin"
-                                    class="inline-flex items-center rounded-md border border-verdigris/40 bg-verdigris/15 px-2 py-0.5 text-xs font-medium text-verdigris"
-                                >
-                                    Global
-                                </span>
-                                <span v-else class="text-xs text-muted-foreground">Organisation</span>
-                            </td>
-                            <td class="px-4 py-3">{{ robot.organization ?? '—' }}</td>
-                            <td class="px-4 py-3 text-muted-foreground">{{ robot.keys_count }}</td>
-                            <td class="px-4 py-3">
-                                <div class="flex items-center gap-1">
-                                    <Button variant="ghost" size="sm" @click="toggleKeyForm(robot.id)">
-                                        <KeyRound class="size-4" />
-                                        Key ausstellen
-                                    </Button>
-                                    <Button variant="ghost" size="icon" aria-label="Robot löschen" @click="destroyRobot(robot.id)">
-                                        <Trash2 class="size-4 text-destructive" />
-                                    </Button>
-                                </div>
-                            </td>
-                        </tr>
-                        <tr v-if="openKeyForm === robot.id" class="border-b border-sidebar-border/70 bg-muted/30 dark:border-sidebar-border">
-                            <td colspan="6" class="px-4 py-3">
-                                <form class="flex flex-wrap items-end gap-3" @submit.prevent="submitKey(robot.id)">
-                                    <div class="grid gap-2">
-                                        <Label :for="`key_name_${robot.id}`">Key-Name</Label>
-                                        <Input :id="`key_name_${robot.id}`" v-model="keyForm.name" placeholder="deploy-key" autocomplete="off" />
-                                        <InputError :message="keyForm.errors.name" />
-                                    </div>
-                                    <div class="grid gap-2">
-                                        <Label :for="`key_perm_${robot.id}`">Recht</Label>
-                                        <SearchableSelect
-                                            :id="`key_perm_${robot.id}`"
-                                            v-model="keyForm.permission"
-                                            :options="[
-                                                { value: 'read', label: 'Lesen' },
-                                                { value: 'write', label: 'Schreiben' },
-                                            ]"
-                                        />
-                                        <InputError :message="keyForm.errors.permission" />
-                                    </div>
-                                    <Button type="submit" :disabled="keyForm.processing">Key erstellen</Button>
-                                    <Button type="button" variant="ghost" @click="toggleKeyForm(robot.id)">Abbrechen</Button>
-                                </form>
-                            </td>
-                        </tr>
+            <CreateRobotCard v-if="createOpen" :organizations="props.organizations" @created="createOpen = false" />
+
+            <div class="flex flex-col gap-3">
+                <FilterBar :label="INDEX_COPY.filterLabel">
+                    <template #search>
+                        <SearchField
+                            :model-value="table.search.value"
+                            :placeholder="INDEX_COPY.searchPlaceholder"
+                            :aria-label="INDEX_COPY.searchLabel"
+                            @update:model-value="(value) => table.setSearch(value ?? '')"
+                        />
                     </template>
-                </template>
-            </DataTable>
+                    <SelectField v-model="roleFilter" :options="roleChoices" :aria-label="INDEX_COPY.roleFilter" class="w-40" />
+                    <SelectField v-model="orgFilter" :options="orgChoices" :aria-label="INDEX_COPY.organizationFilter" class="w-48" />
+                    <template #actions>
+                        <Button v-if="table.hasActiveFilters.value" variant="ghost" size="sm" @click="table.reset()">{{ INDEX_COPY.reset }}</Button>
+                    </template>
+                    <template #count>
+                        <ResultCount :shown="table.matchCount.value" :total="table.totalCount.value" :label="countLabel" />
+                    </template>
+                </FilterBar>
+
+                <DataTable
+                    :columns="headColumns"
+                    :rows="table.visibleRows.value"
+                    :row-key="(robot: RobotRow) => robot.id"
+                    :row-label="(robot: RobotRow) => robot.name"
+                    :sort="sort"
+                    sort-cycle="asc-desc"
+                    :column-menu="false"
+                    :expanded-keys="expandedKeys"
+                    :empty-text="emptyText"
+                    :aria-label="INDEX_COPY.title"
+                    @update:sort="pressSort"
+                    @update:expanded-keys="onExpanded"
+                >
+                    <template #cell:name="{ row }">
+                        <span class="font-medium">{{ row.name }}</span>
+                    </template>
+                    <template #cell:role="{ row }">{{ roleLabel(row.role) }}</template>
+                    <template #cell:is_super_admin="{ row }">
+                        <Badge v-if="row.is_super_admin" tone="info">{{ INDEX_COPY.global }}</Badge>
+                        <span v-else class="text-muted-foreground">{{ INDEX_COPY.organization }}</span>
+                    </template>
+                    <template #cell:organization="{ row }">{{ row.organization ?? '—' }}</template>
+                    <template #cell:active_keys_count="{ row }">
+                        <span v-if="row.keys.length === 0" class="text-muted-foreground">{{ INDEX_COPY.noKeys }}</span>
+                        <Button
+                            v-else
+                            variant="ghost"
+                            size="sm"
+                            :aria-expanded="keysOpenFor === row.id"
+                            :aria-label="INDEX_COPY.keysToggleLabel(row.name)"
+                            @click="toggleKeys(row.id)"
+                        >
+                            <ChevronDown v-if="keysOpenFor === row.id" class="size-4" />
+                            <ChevronRight v-else class="size-4" />
+                            {{ INDEX_COPY.activeKeys(row.active_keys_count) }}
+                        </Button>
+                    </template>
+                    <template #actions="{ row }">
+                        <Button variant="ghost" size="sm" @click="keyParam = row.id">
+                            <KeyRound class="size-4" />
+                            {{ INDEX_COPY.issueKey }}
+                        </Button>
+                        <Button variant="ghost" size="icon" :aria-label="INDEX_COPY.deleteLabel(row.name)" @click="askDelete(row)">
+                            <Trash2 class="size-4 text-destructive" />
+                        </Button>
+                    </template>
+                    <template #expanded="{ row }">
+                        <RobotKeys :robot="row.name" :keys="row.keys" @revoke="(key: RobotKey) => askRevoke(row, key)" />
+                    </template>
+                </DataTable>
+            </div>
         </div>
+
+        <IssueKeyDialog :robot="keyRobot" :max-ttl-days="props.apiKeyMaxTtlDays" @close="keyParam = null" />
+        <RevokeKeyDialog v-model:open="revokeOpen" :target="revokeTarget" />
+        <DeleteRobotDialog v-model:open="deleteOpen" :target="deleteTarget" />
     </AppLayout>
 </template>
