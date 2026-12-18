@@ -2,6 +2,7 @@
 import { useSettingsProbe } from '@/composables/useSettingsProbe';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
+import { saveBarClass } from '@/pages/admin/saveBar';
 import { Head, useForm } from '@inertiajs/vue3';
 import {
     Badge,
@@ -208,7 +209,7 @@ watch(
                     </template>
                 </SettingsCard>
 
-                <SaveBar :state="saveState" :error="COPY.invalid" @discard="discard" />
+                <SaveBar :state="saveState" :class="saveBarClass(saveState)" :error="COPY.invalid" @discard="discard" />
             </form>
 
             <SettingsCard :title="COPY.test" :description="COPY.testLead">

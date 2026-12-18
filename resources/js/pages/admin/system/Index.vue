@@ -3,6 +3,7 @@ import { useRegistryTypes } from '@/composables/useRegistryTypes';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { OCI_AUTO_CREATE_COST, OCI_AUTO_CREATE_LABEL } from '@/pages/admin/ociAutoCreate';
 import { type BreadcrumbItem } from '@/types';
+import { saveBarClass } from '@/pages/admin/saveBar';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { Badge, Callout, Checkbox, Input, PageHeader, SaveBar, SelectField, SettingsCard, SettingsRow, Switch } from '@noix-dev/brix-vue';
 import { ChevronRight } from 'lucide-vue-next';
@@ -246,7 +247,7 @@ function discard() {
                     </SettingsRow>
                 </SettingsCard>
 
-                <SaveBar :state="saveState" :error="COPY.invalid" @discard="discard" />
+                <SaveBar :state="saveState" :class="saveBarClass(saveState)" :error="COPY.invalid" @discard="discard" />
 
                 <RiskyChangesDialog
                     v-model:open="dialogOpen"

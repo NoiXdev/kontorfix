@@ -2,6 +2,7 @@
 import { useSettingsProbe } from '@/composables/useSettingsProbe';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
+import { saveBarClass } from '@/pages/admin/saveBar';
 import { Head, useForm } from '@inertiajs/vue3';
 import { Badge, Button, Callout, Input, PageHeader, SaveBar, SegmentedChoice, SelectField, SettingsCard, SettingsRow } from '@noix-dev/brix-vue';
 import { computed, ref, watch } from 'vue';
@@ -201,7 +202,7 @@ watch(
                     </SettingsRow>
                 </SettingsCard>
 
-                <SaveBar :state="saveState" :error="COPY.invalid" @discard="discard" />
+                <SaveBar :state="saveState" :class="saveBarClass(saveState)" :error="COPY.invalid" @discard="discard" />
             </form>
 
             <SettingsCard :title="COPY.sections.test" :description="COPY.testLead">
