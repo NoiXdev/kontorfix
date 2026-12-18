@@ -235,14 +235,26 @@ function discard() {
                     </template>
                     <SettingsRow :label="COPY.sharing.role" :error="form.errors.shared_package_role">
                         <template #default="{ attrs }">
-                            <SelectField v-bind="attrs" v-model="form.shared_package_role" :options="props.sharedPackageRoles" />
+                            <!-- The long label wraps instead of ending in an ellipsis: the trigger grows with it. -->
+                            <SelectField
+                                v-bind="attrs"
+                                v-model="form.shared_package_role"
+                                :options="props.sharedPackageRoles"
+                                class="py-1.5 text-start whitespace-normal data-[size=default]:h-auto data-[size=default]:min-h-8 *:data-[slot=select-value]:line-clamp-none"
+                            />
                         </template>
                     </SettingsRow>
                 </SettingsCard>
 
                 <SaveBar :state="saveState" :error="COPY.invalid" @discard="discard" />
 
-                <RiskyChangesDialog v-model:open="dialogOpen" :sentences="dialogSentences" :rest="dialogRest" :busy="form.processing" @confirm="send" />
+                <RiskyChangesDialog
+                    v-model:open="dialogOpen"
+                    :sentences="dialogSentences"
+                    :rest="dialogRest"
+                    :busy="form.processing"
+                    @confirm="send"
+                />
             </form>
 
             <section class="flex flex-col gap-3">
