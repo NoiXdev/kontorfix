@@ -165,10 +165,11 @@ return Application::configure(basePath: dirname(__DIR__))
         // what Handler::invalid() would otherwise flash into `_old_input` in the sessions
         // table. `auth_token` (MirrorSourceRequest) and `repository_token` (git-sourced
         // packages) are plain secrets with no redaction step at all, so a failed validation
-        // on either form flashes the raw value the same way. Nothing renders old() for any
-        // of these fields today, so this is not a live disclosure, but a raw credential has
-        // no business sitting in secondary storage until the session expires.
-        $exceptions->dontFlash(['url', 'repository_url', 'auth_token', 'repository_token']);
+        // on either form flashes the raw value the same way, and so does `client_secret` on
+        // the OIDC provider forms (create, edit and secret rotation). Nothing renders old()
+        // for any of these fields today, so this is not a live disclosure, but a raw
+        // credential has no business sitting in secondary storage until the session expires.
+        $exceptions->dontFlash(['url', 'repository_url', 'auth_token', 'repository_token', 'client_secret']);
 
         // A broken/slow upstream is a gateway error, not a 500 on our part.
         // UpstreamException is thrown in the registry proxy AND in the mirror import

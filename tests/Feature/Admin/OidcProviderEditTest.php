@@ -97,3 +97,21 @@ it('forbids maintainers from editing', function () {
     $this->actingAs($maint)->get("/admin/oidc/{$this->provider->id}/edit")->assertForbidden();
     $this->actingAs($maint)->put("/admin/oidc/{$this->provider->id}", oidcUpdatePayload($this->provider))->assertForbidden();
 });
+
+it('does not flash a typed secret into the old input when the save fails', function () {
+    // A raw credential has no business in the sessions table (bootstrap/app.php dontFlash).
+    OidcProvider::factory()->create(['slug' => 'taken']);
+
+    $this->actingAs($this->admin)
+        ->from("/admin/oidc/{$this->provider->id}/edit")
+        ->put("/admin/oidc/{$this->provider->id}", oidcUpdatePayload($this->provider, [
+            'name' => 'Renamed', 'slug' => 'taken', 'client_secret' => 'new-secret',
+        ]))
+        ->assertRedirect("/admin/oidc/{$this->provider->id}/edit")
+        ->assertSessionHasErrors('slug');
+
+    // `name` is flashed, so the old input exists and the missing secret is not vacuous.
+    expect(session('_old_input'))->toHaveKey('name', 'Renamed')
+        ->not->toHaveKey('client_secret');
+    expect($this->provider->fresh()->client_secret)->toBe('stored-secret');
+});
