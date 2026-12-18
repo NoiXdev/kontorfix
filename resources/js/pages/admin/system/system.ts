@@ -112,6 +112,23 @@ export function riskyChanges(initial: SystemForm, current: SystemForm, typeLabel
 }
 
 /**
+ * Whether the save carries changes the risky sentences do not speak of: a changed card that is not
+ * covered by one. The types card is covered by a turned-off type, the sharing card by a widened role.
+ * Only then does the dialog add „Die übrigen Änderungen werden mitgespeichert.“
+ */
+export function hasUncoveredChanges(initial: SystemForm, current: SystemForm): boolean {
+    const covered: SystemSection[] = [];
+    if (turnedOffTypes(initial.enabled_registry_types, current.enabled_registry_types).length > 0) {
+        covered.push('types');
+    }
+    if (roleWidened(initial.shared_package_role, current.shared_package_role)) {
+        covered.push('sharing');
+    }
+
+    return changedSections(initial, current).some((section) => !covered.includes(section));
+}
+
+/**
  * The errors of the types row: the array's own and each entry's (`enabled_registry_types.2`), once
  * each, as one line. `undefined` while there is none.
  */

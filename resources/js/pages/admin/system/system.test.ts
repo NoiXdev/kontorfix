@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     changedSections,
+    hasUncoveredChanges,
     NO_POLICY,
     riskyChanges,
     roleWidened,
@@ -144,6 +145,27 @@ describe('riskyChanges', () => {
         const initial = { ...toSystemForm(settings), enabled_registry_types: ['composer'], shared_package_role: 'operator_maintainer' };
         const current = { ...initial, enabled_registry_types: ['composer', 'npm'], shared_package_role: 'super_admin' };
         expect(riskyChanges(initial, current, label)).toEqual([]);
+    });
+});
+
+describe('hasUncoveredChanges', () => {
+    const initial = toSystemForm(settings);
+
+    it('is false when only the risky sections changed', () => {
+        const current = { ...initial, enabled_registry_types: ['composer', 'npm', 'docker'], shared_package_role: 'operator_maintainer' };
+        expect(hasUncoveredChanges(initial, current)).toBe(false);
+        expect(hasUncoveredChanges(initial, { ...initial, enabled_registry_types: ['composer'] })).toBe(false);
+    });
+
+    it('is true when another card changed besides the risky one', () => {
+        expect(hasUncoveredChanges(initial, { ...initial, enabled_registry_types: ['composer'], registration_enabled: false })).toBe(true);
+        expect(hasUncoveredChanges(initial, { ...initial, shared_package_role: 'operator_maintainer', oci_blob_grace_hours: 1 })).toBe(true);
+    });
+
+    it('is true for an added type or a narrowed role, which no sentence names', () => {
+        const from = { ...initial, enabled_registry_types: ['composer'], shared_package_role: 'operator_maintainer' };
+        expect(hasUncoveredChanges(from, { ...from, enabled_registry_types: ['composer', 'npm'] })).toBe(true);
+        expect(hasUncoveredChanges(from, { ...from, shared_package_role: 'super_admin' })).toBe(true);
     });
 });
 

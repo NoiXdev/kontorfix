@@ -10,6 +10,7 @@ import { computed, ref } from 'vue';
 import RiskyChangesDialog from './partials/RiskyChangesDialog.vue';
 import {
     changedSections,
+    hasUncoveredChanges,
     NO_POLICY,
     riskyChanges,
     SYSTEM_COPY as COPY,
@@ -96,6 +97,7 @@ const moreLinks = [
 const dialogOpen = ref(false);
 // Set when the dialog opens and kept while it closes, so its words do not change under it.
 const dialogSentences = ref<string[]>([]);
+const dialogRest = ref(false);
 
 function send() {
     form.transform(systemPayload).put(route('admin.system.update'), {
@@ -114,6 +116,7 @@ function submit() {
     const sentences = riskyChanges(initial.value, current.value, label);
     if (sentences.length > 0) {
         dialogSentences.value = sentences;
+        dialogRest.value = hasUncoveredChanges(initial.value, current.value);
         dialogOpen.value = true;
 
         return;
@@ -239,7 +242,7 @@ function discard() {
 
                 <SaveBar :state="saveState" :error="COPY.invalid" @discard="discard" />
 
-                <RiskyChangesDialog v-model:open="dialogOpen" :sentences="dialogSentences" :busy="form.processing" @confirm="send" />
+                <RiskyChangesDialog v-model:open="dialogOpen" :sentences="dialogSentences" :rest="dialogRest" :busy="form.processing" @confirm="send" />
             </form>
 
             <section class="flex flex-col gap-3">

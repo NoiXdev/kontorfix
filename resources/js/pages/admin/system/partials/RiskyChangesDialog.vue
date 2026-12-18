@@ -12,6 +12,8 @@ const props = defineProps<{
     open: boolean;
     sentences: string[];
     busy: boolean;
+    // Whether the save also carries changes the sentences do not name (`hasUncoveredChanges`).
+    rest: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -26,7 +28,7 @@ const emit = defineEmits<{
             <ul class="flex list-disc flex-col gap-1.5 ps-5">
                 <li v-for="sentence in props.sentences" :key="sentence" class="min-w-0 [overflow-wrap:break-word]">{{ sentence }}</li>
             </ul>
-            <p class="text-muted-foreground">{{ SYSTEM_COPY.dialog.rest }}</p>
+            <p v-if="props.rest" class="text-muted-foreground">{{ SYSTEM_COPY.dialog.rest }}</p>
         </div>
         <template #footer>
             <Button variant="ghost" :disabled="props.busy" @click="emit('update:open', false)">{{ SYSTEM_COPY.dialog.cancel }}</Button>
