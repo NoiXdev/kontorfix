@@ -25,6 +25,6 @@ export interface OidcFormData {
 // Create.vue and Edit.vue own the Inertia form — each needs `form.processing` and its own
 // `form.post(...)` / `form.put(...)` for its submit button — and `provide` it under this key.
 // Form.vue `inject`s it instead of receiving it as a prop, so writing into its fields
-// (`v-model="form.xxx"`) is never prop mutation: the repo-wide `vue/no-mutating-props` rule stays at its default
-// everywhere, including here.
+// (`v-model="form.xxx"`) is never prop mutation: the repo-wide `vue/no-mutating-props` rule
+// stays at its default everywhere, including here.
 export const oidcFormKey: InjectionKey<InertiaForm<OidcFormData>> = Symbol('oidc-form');

@@ -1,7 +1,9 @@
 /**
  * The words of the OIDC-Provider list (V74, V75, V85, V86, V87): the table, the e-mail trust
- * question in both directions, the secret rotation dialog and the delete question. No brix import
- * here: the page hands these to brix components, and the sentences stay testable on their own.
+ * question in both directions, the secret rotation dialog and the delete question; and of the
+ * create and edit form (V70) with its discovery and the „Eingetragene Endpunkte ersetzen?“ dialog.
+ * No brix import here: the page hands these to brix components, and the sentences stay testable on
+ * their own.
  */
 
 import type { JsonPostResult } from '@/composables/previewTransport';
