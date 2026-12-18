@@ -23,6 +23,8 @@ function clearResult() {
 }
 
 async function addPasskey() {
+    if (registering.value) return;
+
     const refusal = passkeyNameError(name.value);
     if (refusal) {
         added.value = null;
@@ -46,7 +48,9 @@ async function addPasskey() {
     }
 }
 
+// `removing` keeps the last name while the close animation runs; `removeOpen` is what opens the dialog.
 const removing = ref<PasskeyRow | null>(null);
+const removeOpen = ref(false);
 const removeBusy = ref(false);
 
 function confirmRemove() {
@@ -58,13 +62,18 @@ function confirmRemove() {
         onStart: () => (removeBusy.value = true),
         onFinish: () => {
             removeBusy.value = false;
-            removing.value = null;
+            removeOpen.value = false;
         },
     });
 }
 
+function openRemove(p: PasskeyRow) {
+    removing.value = p;
+    removeOpen.value = true;
+}
+
 function setOpen(open: boolean) {
-    if (!open) removing.value = null;
+    if (!open) removeOpen.value = false;
 }
 </script>
 
@@ -105,7 +114,7 @@ function setOpen(open: boolean) {
                             <RelativeTime v-if="passkeyMeta(p).iso" :datetime="passkeyMeta(p).iso as string" />
                         </template>
                         <template #actions>
-                            <Button type="button" variant="secondary" size="sm" @click="removing = p">{{ COPY.remove }}</Button>
+                            <Button type="button" variant="secondary" size="sm" @click="openRemove(p)">{{ COPY.remove }}</Button>
                         </template>
                     </SettingsListItem>
                 </SettingsList>
@@ -113,7 +122,7 @@ function setOpen(open: boolean) {
             </SettingsCard>
 
             <ConfirmDialog
-                :open="removing !== null"
+                :open="removeOpen"
                 tone="danger"
                 :title="COPY.removeDialog.title"
                 :subject="removing?.name"
