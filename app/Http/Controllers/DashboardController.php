@@ -50,11 +50,13 @@ class DashboardController extends Controller
             ->pluck('c', 'sync_status')
             ->all();
 
+        $spansAll = $scope->spansAllOrganizations();
+
         // The failed-jobs queue is instance-wide infrastructure, not per-organization. Only the
         // instance view (a super-admin on all organizations) gets a figure; null = not this
         // viewer's to see, which is different from 0 = nothing failed.
         $failedJobs = null;
-        if ($scope->spansAllOrganizations()) {
+        if ($spansAll) {
             $failedJobs = 0;
             try {
                 $failedJobs = DB::table('failed_jobs')->count();
@@ -78,7 +80,6 @@ class DashboardController extends Controller
             }
         }
 
-        $spansAll = $scope->spansAllOrganizations();
         $scopeNames = $spansAll
             ? []
             : Organization::query()->whereIn('id', $orgIds)->orderBy('name')->pluck('name')->all();

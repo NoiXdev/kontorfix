@@ -83,13 +83,17 @@ it('hides the failed-jobs figure from an org admin', function () {
 
 it('hides it from a super-admin scoped to one customer', function () {
     $super = User::factory()->for(Organization::factory()->create(['is_operator' => true]))->create(['role' => UserRole::Admin]);
-    $customer = Organization::factory()->create();
+    $customer = Organization::factory()->create(['name' => 'Solo GmbH']);
     insertFailedJob();
 
     $this->actingAs($super)->post('/admin/scope', ['organization_id' => $customer->id])->assertRedirect();
 
     $this->actingAs($super)->get('/dashboard')
-        ->assertInertia(fn ($p) => $p->where('stats.failedJobs', null));
+        ->assertInertia(fn ($p) => $p
+            ->where('stats.failedJobs', null)
+            ->where('scope.all', false)
+            ->where('scope.count', 1)
+            ->where('scope.names', ['Solo GmbH']));
 });
 
 it('shows it to a super-admin on all organizations, zero included', function () {
