@@ -2,6 +2,10 @@
 
 namespace App\Support;
 
+use App\Models\Group;
+use App\Models\Organization;
+use App\Models\Package;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Spatie\Activitylog\Models\Activity;
 
@@ -30,14 +34,14 @@ class ActivityPresenter
     /**
      * @return array<string, mixed>
      */
-    public static function present(Activity $a): array
+    public static function present(Activity $a, bool $withLinks = false): array
     {
         /** @var Model|null $subject */
         $subject = $a->subject;
         /** @var Model|null $causer */
         $causer = $a->causer;
 
-        return [
+        $row = [
             'id' => $a->id,
             'log_name' => $a->log_name,
             'event' => $a->event,
@@ -50,6 +54,28 @@ class ActivityPresenter
             'created_at' => $a->created_at?->diffForHumans(),
             'created_at_exact' => $a->created_at?->toDateTimeString(),
         ];
+
+        if ($withLinks) {
+            $row['causer_id'] = $a->causer_id;
+            $row['subject_url'] = self::subjectUrl($subject);
+        }
+
+        return $row;
+    }
+
+    /**
+     * Admin URL of a subject that still loads. A deleted subject, a robot account and
+     * every model without an admin page have none.
+     */
+    private static function subjectUrl(?Model $subject): ?string
+    {
+        return match (true) {
+            $subject instanceof Organization => route('admin.organizations.show', $subject),
+            $subject instanceof Group => route('admin.groups.show', $subject),
+            $subject instanceof Package => route('admin.packages.show', $subject),
+            $subject instanceof User && ! $subject->isRobot() => route('admin.users.edit', $subject),
+            default => null,
+        };
     }
 
     /**

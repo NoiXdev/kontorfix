@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Support\ActivityPresenter;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -35,6 +37,11 @@ class ActivityController extends Controller
     private const PAGE_SIZES = [25, 50, 100];
 
     private const DEFAULT_PAGE_SIZE = 50;
+
+    // Every log name the application writes: the `LogsActivity` models (Group and Domain
+    // share `registry`) plus the two written by hand through `activity('oci')` in
+    // OciSweeper and `activity('retention')` in RetentionRunner.
+    private const LOG_NAMES = ['organization', 'registry', 'package', 'user', 'oci', 'retention'];
 
     /**
      * Global audit log with optional scoping to a subject (org/registry/package) or a
@@ -82,7 +89,7 @@ class ActivityController extends Controller
             )
             ->paginate($perPage)
             ->withQueryString()
-            ->through(fn (Activity $a) => ActivityPresenter::present($a));
+            ->through(fn (Activity $a) => ActivityPresenter::present($a, true));
 
         return Inertia::render('admin/activity/Index', [
             'activities' => $activities,
@@ -99,11 +106,43 @@ class ActivityController extends Controller
                 'direction' => $sorted ? $direction : 'desc',
                 'per_page' => $perPage,
             ],
-            'logNames' => ['organization', 'registry', 'package', 'user'],
+            'logNames' => self::LOG_NAMES,
+            'scope' => $this->scope($subjectType, $subjectId, $causer),
             // The offered sizes come from the same constant the guard above validates
             // against, so the selector cannot offer an option the server would reject.
             'pageSizes' => self::PAGE_SIZES,
         ]);
+    }
+
+    /**
+     * Names what the view is scoped to. Both values are untrusted query-string input, so an
+     * unknown class or a malformed id yields no label rather than an error, and only a
+     * class that is an Eloquent model is ever asked for a row.
+     *
+     * @return array{subject: array{type: string, label: string|null}|null, causer: array{id: string, name: string|null}|null}
+     */
+    private function scope(mixed $subjectType, mixed $subjectId, mixed $causer): array
+    {
+        $subject = null;
+        if (is_string($subjectType) && $subjectType !== '') {
+            $class = $this->qualify($subjectType);
+            $label = null;
+
+            if (is_string($subjectId) && Str::isUuid($subjectId)
+                && class_exists($class) && is_subclass_of($class, Model::class)) {
+                $model = $class::query()->find($subjectId);
+                $label = $model?->getAttribute('name') ?? $model?->getKey();
+            }
+
+            $subject = ['type' => class_basename($class), 'label' => $label];
+        }
+
+        $person = null;
+        if (is_string($causer) && Str::isUuid($causer)) {
+            $person = ['id' => $causer, 'name' => User::find($causer)?->name];
+        }
+
+        return ['subject' => $subject, 'causer' => $person];
     }
 
     private function qualify(string $short): string

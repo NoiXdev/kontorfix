@@ -1,0 +1,97 @@
+<?php
+
+use App\Enums\UserRole;
+use App\Models\Domain;
+use App\Models\Group;
+use App\Models\Organization;
+use App\Models\Package;
+use App\Models\User;
+use App\Support\ActivityPresenter;
+use Spatie\Activitylog\Models\Activity;
+
+function scopeAdmin(): User
+{
+    return User::factory()->for(Organization::factory()->create(['is_operator' => true]))->create(['role' => UserRole::Admin]);
+}
+
+it('offers every written log name', function () {
+    $names = $this->actingAs(scopeAdmin())->get('/admin/activity')->viewData('page')['props']['logNames'];
+
+    foreach ([Organization::class, Group::class, Domain::class, Package::class, User::class] as $class) {
+        expect($names)->toContain((new $class)->getActivitylogOptions()->logName);
+    }
+    expect($names)->toContain('oci')->toContain('retention')
+        ->and($names)->toBe(array_values(array_unique($names)));
+});
+
+it('names the subject of a scoped view', function () {
+    $org = Organization::factory()->create(['name' => 'Alpha']);
+
+    $this->actingAs(scopeAdmin())->get('/admin/activity?subject_type=Organization&subject_id='.$org->id)
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('scope.subject', ['type' => 'Organization', 'label' => 'Alpha'])
+            ->where('scope.causer', null));
+});
+
+it('names the person of a scoped view', function () {
+    $user = User::factory()->create(['name' => 'Jane Doe']);
+
+    $this->actingAs(scopeAdmin())->get('/admin/activity?causer='.$user->id)
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('scope.causer', ['id' => $user->id, 'name' => 'Jane Doe'])
+            ->where('scope.subject', null));
+});
+
+it('survives an unknown type and a malformed id', function () {
+    $admin = scopeAdmin();
+
+    $this->actingAs($admin)->get('/admin/activity?subject_type=Nope&subject_id=x')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('scope.subject', ['type' => 'Nope', 'label' => null]));
+
+    $this->actingAs($admin)->get('/admin/activity?subject_type=Nope&subject_id='.fake()->uuid())
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('scope.subject.label', null));
+
+    $this->actingAs($admin)->get('/admin/activity?causer=x')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('scope.causer', null));
+});
+
+it('links an existing subject and its causer', function () {
+    $admin = scopeAdmin();
+    $org = Organization::factory()->create();
+    $this->actingAs($admin);
+    $org->update(['name' => 'Renamed']);
+
+    $this->get('/admin/activity')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('activities.data.0.causer_id', $admin->id)
+            ->where('activities.data.0.subject_url', fn ($url) => str_ends_with($url, '/admin/organizations/'.$org->id)));
+});
+
+it('does not link a deleted subject or a robot', function () {
+    $admin = scopeAdmin();
+    $this->actingAs($admin);
+
+    $user = User::factory()->create();
+    $user->update(['name' => 'Changed']);
+    $user->delete();
+    $robot = User::factory()->robot()->create();
+    $robot->update(['name' => 'Bot']);
+
+    $rows = Activity::query()->where('subject_type', User::class)
+        ->whereIn('subject_id', [$user->getKey(), $robot->getKey()])->get();
+    expect($rows)->not->toBeEmpty();
+
+    foreach ($rows as $a) {
+        expect(ActivityPresenter::present($a->fresh(), true)['subject_url'])->toBeNull();
+    }
+});
+
+it('keeps links off the per-subject timelines', function () {
+    $org = Organization::factory()->create();
+
+    expect(ActivityPresenter::recentFor($org)[0])->not->toHaveKey('subject_url')->not->toHaveKey('causer_id');
+});
