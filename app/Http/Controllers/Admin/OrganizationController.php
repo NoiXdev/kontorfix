@@ -265,8 +265,9 @@ class OrganizationController extends Controller
 
     public function attachMember(Request $request, Organization $organization): RedirectResponse
     {
+        // People only (V71): a robot's reach is set on the robots page, never as a member here.
         $data = $request->validate([
-            'user_id' => ['required', 'uuid', 'exists:users,id'],
+            'user_id' => ['required', 'uuid', Rule::exists('users', 'id')->where('account_type', AccountType::Human->value)],
             'role' => ['nullable', Rule::enum(UserRole::class)],
         ]);
 
@@ -303,6 +304,7 @@ class OrganizationController extends Controller
      */
     public function updateMember(UpdateMembershipRoleRequest $request, Organization $organization, User $user): RedirectResponse
     {
+        abort_if($user->isRobot(), 404);
         abort_unless($organization->members()->whereKey($user->id)->exists(), 404);
 
         $role = UserRole::from($request->validated('role'));

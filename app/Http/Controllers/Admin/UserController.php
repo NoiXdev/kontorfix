@@ -167,6 +167,9 @@ class UserController extends Controller
 
     public function attachOrganization(Request $request, User $user): RedirectResponse
     {
+        // People only (V71), like edit, update and invite: a robot's reach is set on its own page.
+        abort_if($user->isRobot(), 404);
+
         $data = $request->validate([
             'organization_id' => ['required', 'uuid', 'exists:organizations,id'],
             'role' => ['nullable', Rule::enum(UserRole::class)],
@@ -195,6 +198,7 @@ class UserController extends Controller
      */
     public function updateOrganization(UpdateMembershipRoleRequest $request, User $user, Organization $organization): RedirectResponse
     {
+        abort_if($user->isRobot(), 404);
         abort_unless($user->organizations()->whereKey($organization->id)->exists(), 404);
 
         $role = UserRole::from($request->validated('role'));
@@ -205,6 +209,8 @@ class UserController extends Controller
 
     public function detachOrganization(User $user, Organization $organization): RedirectResponse
     {
+        abort_if($user->isRobot(), 404);
+
         $user->organizations()->detach($organization->id);
 
         // Personal tokens for an organization the user has left are dead credentials.
