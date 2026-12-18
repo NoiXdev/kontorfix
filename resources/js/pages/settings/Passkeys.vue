@@ -85,9 +85,10 @@ function setOpen(open: boolean) {
             <SettingsCard :title="COPY.card" :description="COPY.lead">
                 <SettingsRow v-if="supported" id="passkey-name" :label="COPY.add.label" :hint="COPY.add.hint" :error="error ?? undefined">
                     <template #default="{ attrs }">
-                        <div class="flex min-w-0 flex-1 gap-2">
+                        <div class="flex min-w-0 flex-1 flex-wrap gap-2">
                             <Input
                                 v-bind="attrs"
+                                class="min-w-48 flex-1"
                                 v-model="name"
                                 :placeholder="COPY.add.placeholder"
                                 autocomplete="off"
