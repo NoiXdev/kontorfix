@@ -77,7 +77,7 @@ const headColumns: DataTableColumn[] = columns.map((column) => ({
     key: column.key,
     label: column.label,
     sortable: column.sortable !== false,
-    ...(WRAPPING.has(column.key) ? { cellClass: 'whitespace-normal [overflow-wrap:anywhere]' } : {}),
+    ...(WRAPPING.has(column.key) ? { cellClass: 'whitespace-normal [overflow-wrap:break-word]' } : {}),
 }));
 
 const sort = computed<TableSort>(() => (table.sortKey.value === null ? null : { column: table.sortKey.value, direction: table.sortDirection.value }));
@@ -238,7 +238,7 @@ const legacyRows = computed(() =>
                         <template v-for="entry in legacyRows" :key="entry.provider">
                             <span>{{ entry.label }}</span>
                             <span class="inline-flex min-w-0 items-center gap-1">
-                                <span class="font-mono text-xs [overflow-wrap:anywhere]">{{ entry.url }}</span>
+                                <span class="min-w-0 font-mono text-xs [overflow-wrap:break-word]">{{ entry.url }}</span>
                                 <CopyButton :value="entry.url" :label="INCOMING_COPY.legacyCopyLabel(entry.label)" size="xs" />
                             </span>
                         </template>

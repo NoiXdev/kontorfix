@@ -90,7 +90,7 @@ const headColumns: DataTableColumn[] = columns.map((column) => ({
     key: column.key,
     label: column.label,
     sortable: column.sortable !== false,
-    ...(WRAPPING.has(column.key) ? { cellClass: 'whitespace-normal [overflow-wrap:anywhere]' } : {}),
+    ...(WRAPPING.has(column.key) ? { cellClass: 'whitespace-normal [overflow-wrap:break-word]' } : {}),
 }));
 
 const sort = computed<TableSort>(() => (table.sortKey.value === null ? null : { column: table.sortKey.value, direction: table.sortDirection.value }));
