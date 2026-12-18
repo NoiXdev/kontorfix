@@ -60,3 +60,15 @@ it('forbids members', function () {
     $this->actingAs(User::factory()->create(['role' => UserRole::Member]))
         ->get('/admin/webhooks')->assertForbidden();
 });
+
+it('does not flash the signing secret into the old input when the save fails', function () {
+    $this->actingAs(User::factory()->operator()->create(['role' => UserRole::Admin]))
+        ->from('/admin/webhooks')
+        ->post('/admin/webhooks', [
+            'url' => 'not-a-url',
+            'secret' => 'topsecret',
+            'events' => ['package.synced'],
+        ])->assertRedirect('/admin/webhooks')->assertSessionHasErrors('url');
+
+    expect(session('_old_input'))->toHaveKey('events')->not->toHaveKey('secret');
+});

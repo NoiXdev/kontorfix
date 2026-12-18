@@ -234,3 +234,19 @@ it('does not create a mail settings row just to answer whether it can deliver', 
 
     expect(MailSetting::query()->count())->toBe(0);
 });
+
+it('does not flash the smtp password or the postal key into the old input when the save fails', function () {
+    // A raw credential has no business in the sessions table (bootstrap/app.php dontFlash).
+    $this->actingAs(mailAdmin())->from('/admin/mail')->put('/admin/mail', [
+        'mailer' => 'smtp', 'from_name' => 'Acme', 'smtp_port' => 587, 'smtp_password' => 'sup3rs3cret',
+    ])->assertRedirect('/admin/mail')->assertSessionHasErrors('smtp_host');
+
+    // `from_name` is flashed, so the old input exists and the missing secret is not vacuous.
+    expect(session('_old_input'))->toHaveKey('from_name', 'Acme')->not->toHaveKey('smtp_password');
+
+    $this->actingAs(mailAdmin())->from('/admin/mail')->put('/admin/mail', [
+        'mailer' => 'postal', 'from_name' => 'Acme', 'postal_domain' => 'not-a-url', 'postal_key' => 'p0stal-key',
+    ])->assertRedirect('/admin/mail')->assertSessionHasErrors('postal_domain');
+
+    expect(session('_old_input'))->toHaveKey('from_name', 'Acme')->not->toHaveKey('postal_key');
+});

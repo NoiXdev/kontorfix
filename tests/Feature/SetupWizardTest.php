@@ -339,3 +339,33 @@ it('renders the locked wizard with the same props', function () {
         ->has('defaults')
         ->has('registryUrlTemplate'));
 });
+
+it('does not flash the wizard credentials into the old input when validation fails', function () {
+    $this->from('/setup')->post('/setup', setupPayload([
+        'admin_email' => 'not-an-email',
+        'mailer' => 'smtp',
+        'smtp_host' => 'smtp.acme.test',
+        'smtp_port' => 587,
+        'smtp_password' => 'smtp-secret',
+        'storage_driver' => 's3',
+        'storage_key' => 'AKIA',
+        'storage_secret' => 's3cret',
+        'storage_region' => 'eu-central-1',
+        'storage_bucket' => 'artifacts',
+    ]))->assertRedirect('/setup')->assertSessionHasErrors('admin_email');
+
+    expect(session('_old_input'))->toHaveKey('admin_name', 'Ada Admin')
+        ->not->toHaveKey('admin_password')
+        ->not->toHaveKey('admin_password_confirmation')
+        ->not->toHaveKey('smtp_password')
+        ->not->toHaveKey('storage_secret');
+
+    $this->from('/setup')->post('/setup', setupPayload([
+        'admin_email' => 'not-an-email',
+        'mailer' => 'postal',
+        'postal_domain' => 'https://postal.example.com',
+        'postal_key' => 'postal-secret',
+    ]))->assertSessionHasErrors('admin_email');
+
+    expect(session('_old_input'))->toHaveKey('admin_name', 'Ada Admin')->not->toHaveKey('postal_key');
+});

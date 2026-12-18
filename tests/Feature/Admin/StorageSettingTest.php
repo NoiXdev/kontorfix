@@ -38,3 +38,12 @@ it('runs a connection test for the local driver', function () {
     $this->actingAs($this->admin)->postJson('/admin/storage/test', ['driver' => 'local'])
         ->assertOk()->assertJsonPath('ok', true);
 });
+
+it('does not flash the storage secret into the old input when the save fails', function () {
+    $this->actingAs($this->admin)->from('/admin/storage')->put('/admin/storage', [
+        'driver' => 's3', 'key' => 'AKIA', 'region' => 'eu', 'bucket' => 'kontorfix',
+        'endpoint' => 'not-a-url', 'secret' => 's3-secret',
+    ])->assertRedirect('/admin/storage')->assertSessionHasErrors('endpoint');
+
+    expect(session('_old_input'))->toHaveKey('bucket', 'kontorfix')->not->toHaveKey('secret');
+});

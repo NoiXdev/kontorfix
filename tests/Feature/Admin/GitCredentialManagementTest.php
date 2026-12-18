@@ -125,3 +125,13 @@ it('forbids assigning a foreign-org credential to a package', function () {
         'group_ids' => [homeRegistryId($admin)],
     ])->assertForbidden();
 });
+
+it('does not flash the token into the old input when the save fails', function () {
+    $org = Organization::factory()->create();
+
+    $this->actingAs(credAdmin($org))->from('/admin/git-credentials/create')->post('/admin/git-credentials', [
+        'name' => 'GH Deploy', 'organization_id' => $org->id, 'provider' => 'not-a-provider', 'token' => 'ghp_secret',
+    ])->assertRedirect('/admin/git-credentials/create')->assertSessionHasErrors('provider');
+
+    expect(session('_old_input'))->toHaveKey('name', 'GH Deploy')->not->toHaveKey('token');
+});

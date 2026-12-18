@@ -157,19 +157,29 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        // `url`/`repository_url` can carry an inline Basic-auth credential (see
-        // CredentialUrl). UpdateUpstreamRequest::prepareForValidation() and
-        // PackageController::update() resolve a redacted echo back to the raw stored URL
-        // before validation runs, so that a *failed* save's ...->withInput() redirect does
-        // not see the redaction marker in $request->input() — but that same raw value is
-        // what Handler::invalid() would otherwise flash into `_old_input` in the sessions
-        // table. `auth_token` (MirrorSourceRequest) and `repository_token` (git-sourced
-        // packages) are plain secrets with no redaction step at all, so a failed validation
-        // on either form flashes the raw value the same way, and so does `client_secret` on
-        // the OIDC provider forms (create, edit and secret rotation). Nothing renders old()
-        // for any of these fields today, so this is not a live disclosure, but a raw
-        // credential has no business sitting in secondary storage until the session expires.
-        $exceptions->dontFlash(['url', 'repository_url', 'auth_token', 'repository_token', 'client_secret']);
+        // Keeps stored credentials out of `_old_input` (sessions table) when a validation
+        // failure redirects back with withInput(). Laravel's own default (password,
+        // password_confirmation, current_password) stays in force; this list adds:
+        //  - `url`/`repository_url` can carry an inline Basic-auth credential (see
+        //    CredentialUrl). UpdateUpstreamRequest::prepareForValidation() and
+        //    PackageController::update() resolve a redacted echo back to the raw stored URL
+        //    before validation runs, so that a *failed* save's ...->withInput() redirect does
+        //    not see the redaction marker in $request->input() — but that same raw value is
+        //    what Handler::invalid() would otherwise flash.
+        //  - `auth_token` (mirror sources), `repository_token` (git-sourced packages),
+        //    `token` (git credentials), `secret` (storage disk, outgoing webhooks) and
+        //    `client_secret` (OIDC providers) are plain secrets with no redaction step.
+        //  - `smtp_password` and `postal_key` (mail settings, also the setup wizard) plus the
+        //    wizard's `storage_secret`, `admin_password` and `admin_password_confirmation`
+        //    (the defaults only know the bare `password` names).
+        // Nothing renders old() for any of these fields today, so this is not a live
+        // disclosure, but a raw credential has no business sitting in secondary storage
+        // until the session expires.
+        $exceptions->dontFlash([
+            'url', 'repository_url', 'auth_token', 'repository_token', 'client_secret',
+            'token', 'secret', 'smtp_password', 'postal_key', 'storage_secret',
+            'admin_password', 'admin_password_confirmation',
+        ]);
 
         // A broken/slow upstream is a gateway error, not a 500 on our part.
         // UpstreamException is thrown in the registry proxy AND in the mirror import
