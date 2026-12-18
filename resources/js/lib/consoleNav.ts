@@ -85,7 +85,7 @@ export function consoleNav(can: Can, portalHome: string): NavNode[] {
                 { label: 'Kunden', to: '/admin/organizations', icon: Building2 },
                 { label: 'Nutzer', to: '/admin/users', icon: Users },
                 { label: 'Robots', to: '/admin/robots', icon: Bot },
-                { label: 'OIDC / SSO', to: '/admin/oidc', icon: Fingerprint },
+                { label: 'OIDC-Provider', to: '/admin/oidc', icon: Fingerprint },
             ],
         });
 

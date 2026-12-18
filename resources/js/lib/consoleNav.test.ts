@@ -51,6 +51,16 @@ describe('consoleNav', () => {
         expect(entry(leaves(nav), 'Allgemein')).toMatchObject({ to: '/admin/system' });
     });
 
+    it('gives the super user the Verwaltung section with one name per thing (V89)', () => {
+        const nav = consoleNav({ console: true, super: true }, '/portal');
+        expect(labelsIn(nav, 'Verwaltung')).toEqual(['Kunden', 'Nutzer', 'Robots', 'OIDC-Provider']);
+        expect(navCurrent(nav, '/admin/oidc/abc/edit')).toBe('/admin/oidc');
+    });
+
+    it('shows no Verwaltung section to an organization admin', () => {
+        expect(titles(consoleNav({ console: true, super: false }, '/portal'))).not.toContain('Verwaltung');
+    });
+
     it('links the portal entry to the given home', () => {
         expect(entry(consoleNav({ console: true, super: false }, '/portal'), 'Kundenportal')).toMatchObject({ to: '/portal' });
     });
