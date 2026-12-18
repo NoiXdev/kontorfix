@@ -27,7 +27,9 @@ interface OrganizationRow {
     name: string;
     slug: string;
     is_operator: boolean;
+    /** People only (V71); robots are counted apart and live on the robots page. */
     users_count: number;
+    robots_count: number;
     groups_count: number;
 }
 

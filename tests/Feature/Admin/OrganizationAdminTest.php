@@ -23,6 +23,22 @@ it('lists organizations with counts', function () {
             ->where('organizations', fn (Collection $orgs) => $orgs->firstWhere('name', 'Kadenz GmbH')['users_count'] === 1));
 });
 
+it('counts a customer\'s robots apart from its people on the list', function () {
+    // V71: users_count counts people only, so a robot-only customer does not read „Nutzer 1“;
+    // robots_count lets the list lock the delete button for it.
+    $cust = Organization::factory()->create(['name' => 'Kadenz GmbH']);
+    User::factory()->robot()->for($cust)->create();
+
+    $this->actingAs($this->admin)->get('/admin/organizations')
+        ->assertOk()
+        ->assertInertia(fn ($p) => $p->component('admin/organizations/Index')
+            ->where('organizations', function (Collection $orgs) {
+                $row = $orgs->firstWhere('name', 'Kadenz GmbH');
+
+                return $row['users_count'] === 0 && $row['robots_count'] === 1;
+            }));
+});
+
 it('forbids maintainers', function () {
     $m = User::factory()->for(Organization::factory())->create(['role' => UserRole::Maintainer]);
     $this->actingAs($m)->get('/admin/organizations')->assertForbidden();

@@ -39,16 +39,17 @@ import {
 
 describe('canDelete', () => {
     it('refuses an operator, however empty', () => {
-        expect(canDelete({ is_operator: true, users_count: 0, groups_count: 0 })).toBe(false);
+        expect(canDelete({ is_operator: true, users_count: 0, robots_count: 0, groups_count: 0 })).toBe(false);
     });
 
-    it('refuses a customer that still has users or registries', () => {
-        expect(canDelete({ is_operator: false, users_count: 1, groups_count: 0 })).toBe(false);
-        expect(canDelete({ is_operator: false, users_count: 0, groups_count: 2 })).toBe(false);
+    it('refuses a customer that still has users, robots or registries', () => {
+        expect(canDelete({ is_operator: false, users_count: 1, robots_count: 0, groups_count: 0 })).toBe(false);
+        expect(canDelete({ is_operator: false, users_count: 0, robots_count: 1, groups_count: 0 })).toBe(false);
+        expect(canDelete({ is_operator: false, users_count: 0, robots_count: 0, groups_count: 2 })).toBe(false);
     });
 
     it('allows an empty customer', () => {
-        expect(canDelete({ is_operator: false, users_count: 0, groups_count: 0 })).toBe(true);
+        expect(canDelete({ is_operator: false, users_count: 0, robots_count: 0, groups_count: 0 })).toBe(true);
     });
 });
 
@@ -58,7 +59,7 @@ describe('deleteOrganizationDialog', () => {
             title: 'Kunde wirklich löschen?',
             subject: 'Lemke, Corkery and Graham',
             description:
-                'lemke-corkery. Löschen geht nur, solange der Kunde keine Registries, Nutzer und Pakete hat. Es lässt sich nicht rückgängig machen.',
+                'lemke-corkery. Löschen geht nur, solange der Kunde keine Registries, Nutzer, Robots und Pakete hat. Es lässt sich nicht rückgängig machen.',
             confirmLabel: 'Löschen',
             cancelLabel: 'Abbrechen',
         });
@@ -82,7 +83,7 @@ describe('copy', () => {
         expect(INDEX_COPY.deleteLabel('Kadenz GmbH')).toBe('Kunde Kadenz GmbH löschen');
         expect(INDEX_COPY.empty).toBe('Noch keine Kunden angelegt.');
         expect(INDEX_COPY.filteredEmpty).toBe('Keine Treffer für diese Filter.');
-        expect(DELETE_LOCKED).toBe('Erst Registries und Nutzer entfernen.');
+        expect(DELETE_LOCKED).toBe('Erst Registries, Nutzer und Robots entfernen.');
         expect(TYPE_LABELS).toEqual({ operator: 'Betreiber', customer: 'Kunde' });
         expect(DELETE_ORGANIZATION_FAILED).toBe('Der Kunde konnte nicht gelöscht werden.');
     });

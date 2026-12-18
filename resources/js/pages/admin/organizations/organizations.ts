@@ -21,8 +21,8 @@ export const INDEX_COPY = {
     deleteLabel: (name: string): string => `Kunde ${name} löschen`,
 } as const;
 
-/** Why the delete button is off while a customer still has registries or users. */
-export const DELETE_LOCKED = 'Erst Registries und Nutzer entfernen.';
+/** Why the delete button is off while a customer still has registries, users or robots (plan copy). */
+export const DELETE_LOCKED = 'Erst Registries, Nutzer und Robots entfernen.';
 
 export const TYPE_LABELS = { operator: 'Betreiber', customer: 'Kunde' } as const;
 
@@ -38,8 +38,8 @@ export function customerCountLabel(shown: number, total: number): string {
  * Whether the delete button is on. The server decides in the end (it also counts packages, which
  * the list does not); this only spares the operator the obvious refusals.
  */
-export function canDelete(row: { is_operator: boolean; users_count: number; groups_count: number }): boolean {
-    return !row.is_operator && row.users_count === 0 && row.groups_count === 0;
+export function canDelete(row: { is_operator: boolean; users_count: number; robots_count: number; groups_count: number }): boolean {
+    return !row.is_operator && row.users_count === 0 && row.robots_count === 0 && row.groups_count === 0;
 }
 
 /**
@@ -56,7 +56,7 @@ export function deleteOrganizationDialog(target: { name: string; slug: string })
     return {
         title: 'Kunde wirklich löschen?',
         subject: target.name,
-        description: `${target.slug}. Löschen geht nur, solange der Kunde keine Registries, Nutzer und Pakete hat. Es lässt sich nicht rückgängig machen.`,
+        description: `${target.slug}. Löschen geht nur, solange der Kunde keine Registries, Nutzer, Robots und Pakete hat. Es lässt sich nicht rückgängig machen.`,
         confirmLabel: 'Löschen',
         cancelLabel: 'Abbrechen',
     };

@@ -35,13 +35,21 @@ class OrganizationController extends Controller
     public function index(): Response
     {
         return Inertia::render('admin/organizations/Index', [
-            'organizations' => Organization::withCount(['users', 'groups'])->orderBy('name')->get()
+            // People and robots apart (V71): the customer page shows people only, so a robot
+            // counted as „Nutzer“ here would point the operator at someone who is nowhere there.
+            'organizations' => Organization::withCount([
+                'users as users_count' => fn ($query) => $query->humans(),
+                'users as robots_count' => fn ($query) => $query->where('account_type', AccountType::Robot),
+                'groups',
+            ])->orderBy('name')->get()
                 ->map(fn (Organization $org) => [
                     'id' => $org->id,
                     'name' => $org->name,
                     'slug' => $org->slug,
                     'is_operator' => $org->is_operator,
                     'users_count' => $org->users_count,
+                    // An aliased count Larastan cannot see as a property.
+                    'robots_count' => $org->getAttribute('robots_count'),
                     'groups_count' => $org->groups_count,
                 ]),
         ]);
@@ -321,8 +329,8 @@ class OrganizationController extends Controller
 
     /**
      * Why this organization cannot be deleted, or null when it can. The sentence names what
-     * is left (V75), in the order Registries, Nutzer, Pakete, so the operator knows what to
-     * remove first.
+     * is left (V75), in the order Registries, Nutzer, Robots, Pakete, so the operator knows what
+     * to remove first. People and robots are counted apart (V71): robots live on their own page.
      */
     private function deletionRefusal(Organization $organization): ?string
     {
@@ -332,7 +340,8 @@ class OrganizationController extends Controller
 
         $parts = array_values(array_filter([
             $this->countPhrase($organization->groups()->count(), 'Registry', 'Registries'),
-            $this->countPhrase($organization->users()->count(), 'Nutzer', 'Nutzer'),
+            $this->countPhrase($organization->users()->humans()->count(), 'Nutzer', 'Nutzer'),
+            $this->countPhrase($organization->users()->where('account_type', AccountType::Robot)->count(), 'Robot', 'Robots'),
             $this->countPhrase($organization->packages()->count(), 'Paket', 'Pakete'),
         ]));
 
