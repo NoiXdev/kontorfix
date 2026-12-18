@@ -3,7 +3,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { Button, PageHeader } from '@noix-dev/brix-vue';
-import { provide } from 'vue';
+import { computed, provide } from 'vue';
 import Form from './Form.vue';
 import { FORM_COPY } from './oidc';
 import { oidcFormKey, type OidcFormData } from './oidcForm';
@@ -38,11 +38,12 @@ const props = defineProps<{
     redirectUriTemplate: string;
 }>();
 
-// The crumb names the provider (V70).
-const breadcrumbs: BreadcrumbItem[] = [
+// The crumb names the provider (V70). Computed, because a save comes back to this page: a renamed
+// provider must not keep its old name in the crumb until a reload.
+const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: FORM_COPY.crumbs.index, href: route('admin.oidc.index') },
     { title: props.provider.name, href: route('admin.oidc.edit', props.provider.id) },
-];
+]);
 
 // The stored secret never reaches the page: the field starts empty, and empty keeps it.
 const form = useForm<OidcFormData>({
