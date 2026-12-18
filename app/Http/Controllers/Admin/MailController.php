@@ -14,11 +14,13 @@ use Inertia\Response;
 
 class MailController extends Controller
 {
-    public function show(): Response
+    public function show(MailManager $manager): Response
     {
         $s = MailSetting::current();
 
         return Inertia::render('admin/mail/Index', [
+            // Whether the stored transport puts mail in front of a recipient (false for `log`).
+            'delivers' => $manager->canDeliver(),
             'settings' => [
                 'mailer' => $s->mailer,
                 'from_address' => $s->from_address,

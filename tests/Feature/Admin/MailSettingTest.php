@@ -250,3 +250,17 @@ it('does not flash the smtp password or the postal key into the old input when t
 
     expect(session('_old_input'))->toHaveKey('from_name', 'Acme')->not->toHaveKey('postal_key');
 });
+
+it('says whether mail leaves the server', function () {
+    MailSetting::current()->update(['mailer' => 'log']);
+
+    $this->actingAs(mailAdmin())->get('/admin/mail')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('delivers', false));
+
+    MailSetting::current()->update(['mailer' => 'smtp', 'smtp_host' => 'smtp.acme.test']);
+
+    $this->actingAs(mailAdmin())->get('/admin/mail')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('delivers', true));
+});

@@ -28,7 +28,7 @@ it('updates to s3 and keeps the existing secret when left blank', function () {
     $this->actingAs($this->admin)->put('/admin/storage', [
         'driver' => 's3', 'key' => 'AKIA', 'region' => 'eu', 'bucket' => 'kontorfix',
         'endpoint' => 'https://minio.test', 'use_path_style' => true,
-    ])->assertRedirect();
+    ])->assertRedirect()->assertSessionHas('success', 'Speicher-Einstellungen gespeichert.');
 
     $s = StorageSetting::current();
     expect($s->bucket)->toBe('kontorfix')->and($s->secret)->toBe('keep-me');

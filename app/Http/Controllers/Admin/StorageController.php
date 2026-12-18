@@ -43,7 +43,7 @@ class StorageController extends Controller
 
         StorageSetting::current()->update($data);
 
-        return back()->with('success', 'Storage-Einstellungen gespeichert.');
+        return back()->with('success', 'Speicher-Einstellungen gespeichert.');
     }
 
     public function test(UpdateStorageSettingRequest $request, StorageManager $manager): JsonResponse
