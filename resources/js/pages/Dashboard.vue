@@ -2,6 +2,7 @@
 import TypeBadge from '@/components/kontorfix/TypeBadge.vue';
 import { useOperatorChannel } from '@/composables/useOperatorChannel';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { formatDateTime } from '@/lib/dates';
 import { createDebouncedReload } from '@/lib/debouncedReload';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/vue3';
@@ -13,6 +14,7 @@ import {
     DASHBOARD_COPY,
     failedHeader,
     scopeLine,
+    showEmptyDashboard,
     showJobsTile,
     subCount,
     syncSegments,
@@ -75,6 +77,11 @@ const syncDot: Record<string, string> = {
     pending: 'bg-muted-foreground',
     failed: 'bg-destructive',
 };
+
+/** Tooltip time in the viewer's zone; the server sends ISO-8601 with its offset. */
+function exact(iso: string | null): string | undefined {
+    return iso ? formatDateTime(iso, { seconds: true }) : undefined;
+}
 
 function dotFor(status: string): string {
     return syncDot[status] ?? 'bg-muted-foreground';
@@ -159,7 +166,7 @@ onBeforeUnmount(() => reload.cancel());
                                     <span
                                         v-if="p.synced_at"
                                         class="ml-auto shrink-0 text-xs text-muted-foreground"
-                                        :title="p.synced_at_exact ?? undefined"
+                                        :title="exact(p.synced_at_exact)"
                                     >
                                         {{ p.synced_at }}
                                     </span>
@@ -172,7 +179,7 @@ onBeforeUnmount(() => reload.cancel());
                 </CardContent>
             </Card>
 
-            <div v-if="recent.length > 0" class="grid items-start gap-4 lg:grid-cols-2">
+            <div v-if="!showEmptyDashboard(stats.packages)" class="grid items-start gap-4 lg:grid-cols-2">
                 <Card>
                     <CardHeader>
                         <CardTitle as="h2">{{ copy.syncStatus }}</CardTitle>
@@ -188,12 +195,13 @@ onBeforeUnmount(() => reload.cancel());
                         <CardTitle as="h2">{{ copy.recent }}</CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <ul class="flex flex-col gap-1">
+                        <p v-if="recent.length === 0" class="text-sm text-muted-foreground">{{ copy.noRecent }}</p>
+                        <ul v-else class="flex flex-col gap-1">
                             <li v-for="r in recent" :key="r.id" class="flex min-w-0 items-center gap-2 px-2 py-2">
                                 <span aria-hidden="true" class="size-2 shrink-0 rounded-full" :class="dotFor(r.status)" />
                                 <span class="min-w-0 truncate font-mono text-sm">{{ r.name }}</span>
                                 <TypeBadge :type="r.type" class="ml-auto shrink-0" />
-                                <span class="shrink-0 text-xs text-muted-foreground" :title="r.synced_at_exact ?? undefined">{{ r.synced_at }}</span>
+                                <span class="shrink-0 text-xs text-muted-foreground" :title="exact(r.synced_at_exact)">{{ r.synced_at }}</span>
                             </li>
                         </ul>
                     </CardContent>

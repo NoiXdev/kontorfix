@@ -91,3 +91,8 @@ export function syncSummary(versions: number, packages: number): string {
 
     return `${nf.format(versions)} Versionen über ${nf.format(packages)} Pakete`;
 }
+
+/** The page collapses to one empty state only when there is no package at all. */
+export function showEmptyDashboard(packages: number): boolean {
+    return packages === 0;
+}

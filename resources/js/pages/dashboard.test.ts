@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { allFailedLink, failedHeader, scopeLine, showJobsTile, subCount, syncSegments, syncSummary, typeBreakdown } from './dashboard';
+import { allFailedLink, failedHeader, scopeLine, showEmptyDashboard, showJobsTile, subCount, syncSegments, syncSummary, typeBreakdown } from './dashboard';
 
 describe('scopeLine', () => {
     it('names the whole instance with the customer count', () => {
@@ -66,5 +66,12 @@ describe('syncSegments', () => {
 describe('syncSummary', () => {
     it('formats numbers the German way', () => {
         expect(syncSummary(12345, 412)).toBe('12.345 Versionen über 412 Pakete');
+    });
+});
+
+describe('showEmptyDashboard', () => {
+    it('collapses only when no package exists, not when none has synced yet', () => {
+        expect(showEmptyDashboard(0)).toBe(true);
+        expect(showEmptyDashboard(3)).toBe(false);
     });
 });
