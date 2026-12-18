@@ -21,7 +21,7 @@ import {
     type DataTableColumn,
     type TableSort,
 } from '@noix-dev/brix-vue';
-import { ChevronDown, ChevronRight, KeyRound, Plus, Trash2 } from 'lucide-vue-next';
+import { ChevronDown, ChevronRight, KeyRound, Plus, ShieldCheck, Trash2 } from 'lucide-vue-next';
 import { computed, nextTick, onMounted, provide, ref, watch } from 'vue';
 import CreateRobotCard from './partials/CreateRobotCard.vue';
 import DeleteRobotDialog from './partials/DeleteRobotDialog.vue';
@@ -280,7 +280,9 @@ function askDelete(robot: RobotRow) {
                     </template>
                     <template #cell:role="{ row }">{{ roleLabel(row.role) }}</template>
                     <template #cell:is_super_admin="{ row }">
-                        <Badge v-if="row.is_super_admin" tone="info">{{ INDEX_COPY.global }}</Badge>
+                        <Badge v-if="row.is_super_admin" tone="info">
+                            <ShieldCheck class="size-3" aria-hidden="true" />{{ INDEX_COPY.global }}
+                        </Badge>
                         <span v-else class="text-muted-foreground">{{ INDEX_COPY.organization }}</span>
                     </template>
                     <template #cell:organization="{ row }">{{ row.organization ?? '—' }}</template>
