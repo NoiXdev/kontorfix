@@ -6,6 +6,7 @@ use App\Models\Group;
 use App\Models\Organization;
 use App\Models\Package;
 use App\Models\User;
+use App\Services\Scope\OrgScope;
 use Illuminate\Database\Eloquent\Model;
 use Spatie\Activitylog\Models\Activity;
 
@@ -67,14 +68,24 @@ class ActivityPresenter
 
     /**
      * Admin URL of a subject that still loads. A deleted subject, a robot account and
-     * every model without an admin page have none.
+     * every model without an admin page have none. The activity page is not scope-filtered, so
+     * a group or package of an organization outside the active scope gets no link either (its
+     * page would answer 403).
      */
     private static function subjectUrl(?Model $subject): ?string
     {
+        $inScope = static function (Model $m): bool {
+            $scope = app(OrgScope::class);
+            $organizationId = $m->getAttribute('organization_id');
+
+            // A package not yet attached to an organization is reachable only in the "all" scope.
+            return $organizationId === null ? $scope->spansAllOrganizations() : $scope->administersInScope($organizationId);
+        };
+
         return match (true) {
             $subject instanceof Organization => route('admin.organizations.show', $subject),
-            $subject instanceof Group => route('admin.groups.show', $subject),
-            $subject instanceof Package => route('admin.packages.show', $subject),
+            $subject instanceof Group && $inScope($subject) => route('admin.groups.show', $subject),
+            $subject instanceof Package && $inScope($subject) => route('admin.packages.show', $subject),
             $subject instanceof User && ! $subject->isRobot() => route('admin.users.edit', $subject),
             default => null,
         };

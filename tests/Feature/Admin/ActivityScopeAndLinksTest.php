@@ -118,3 +118,27 @@ it('links a group and a package subject', function () {
             ->and(ActivityPresenter::present($activity, true)['subject_url'])->toEndWith('/admin/'.$segment.'/'.$model->getKey());
     }
 });
+
+it('links a group and a package only inside the active scope', function () {
+    $admin = scopeAdmin();
+    $a = Organization::factory()->create();
+    $b = Organization::factory()->create();
+    $this->actingAs($admin);
+    $group = Group::factory()->create(['organization_id' => $b->id]);
+    $package = Package::factory()->create(['organization_id' => $b->id]);
+
+    $urls = function (array $session) use ($admin, $group, $package): array {
+        $data = $this->actingAs($admin)->withSession($session)->get('/admin/activity?per_page=100')
+            ->viewData('page')['props']['activities']['data'];
+
+        $rows = array_filter($data, fn (array $row) => in_array($row['subject_id'], [$group->id, $package->id], true));
+
+        return array_column($rows, 'subject_url');
+    };
+
+    $scoped = $urls(['admin.scope_org_id' => $a->id]);
+    expect($scoped)->not->toBeEmpty()->and(array_filter($scoped))->toBeEmpty();
+
+    $all = $urls(['admin.scope_org_id' => null]);
+    expect($all)->not->toBeEmpty()->and(array_filter($all))->toHaveCount(count($all));
+});
