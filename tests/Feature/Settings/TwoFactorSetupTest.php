@@ -22,7 +22,9 @@ it('enables (unconfirmed) then confirms two factor with a valid code', function 
     $this->actingAs($this->user)->get('/settings/two-factor')
         ->assertInertia(fn ($p) => $p->component('settings/TwoFactor')
             ->where('confirmed', false)
-            ->has('setup.qr')->has('setup.secret')->has('setup.recoveryCodes'));
+            ->has('setup.otpauthUrl')->missing('setup.qr')
+            ->where('setup.otpauthUrl', fn ($url) => str_starts_with($url, 'otpauth://totp/'))
+            ->has('setup.secret')->has('setup.recoveryCodes'));
 
     $code = app(TwoFactorAuthenticator::class)->currentCode($this->user->two_factor_secret);
     $this->actingAs($this->user)->post('/settings/two-factor/confirm', ['code' => $code])
@@ -32,6 +34,22 @@ it('enables (unconfirmed) then confirms two factor with a valid code', function 
 
     $this->actingAs($this->user)->get('/settings/two-factor')
         ->assertInertia(fn ($p) => $p->where('confirmed', true)->where('setup', null));
+});
+
+it('encrypts the two-factor page in the history', function () {
+    $this->actingAs($this->user)->post('/settings/two-factor/enable');
+
+    $response = $this->actingAs($this->user)->get('/settings/two-factor');
+
+    expect($response->viewData('page'))->toHaveKey('encryptHistory', true);
+});
+
+// Separate on purpose: ResponseFactory is a singleton, so the flag set by show() would
+// leak into a later request made in the same test.
+it('leaves other settings pages unencrypted', function () {
+    $response = $this->actingAs($this->user)->get('/settings/profile');
+
+    expect($response->viewData('page'))->not->toHaveKey('encryptHistory');
 });
 
 it('rejects confirmation with a wrong code', function () {

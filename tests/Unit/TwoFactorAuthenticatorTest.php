@@ -13,12 +13,15 @@ it('generates a secret, verifies its current code and rejects a wrong one', func
     expect($svc->verify($secret, '000000'))->toBeFalse();
 });
 
-it('produces an inline svg qr code data uri', function () {
+it('builds the otpauth uri', function () {
     $svc = app(TwoFactorAuthenticator::class);
     $secret = $svc->generateSecret();
 
-    $qr = $svc->qrCodeDataUri('Kontorfix', 'user@example.test', $secret);
-    expect($qr)->toStartWith('data:image/svg+xml');
+    $uri = $svc->otpauthUrl('Kontorfix', 'user@example.test', $secret);
+
+    expect($uri)->toStartWith('otpauth://totp/Kontorfix:user%40example.test?secret=')
+        ->toContain($secret)
+        ->toContain('issuer=Kontorfix');
 });
 
 it('generates eight unique recovery codes', function () {

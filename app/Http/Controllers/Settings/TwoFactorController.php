@@ -22,11 +22,14 @@ class TwoFactorController extends Controller
         $setup = null;
         if ($user->hasEnabledTwoFactor() && ! $user->hasConfirmedTwoFactor()) {
             $setup = [
-                'qr' => $this->tfa->qrCodeDataUri(config('app.name'), $user->email, $user->two_factor_secret),
+                'otpauthUrl' => $this->tfa->otpauthUrl(config('app.name'), $user->email, $user->two_factor_secret),
                 'secret' => $user->two_factor_secret,
                 'recoveryCodes' => $user->recoveryCodes(),
             ];
         }
+
+        // The page carries the secret and recovery codes: keep its history entry encrypted.
+        Inertia::encryptHistory();
 
         return Inertia::render('settings/TwoFactor', [
             'enabled' => $user->hasEnabledTwoFactor(),
@@ -76,13 +79,19 @@ class TwoFactorController extends Controller
 
     public function disable(DisableTwoFactorRequest $request): RedirectResponse
     {
-        $request->user()->forceFill([
+        $user = $request->user();
+        $wasConfirmed = $user->hasConfirmedTwoFactor();
+
+        $user->forceFill([
             'two_factor_secret' => null,
             'two_factor_recovery_codes' => null,
             'two_factor_confirmed_at' => null,
             'two_factor_last_timestamp' => null,
         ])->save();
 
-        return back()->with('success', 'Zwei-Faktor-Authentifizierung deaktiviert.');
+        return back()->with(
+            'success',
+            $wasConfirmed ? 'Zwei-Faktor-Authentifizierung deaktiviert.' : 'Einrichtung abgebrochen.',
+        );
     }
 }

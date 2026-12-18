@@ -41,12 +41,10 @@ class TwoFactorAuthenticator
         return $this->engine->getCurrentOtp($secret);
     }
 
-    /** Inline SVG QR code as a data: URI (no external request, CSP-safe). */
-    public function qrCodeDataUri(string $company, string $holder, string $secret): string
+    /** otpauth:// URI for the authenticator app; rendered as a QR code client-side, never as text. */
+    public function otpauthUrl(string $company, string $holder, #[\SensitiveParameter] string $secret): string
     {
-        $svg = $this->engine->getQRCodeInline($company, $holder, $secret);
-
-        return 'data:image/svg+xml;base64,'.base64_encode($svg);
+        return $this->engine->getQRCodeUrl($company, $holder, $secret);
     }
 
     /**

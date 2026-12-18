@@ -14,7 +14,7 @@ defineProps<{
     enabled: boolean;
     confirmed: boolean;
     setup: {
-        qr: string;
+        otpauthUrl: string;
         secret: string;
         recoveryCodes: string[];
     } | null;
@@ -77,10 +77,6 @@ const disable = () => {
                         Scannen Sie den folgenden QR-Code mit Ihrer Authenticator-App und geben Sie anschließend den generierten Code ein, um die
                         Einrichtung abzuschließen.
                     </p>
-
-                    <div class="grid gap-2">
-                        <img :src="setup.qr" alt="QR-Code" class="h-48 w-48 rounded border bg-white p-2" />
-                    </div>
 
                     <div class="grid gap-2">
                         <Label>Einrichtungsschlüssel (manuelle Eingabe)</Label>
