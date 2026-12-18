@@ -122,12 +122,12 @@ function disable(which: 'disable' | 'cancel') {
                     </SettingsRow>
                     <SettingsRow :label="COPY.codes.label" :hint="COPY.codes.hint">
                         <div class="flex min-w-0 flex-1 flex-col gap-3">
-                            <ul class="grid grid-cols-2 gap-x-6 gap-y-1 rounded-lg bg-muted p-3 font-mono text-sm">
-                                <li v-for="recoveryCode in setup.recoveryCodes" :key="recoveryCode">{{ recoveryCode }}</li>
+                            <ul class="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-6 gap-y-1 rounded-lg bg-muted p-3 font-mono text-sm">
+                                <li v-for="recoveryCode in setup.recoveryCodes" :key="recoveryCode" class="whitespace-nowrap">{{ recoveryCode }}</li>
                             </ul>
                             <div class="flex flex-wrap gap-2">
                                 <CopyButton :value="recoveryCodesText(setup.recoveryCodes)" :label="COPY.codes.copyAll" labelled />
-                                <Button type="button" variant="secondary" size="sm" @click="saveCodes(setup.recoveryCodes)">{{ COPY.codes.save }}</Button>
+                                <Button type="button" variant="outline" size="sm" @click="saveCodes(setup.recoveryCodes)">{{ COPY.codes.save }}</Button>
                             </div>
                         </div>
                     </SettingsRow>
