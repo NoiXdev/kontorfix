@@ -35,6 +35,15 @@ const form = useForm<{ name: string; permission: KeyPermission }>({
 
 const expiryNote = ref<string | null>(null);
 
+// Reading `window.sessionStorage` itself throws where storage is blocked; then there is no draft.
+function session(): Storage | null {
+    try {
+        return window.sessionStorage;
+    } catch {
+        return null;
+    }
+}
+
 // Keyed by the id: a reload of the list hands in a new object for the same robot, which must not
 // wipe what is being typed.
 watch(
@@ -44,7 +53,8 @@ watch(
             return;
         }
         target.value = { ...props.robot };
-        const draft = readKeyDraft(window.sessionStorage, id);
+        const storage = session();
+        const draft = storage === null ? null : readKeyDraft(storage, id);
         form.clearErrors();
         form.name = draft?.name ?? '';
         form.permission = draft?.permission ?? 'read';
@@ -54,8 +64,9 @@ watch(
 );
 
 function saveDraft() {
-    if (props.robot !== null) {
-        writeKeyDraft(window.sessionStorage, props.robot.id, { name: form.name, permission: form.permission });
+    const storage = session();
+    if (props.robot !== null && storage !== null) {
+        writeKeyDraft(storage, props.robot.id, { name: form.name, permission: form.permission });
     }
 }
 
@@ -70,8 +81,9 @@ function setPermission(value: string) {
 }
 
 function close() {
-    if (props.robot !== null) {
-        clearKeyDraft(window.sessionStorage, props.robot.id);
+    const storage = session();
+    if (props.robot !== null && storage !== null) {
+        clearKeyDraft(storage, props.robot.id);
     }
     emit('close');
 }

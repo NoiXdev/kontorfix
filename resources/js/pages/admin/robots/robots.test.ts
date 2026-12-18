@@ -149,6 +149,23 @@ describe('key draft', () => {
     });
 });
 
+describe('key draft with blocked storage', () => {
+    function throwingStorage(): Storage {
+        const fail = () => {
+            throw new DOMException('blocked', 'SecurityError');
+        };
+        return { length: 0, clear: fail, getItem: fail, key: fail, removeItem: fail, setItem: fail };
+    }
+
+    it('degrades to no draft instead of throwing', () => {
+        const storage = throwingStorage();
+
+        expect(() => writeKeyDraft(storage, '9d3c', { name: 'deploy-key', permission: 'read' })).not.toThrow();
+        expect(readKeyDraft(storage, '9d3c')).toBeNull();
+        expect(() => clearKeyDraft(storage, '9d3c')).not.toThrow();
+    });
+});
+
 describe('robotCountLabel', () => {
     it('counts all robots', () => {
         expect(robotCountLabel(3, 3)).toBe('3 Robots');

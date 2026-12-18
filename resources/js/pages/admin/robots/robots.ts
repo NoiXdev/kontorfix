@@ -189,13 +189,16 @@ export function keyDraftKey(robotId: string): string {
     return `kontorfix.robot-key-draft.${robotId}`;
 }
 
-/** The typed name and right for this robot, or `null` when there is none or it does not parse. */
+/**
+ * The typed name and right for this robot, or `null` when there is none, it does not parse or the
+ * storage cannot be read.
+ */
 export function readKeyDraft(storage: Storage, robotId: string): KeyDraft | null {
-    const raw = storage.getItem(keyDraftKey(robotId));
-    if (raw === null) {
-        return null;
-    }
     try {
+        const raw = storage.getItem(keyDraftKey(robotId));
+        if (raw === null) {
+            return null;
+        }
         const draft: unknown = JSON.parse(raw);
         if (
             typeof draft === 'object' &&
@@ -211,10 +214,19 @@ export function readKeyDraft(storage: Storage, robotId: string): KeyDraft | null
     }
 }
 
+/** Blocked storage or a full quota only loses the draft; typing goes on. */
 export function writeKeyDraft(storage: Storage, robotId: string, draft: KeyDraft): void {
-    storage.setItem(keyDraftKey(robotId), JSON.stringify({ name: draft.name, permission: draft.permission }));
+    try {
+        storage.setItem(keyDraftKey(robotId), JSON.stringify({ name: draft.name, permission: draft.permission }));
+    } catch {
+        // No draft, then.
+    }
 }
 
 export function clearKeyDraft(storage: Storage, robotId: string): void {
-    storage.removeItem(keyDraftKey(robotId));
+    try {
+        storage.removeItem(keyDraftKey(robotId));
+    } catch {
+        // Nothing could have been stored either.
+    }
 }

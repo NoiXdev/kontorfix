@@ -169,6 +169,17 @@ const keyRobot = computed(() => {
     return robot === undefined ? null : { id: robot.id, name: robot.name };
 });
 
+// A `?key=` that names no robot here (deleted, outside the scope) leaves the URL.
+watch(
+    () => keyParam.value !== null && keyRobot.value === null,
+    (stale) => {
+        if (stale) {
+            keyParam.value = null;
+        }
+    },
+    { immediate: true },
+);
+
 // --- Revoke (V72). `revokeTarget` stays set while the dialog closes, so its words stay. ---
 const revokeOpen = ref(false);
 const revokeTarget = ref<{ robotId: string; keyId: string; key: string; robot: string; permission: string; lastUsed: string | null } | null>(null);
@@ -275,17 +286,11 @@ function askDelete(robot: RobotRow) {
                     <template #cell:organization="{ row }">{{ row.organization ?? '—' }}</template>
                     <template #cell:active_keys_count="{ row }">
                         <span v-if="row.keys.length === 0" class="text-muted-foreground">{{ INDEX_COPY.noKeys }}</span>
-                        <Button
-                            v-else
-                            variant="ghost"
-                            size="sm"
-                            :aria-expanded="keysOpenFor === row.id"
-                            :aria-label="INDEX_COPY.keysToggleLabel(row.name)"
-                            @click="toggleKeys(row.id)"
-                        >
+                        <Button v-else variant="ghost" size="sm" :aria-expanded="keysOpenFor === row.id" @click="toggleKeys(row.id)">
                             <ChevronDown v-if="keysOpenFor === row.id" class="size-4" />
                             <ChevronRight v-else class="size-4" />
-                            {{ INDEX_COPY.activeKeys(row.active_keys_count) }}
+                            {{ INDEX_COPY.activeKeys(row.active_keys_count)
+                            }}<span class="sr-only">, {{ INDEX_COPY.keysToggleLabel(row.name) }}</span>
                         </Button>
                     </template>
                     <template #actions="{ row }">
