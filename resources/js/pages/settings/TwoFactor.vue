@@ -113,7 +113,12 @@ function disable(which: 'disable' | 'cancel') {
                         </LabelScope>
                     </SettingsRow>
                     <SettingsRow :label="COPY.secret.label" :hint="COPY.secret.hint">
-                        <CopyField :value="setup.secret" :display="groupSecret(setup.secret)" :label="COPY.secret.label" />
+                        <CopyField
+                            :value="setup.secret"
+                            :display="groupSecret(setup.secret)"
+                            :label="COPY.secret.label"
+                            class="min-w-0 flex-1 [&_[data-slot=copy-field-box]]:h-auto [&_[data-slot=copy-field-box]]:min-h-9 [&_[data-slot=copy-field-box]]:py-1 [&_[data-slot=copy-field-value]]:break-words [&_[data-slot=copy-field-value]]:overflow-visible [&_[data-slot=copy-field-value]]:whitespace-normal"
+                        />
                     </SettingsRow>
                     <SettingsRow :label="COPY.codes.label" :hint="COPY.codes.hint">
                         <div class="flex min-w-0 flex-1 flex-col gap-3">
