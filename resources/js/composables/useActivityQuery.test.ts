@@ -149,14 +149,38 @@ describe('the log-name filter', () => {
     });
 });
 
-describe('clearing the subject/causer scoping', () => {
-    it('removes exactly the scoping keys and keeps the rest of the view', () => {
-        stubLocation('?subject_type=Package&subject_id=abc&causer=xyz&log=package&per_page=25');
-        const query = useActivityQuery(() => filters({ log: 'package', per_page: 25 }));
+describe('clearing the scoping', () => {
+    it('removes the area, subject and causer keys and keeps the rest of the view', () => {
+        // The area filter is part of what "Filter zurücksetzen" resets: the empty state of a
+        // filtered view offers that button, and a reset that left `log` behind would leave the
+        // same empty list on screen.
+        stubLocation('?log=package&subject_type=Package&subject_id=abc&causer=xyz&sort=created_at&direction=asc&per_page=25');
+        const query = useActivityQuery(() => filters({ log: 'package', sort: 'created_at', direction: 'asc', per_page: 25 }));
 
         query.clearScope();
 
-        expect(lastCall()[1]).toEqual({ log: 'package', per_page: '25' });
+        expect(lastCall()[1]).toEqual({ sort: 'created_at', direction: 'asc', per_page: '25' });
+        expect(query.logFilter.value).toBe('');
+    });
+});
+
+describe('setDirection', () => {
+    it('writes the sort column and the chosen direction, whatever the current one is', () => {
+        const query = useActivityQuery(() => filters({ direction: 'desc' }));
+
+        query.setDirection('asc');
+
+        expect(lastCall()[1]).toEqual({ sort: 'created_at', direction: 'asc' });
+        expect(query.direction.value).toBe('asc');
+    });
+
+    it('does not flip when the chosen direction is already applied', () => {
+        const query = useActivityQuery(() => filters({ sort: 'created_at', direction: 'asc' }));
+
+        query.setDirection('asc');
+
+        expect(lastCall()[1]).toEqual({ sort: 'created_at', direction: 'asc' });
+        expect(query.direction.value).toBe('asc');
     });
 });
 

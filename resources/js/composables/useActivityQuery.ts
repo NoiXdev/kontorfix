@@ -25,6 +25,7 @@ export interface ActivityQuery {
     perPage: Ref<number>;
     setLog: (value: string) => void;
     toggleDirection: () => void;
+    setDirection: (value: 'asc' | 'desc') => void;
     setPerPage: (size: number) => void;
     clearScope: () => void;
 }
@@ -76,6 +77,11 @@ export function useActivityQuery(filters: () => ActivityFilters): ActivityQuery 
         sync({ sort: ACTIVITY_SORT_COLUMN, direction: direction.value });
     }
 
+    function setDirection(value: 'asc' | 'desc'): void {
+        direction.value = value;
+        sync({ sort: ACTIVITY_SORT_COLUMN, direction: value });
+    }
+
     function setPerPage(size: number): void {
         perPage.value = size;
         sync({ per_page: String(size) });
@@ -83,9 +89,12 @@ export function useActivityQuery(filters: () => ActivityFilters): ActivityQuery 
 
     function clearScope(): void {
         // The scoping arrives from a "Aktivität ansehen" link on a detail page, so clearing
-        // it means removing those keys — not setting them to anything.
-        sync({ subject_type: undefined, subject_id: undefined, causer: undefined });
+        // it means removing those keys — not setting them to anything. The area filter goes
+        // too: the empty state of a filtered view offers this reset, and a `log` left behind
+        // would keep the same empty list on screen.
+        logFilter.value = '';
+        sync({ log: undefined, subject_type: undefined, subject_id: undefined, causer: undefined });
     }
 
-    return { logFilter, direction, perPage, setLog, toggleDirection, setPerPage, clearScope };
+    return { logFilter, direction, perPage, setLog, toggleDirection, setDirection, setPerPage, clearScope };
 }

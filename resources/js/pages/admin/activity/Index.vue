@@ -1,35 +1,27 @@
 <script setup lang="ts">
 import ActivityTimeline from '@/components/kontorfix/ActivityTimeline.vue';
-import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useActivityQuery, type ActivityFilters } from '@/composables/useActivityQuery';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { ACTIVITY_COPY, logOptions as buildLogOptions, scopeNotice, type ActivityScope } from '@/lib/activityPresentation';
+import { type ActivityEntry } from '@/lib/activityGroups';
+import { mergeQuery } from '@/lib/listingQuery';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/vue3';
-import { ArrowDownWideNarrow, ArrowUpNarrowWide } from 'lucide-vue-next';
+import { ActiveFilters, Button, Callout, EmptyState, FilterBar, PageHeader, Pagination, SegmentedChoice, SelectField } from '@noix-dev/brix-vue';
 import { computed } from 'vue';
-
-interface Activity {
-    id: number;
-    log_name: string | null;
-    event: string | null;
-    description: string;
-    subject_type: string | null;
-    subject_id: string | null;
-    subject_label: string | null;
-    causer: string | null;
-    changes: Record<string, unknown>;
-    created_at: string | null;
-    created_at_exact: string | null;
-}
 
 interface Paginated<T> {
     data: T[];
-    links: { url: string | null; label: string; active: boolean }[];
+    current_page: number;
+    last_page: number;
+    total: number;
+    per_page: number;
 }
 
 const props = defineProps<{
-    activities: Paginated<Activity>;
+    activities: Paginated<ActivityEntry>;
     filters: ActivityFilters;
+    scope: ActivityScope;
     logNames: string[];
     pageSizes: number[];
 }>();
@@ -39,23 +31,49 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Aktivität', href: '/admin/acti
 // Every control on this page writes into the query string and nothing else — no local
 // filtering. `useActivityQuery` builds those parameters (and is where they are tested);
 // the page only renders the current values and hands changes back.
-const { logFilter, direction, perPage, setLog, toggleDirection, setPerPage, clearScope } = useActivityQuery(() => props.filters);
+const { logFilter, setLog, setDirection, setPerPage, clearScope } = useActivityQuery(() => props.filters);
 
-const scoped = computed(() => props.filters.subject_id || props.filters.causer);
+const logOptions = computed(() => buildLogOptions(props.logNames));
+const logLabel = computed(() => logOptions.value.find((option) => option.value === logFilter.value && option.value !== '')?.label ?? null);
 
-const logOptions = [{ value: '', label: 'Alle Bereiche' }, ...props.logNames.map((n) => ({ value: n, label: n }))];
+const directionOptions = [
+    { value: 'desc', label: ACTIVITY_COPY.newestFirst },
+    { value: 'asc', label: ACTIVITY_COPY.oldestFirst },
+];
+const directionName = computed(() => (props.filters.direction === 'desc' ? ACTIVITY_COPY.newestFirst : ACTIVITY_COPY.oldestFirst));
 
-// The options come from the server's whitelist, so the selector cannot offer a size the
-// controller would reject and silently replace with the default.
-const sizeOptions = computed(() => props.pageSizes.map((size) => ({ value: size, label: `${size} pro Seite` })));
+// The area is the one filter the select cannot clear itself (an empty value is "nothing
+// chosen" there), so it is also drawn as a removable pill, next to the bar's reset.
+const activeFilters = computed(() => (logLabel.value ? [{ id: 'log', label: `Bereich: ${logLabel.value}` }] : []));
 
-const directionLabel = computed(() => (direction.value === 'desc' ? 'Neueste zuerst' : 'Älteste zuerst'));
+const notice = computed(() => scopeNotice(props.scope));
 
-// The direction toggle only ever writes `sort=created_at` (see `useActivityQuery`), but the
+// Any of the four filters makes an empty list an answer to a question rather than a fresh
+// install, so it gets its own words and a way back.
+const filtered = computed(() => Boolean(props.filters.log || props.filters.subject_type || props.filters.subject_id || props.filters.causer));
+const filteredEmpty = computed(() => filtered.value && props.activities.data.length === 0);
+const emptyText = computed(() => ACTIVITY_COPY.filteredEmptyText(props.scope, logLabel.value));
+
+// The direction control only ever writes `sort=created_at` (see `useActivityQuery`), but the
 // controller also accepts `description` and `log_name` for a hand-edited or bookmarked URL
 // (`ActivityController::SORTABLE`). Under either of those the list is not in time order, so
 // burst folding — which assumes time-adjacent rows are related — must not run.
 const chronological = computed(() => !props.filters.sort || props.filters.sort === 'created_at');
+
+function onDirection(value: string): void {
+    setDirection(value === 'asc' ? 'asc' : 'desc');
+}
+
+function onPerPage(choice: number | 'all'): void {
+    // `show-all` is off, so only a listed size ever arrives.
+    if (choice !== 'all') {
+        setPerPage(choice);
+    }
+}
+
+function goToPage(page: number): void {
+    router.get(window.location.pathname, mergeQuery({ page: String(page) }), { preserveState: true, preserveScroll: true, replace: true });
+}
 </script>
 
 <template>
@@ -63,71 +81,67 @@ const chronological = computed(() => !props.filters.sort || props.filters.sort =
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <h1 class="text-xl font-semibold">Aktivitätsprotokoll</h1>
-                    <p class="text-sm text-muted-foreground">Wer hat was geändert — über Organisationen, Registries, Pakete und Nutzer.</p>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                    <SearchableSelect
-                        :model-value="logFilter"
-                        class="w-48"
-                        :options="logOptions"
-                        @update:model-value="setLog"
-                    />
+            <PageHeader :title="ACTIVITY_COPY.title" :description="ACTIVITY_COPY.lead" />
 
-                    <!--
-                        What is left of the sortable column headers the timeline replaced: the
-                        day grouping only reads in chronological order, so the direction is the
-                        part of that sorting still worth reaching. It writes `sort`/`direction`,
-                        the same query parameters the headers wrote.
-                    -->
-                    <button
-                        type="button"
-                        class="inline-flex items-center gap-1.5 rounded-md border border-input px-3 py-1.5 text-sm hover:bg-muted/50"
-                        :title="direction === 'desc' ? 'Nach Datum sortiert, neueste zuerst' : 'Nach Datum sortiert, älteste zuerst'"
-                        :aria-label="`Sortierrichtung umschalten — aktuell: ${directionLabel}`"
-                        @click="toggleDirection"
-                    >
-                        <component :is="direction === 'desc' ? ArrowDownWideNarrow : ArrowUpNarrowWide" class="size-4 text-muted-foreground" />
-                        {{ directionLabel }}
-                    </button>
+            <FilterBar label="Aktivität filtern" :active-count="activeFilters.length" @reset="clearScope">
+                <SelectField
+                    :model-value="logFilter"
+                    :options="logOptions"
+                    placeholder="Alle Bereiche"
+                    aria-label="Bereich"
+                    class="w-56"
+                    @update:model-value="setLog"
+                />
 
-                    <SearchableSelect
-                        :model-value="perPage"
-                        class="w-36"
-                        :options="sizeOptions"
-                        @update:model-value="setPerPage"
-                    />
+                <!--
+                    What is left of the sortable column headers the timeline replaced: the
+                    day grouping only reads in chronological order, so the direction is the
+                    part of that sorting still worth reaching. It writes `sort`/`direction`,
+                    the same query parameters the headers wrote.
+                -->
+                <SegmentedChoice
+                    :model-value="filters.direction"
+                    :options="directionOptions"
+                    :group-label="`Sortierrichtung umschalten — aktuell: ${directionName}`"
+                    @update:model-value="onDirection"
+                />
 
-                    <button v-if="scoped" type="button" class="text-sm text-muted-foreground underline-offset-4 hover:underline" @click="clearScope">
-                        Filter zurücksetzen
-                    </button>
-                </div>
+                <template #active>
+                    <ActiveFilters :filters="activeFilters" @remove="setLog('')" />
+                </template>
+
+                <template #count>{{ ACTIVITY_COPY.entryCount(activities.total) }}</template>
+            </FilterBar>
+
+            <Callout v-if="notice" tone="info">
+                {{ notice }}
+                <template #actions>
+                    <Button type="button" variant="outline" size="sm" @click="clearScope">{{ ACTIVITY_COPY.resetFilter }}</Button>
+                </template>
+            </Callout>
+
+            <div class="rounded-xl border p-4">
+                <EmptyState v-if="filteredEmpty" :title="ACTIVITY_COPY.filteredEmptyTitle" :description="emptyText">
+                    <template #actions>
+                        <Button type="button" variant="outline" size="sm" @click="clearScope">{{ ACTIVITY_COPY.resetFilter }}</Button>
+                    </template>
+                </EmptyState>
+                <ActivityTimeline v-else :activities="activities.data" show-subject :chronological="chronological" :empty-text="ACTIVITY_COPY.empty" />
             </div>
 
-            <div v-if="scoped" class="rounded-md border border-copper/30 bg-copper/10 px-3 py-2 text-sm text-copper-hi">
-                Gefiltert auf ein bestimmtes Objekt / einen Nutzer.
-            </div>
-
-            <div class="rounded-xl border border-sidebar-border/70 p-4 dark:border-sidebar-border">
-                <ActivityTimeline :activities="props.activities.data" show-subject :chronological="chronological" />
-            </div>
-
-            <!-- Pagination -->
-            <div v-if="props.activities.links.length > 3" class="flex flex-wrap gap-1">
-                <button
-                    v-for="(link, i) in props.activities.links"
-                    :key="i"
-                    type="button"
-                    :disabled="!link.url"
-                    class="rounded-md border px-3 py-1.5 text-sm disabled:opacity-50"
-                    :class="link.active ? 'border-copper/40 bg-copper/10 font-medium' : 'border-input text-muted-foreground hover:bg-muted/50'"
-                    @click="link.url && router.get(link.url, {}, { preserveState: true, preserveScroll: true })"
-                >
-                    <span v-html="link.label" />
-                </button>
-            </div>
+            <Pagination
+                v-if="activities.total > 0"
+                :current-page="activities.current_page"
+                :last-page="activities.last_page"
+                :total="activities.total"
+                :per-page="activities.per_page"
+                page-size-switch
+                :page-sizes="pageSizes"
+                :range-label="ACTIVITY_COPY.rangeLabel"
+                :page-label="ACTIVITY_COPY.pageLabel"
+                @update:page="goToPage"
+                @update:per-page="onPerPage"
+            />
         </div>
     </AppLayout>
 </template>
