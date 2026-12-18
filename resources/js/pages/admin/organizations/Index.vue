@@ -20,7 +20,7 @@ import { Plus, Trash2 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import CreateOrganizationDialog from './partials/CreateOrganizationDialog.vue';
 import DeleteOrganizationDialog from './partials/DeleteOrganizationDialog.vue';
-import { canDelete, customerCountLabel, DELETE_LOCKED, INDEX_COPY, lockedActionLabel, TYPE_LABELS } from './organizations';
+import { canDelete, customerCountLabel, deleteLockedReason, INDEX_COPY, lockedActionLabel, TYPE_LABELS } from './organizations';
 
 interface OrganizationRow {
     id: string;
@@ -179,7 +179,7 @@ function askDelete(row: OrganizationRow) {
                                 <span
                                     tabindex="0"
                                     role="group"
-                                    :aria-label="lockedActionLabel(INDEX_COPY.deleteLabel(row.name), DELETE_LOCKED)"
+                                    :aria-label="lockedActionLabel(INDEX_COPY.deleteLabel(row.name), deleteLockedReason(row))"
                                     class="inline-flex rounded-md"
                                 >
                                     <Button variant="ghost" size="icon" disabled :aria-label="INDEX_COPY.deleteLabel(row.name)">
@@ -187,7 +187,7 @@ function askDelete(row: OrganizationRow) {
                                     </Button>
                                 </span>
                             </template>
-                            <template #content>{{ DELETE_LOCKED }}</template>
+                            <template #content>{{ deleteLockedReason(row) }}</template>
                         </Tooltip>
                         <Button v-else variant="ghost" size="icon" :aria-label="INDEX_COPY.deleteLabel(row.name)" @click="askDelete(row)">
                             <Trash2 class="size-4 text-destructive" />

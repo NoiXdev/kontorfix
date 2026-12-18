@@ -21,8 +21,31 @@ export const INDEX_COPY = {
     deleteLabel: (name: string): string => `Kunde ${name} löschen`,
 } as const;
 
-/** Why the delete button is off while a customer still has registries, users or robots (plan copy). */
-export const DELETE_LOCKED = 'Erst Registries, Nutzer und Robots entfernen.';
+/**
+ * Why the delete button is off: what the row still has, from its own counts ("Erst 2 Registries und
+ * 3 Nutzer entfernen."). The operator is never deletable, whatever it holds.
+ */
+export function deleteLockedReason(row: { groups_count: number; users_count: number; robots_count: number; is_operator: boolean }): string {
+    if (row.is_operator) {
+        return 'Der Betreiber lässt sich nicht löschen.';
+    }
+
+    const parts: string[] = [];
+    if (row.groups_count > 0) {
+        parts.push(`${row.groups_count} ${row.groups_count === 1 ? 'Registry' : 'Registries'}`);
+    }
+    if (row.users_count > 0) {
+        parts.push(`${row.users_count} Nutzer`);
+    }
+    if (row.robots_count > 0) {
+        parts.push(`${row.robots_count} ${row.robots_count === 1 ? 'Robot' : 'Robots'}`);
+    }
+
+    const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}` : parts.join('');
+
+    // Nothing counted: the server still refuses for packages, which the list does not count.
+    return list === '' ? 'Erst die Pakete des Kunden entfernen.' : `Erst ${list} entfernen.`;
+}
 
 /**
  * The name of the focusable wrapper around a disabled action: it is the tooltip's trigger, so a

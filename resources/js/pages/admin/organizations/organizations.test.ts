@@ -6,7 +6,7 @@ import {
     choiceToAutoCreate,
     CREATE_COPY,
     customerCountLabel,
-    DELETE_LOCKED,
+    deleteLockedReason,
     DELETE_ORGANIZATION_FAILED,
     deleteOrganizationDialog,
     editLicenceLabel,
@@ -69,9 +69,41 @@ describe('deleteOrganizationDialog', () => {
 
 describe('lockedActionLabel', () => {
     it('names the action and the reason it is off', () => {
-        expect(lockedActionLabel(INDEX_COPY.deleteLabel('Kadenz GmbH'), DELETE_LOCKED)).toBe(
-            'Kunde Kadenz GmbH löschen: Erst Registries, Nutzer und Robots entfernen.',
-        );
+        const reason = deleteLockedReason({ groups_count: 1, users_count: 0, robots_count: 0, is_operator: false });
+        expect(lockedActionLabel(INDEX_COPY.deleteLabel('Kadenz GmbH'), reason)).toBe('Kunde Kadenz GmbH löschen: Erst 1 Registry entfernen.');
+    });
+});
+
+describe('deleteLockedReason', () => {
+    const row = (groups_count: number, users_count: number, robots_count: number, is_operator = false) => ({
+        groups_count,
+        users_count,
+        robots_count,
+        is_operator,
+    });
+
+    it('names only what the row still has', () => {
+        expect(deleteLockedReason(row(1, 0, 0))).toBe('Erst 1 Registry entfernen.');
+        expect(deleteLockedReason(row(2, 0, 0))).toBe('Erst 2 Registries entfernen.');
+        expect(deleteLockedReason(row(0, 1, 0))).toBe('Erst 1 Nutzer entfernen.');
+        expect(deleteLockedReason(row(0, 4, 0))).toBe('Erst 4 Nutzer entfernen.');
+        expect(deleteLockedReason(row(0, 0, 1))).toBe('Erst 1 Robot entfernen.');
+        expect(deleteLockedReason(row(0, 0, 3))).toBe('Erst 3 Robots entfernen.');
+    });
+
+    it('joins two with „und“ and three with commas and „und“', () => {
+        expect(deleteLockedReason(row(2, 3, 0))).toBe('Erst 2 Registries und 3 Nutzer entfernen.');
+        expect(deleteLockedReason(row(2, 0, 1))).toBe('Erst 2 Registries und 1 Robot entfernen.');
+        expect(deleteLockedReason(row(0, 1, 2))).toBe('Erst 1 Nutzer und 2 Robots entfernen.');
+        expect(deleteLockedReason(row(1, 2, 1))).toBe('Erst 1 Registry, 2 Nutzer und 1 Robot entfernen.');
+    });
+
+    it('points at packages when no count is left', () => {
+        expect(deleteLockedReason(row(0, 0, 0))).toBe('Erst die Pakete des Kunden entfernen.');
+    });
+
+    it('says why the operator cannot go', () => {
+        expect(deleteLockedReason(row(5, 5, 5, true))).toBe('Der Betreiber lässt sich nicht löschen.');
     });
 });
 
@@ -92,7 +124,6 @@ describe('copy', () => {
         expect(INDEX_COPY.deleteLabel('Kadenz GmbH')).toBe('Kunde Kadenz GmbH löschen');
         expect(INDEX_COPY.empty).toBe('Noch keine Kunden angelegt.');
         expect(INDEX_COPY.filteredEmpty).toBe('Keine Treffer für diese Filter.');
-        expect(DELETE_LOCKED).toBe('Erst Registries, Nutzer und Robots entfernen.');
         expect(TYPE_LABELS).toEqual({ operator: 'Betreiber', customer: 'Kunde' });
         expect(DELETE_ORGANIZATION_FAILED).toBe('Der Kunde konnte nicht gelöscht werden.');
     });
