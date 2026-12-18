@@ -93,6 +93,13 @@ describe('burstHeadline', () => {
     it('names the noun and the time when compact', () => {
         expect(burstHeadline(burst(3, { event: 'updated' }), true)).toBe('3 Änderungen um 09:39');
     });
+
+    it('formats the zone-aware time in the browser zone when compact', () => {
+        const iso = '2026-12-18T09:39:12+00:00';
+        const expected = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
+
+        expect(burstHeadline(burst(3, { event: 'updated', created_at_iso: iso }), true)).toBe(`3 Änderungen um ${expected}`);
+    });
 });
 
 describe('formatChangeValue', () => {
@@ -165,6 +172,12 @@ describe('toTimelineItems', () => {
         expect(items[0].tone).toBe('success');
         expect(items[1].at).toBeUndefined();
         expect(entries.get(1)).toBe(dated);
+    });
+
+    it('prefers the zone-aware stamp over the server wall time', () => {
+        const { items } = toTimelineItems([{ type: 'single', entry: entry(1, { created_at_iso: '2026-12-18T09:39:12+00:00' }) }], opts);
+
+        expect(items[0].at).toBe('2026-12-18T09:39:12+00:00');
     });
 
     it('turns a burst into one item with its children', () => {

@@ -2,7 +2,7 @@
 import ActivityChangeTable from '@/components/kontorfix/ActivityChangeTable.vue';
 import { eventLabel } from '@/lib/activityEvents';
 import type { ActivityEntry } from '@/lib/activityGroups';
-import { ACTIVITY_COPY, changeRows, isoLocal, subjectText } from '@/lib/activityPresentation';
+import { ACTIVITY_COPY, changeRows, entryAt, subjectText } from '@/lib/activityPresentation';
 import { formatDateTime } from '@/lib/dates';
 import { Link } from '@inertiajs/vue3';
 import { Button, Dialog, Disclosure, JsonViewer } from '@noix-dev/brix-vue';
@@ -17,9 +17,9 @@ const title = computed(() => (props.entry ? eventLabel(props.entry.event, props.
 const subject = computed(() => (props.entry?.subject_type ? subjectText(props.entry.subject_type, props.entry.subject_label) : null));
 
 const when = computed(() => {
-    const exact = isoLocal(props.entry?.created_at_exact);
+    const at = props.entry ? entryAt(props.entry) : undefined;
 
-    return exact ? formatDateTime(exact, { seconds: true }) : null;
+    return at ? formatDateTime(at, { seconds: true }) : null;
 });
 
 const body = computed(() => changeRows(props.entry?.changes ?? {}));

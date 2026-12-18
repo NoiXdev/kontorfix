@@ -79,7 +79,7 @@ export function burstHeadline(burst: ActivityBurst, compact: boolean): string {
     if (compact) {
         const noun = (sample.event && EVENT_NOUNS[sample.event]) ?? 'Ereignisse';
 
-        return `${count} ${noun} um ${timeOfDay(sample.created_at_exact)}`;
+        return `${count} ${noun} um ${entryTime(sample)}`;
     }
 
     const plural = (sample.subject_type && SUBJECT_PLURALS[sample.subject_type]) ?? UNKNOWN_PLURAL;
@@ -213,10 +213,22 @@ export function isoLocal(exact: string | null | undefined): string | undefined {
     return exact ? exact.replace(' ', 'T') : undefined;
 }
 
+/** The instant to hand to brix and `Date`: the zone-aware stamp, else the legacy wall time. */
+export function entryAt(entry: ActivityEntry): string | undefined {
+    return entry.created_at_iso ?? isoLocal(entry.created_at_exact);
+}
+
+const timeFormatter = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit', hour12: false });
+
+/** `HH:mm` in the browser's time zone; the server's wall time when there is no zone-aware stamp. */
+function entryTime(entry: ActivityEntry): string {
+    return entry.created_at_iso ? timeFormatter.format(new Date(entry.created_at_iso)) : timeOfDay(entry.created_at_exact);
+}
+
 function entryItem(entry: ActivityEntry): TimelineItem {
     return {
         id: entry.id,
-        at: isoLocal(entry.created_at_exact),
+        at: entryAt(entry),
         actor: undefined,
         text: eventLabel(entry.event, entry.description),
         tone: eventTone(entry.event),

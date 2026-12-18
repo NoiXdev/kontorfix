@@ -53,6 +53,8 @@ class ActivityPresenter
             'changes' => self::redactChanges($a->attribute_changes?->toArray() ?? []),
             'created_at' => $a->created_at?->diffForHumans(),
             'created_at_exact' => $a->created_at?->toDateTimeString(),
+            // Same instant with its UTC offset, so the browser shows it in its own time zone.
+            'created_at_iso' => $a->created_at?->toIso8601String(),
         ];
 
         if ($withLinks) {

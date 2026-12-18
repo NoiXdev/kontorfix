@@ -77,6 +77,7 @@ it('links an existing subject and its causer', function () {
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('activities.data.0.causer_id', $admin->id)
+            ->where('activities.data.0.created_at_iso', fn ($iso) => is_string($iso) && preg_match('/(Z|[+-]\d{2}:\d{2})$/', $iso) === 1)
             ->where('activities.data.0.subject_url', fn ($url) => str_ends_with($url, '/admin/organizations/'.$org->id)));
 });
 

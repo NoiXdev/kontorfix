@@ -19,6 +19,8 @@ export interface ActivityEntry {
     changes: Record<string, unknown>;
     created_at: string | null;
     created_at_exact: string | null;
+    /** ISO-8601 with offset: the instant to show in the browser's time zone. */
+    created_at_iso?: string | null;
     /** Link to the subject's admin page, set only where the controller asked for links. */
     subject_url?: string | null;
     /** Id of the causer, for the "filter by this user" link. */
