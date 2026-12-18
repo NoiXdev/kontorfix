@@ -1,10 +1,26 @@
 <script setup lang="ts">
+import TypeBadge from '@/components/kontorfix/TypeBadge.vue';
 import { useOperatorChannel } from '@/composables/useOperatorChannel';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { createDebouncedReload } from '@/lib/debouncedReload';
 import { type BreadcrumbItem } from '@/types';
-import { Head, Link } from '@inertiajs/vue3';
-import { AlertTriangle, Boxes, CheckCircle2, CloudDownload, Globe, KeyRound, Layers, Package } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { Head, Link, router } from '@inertiajs/vue3';
+import { toast } from '@noix-dev/brix-core';
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, PageHeader, SegmentedBar, StatTile } from '@noix-dev/brix-vue';
+import { computed, onBeforeUnmount } from 'vue';
+import {
+    allFailedLink,
+    DASHBOARD_COPY,
+    failedHeader,
+    scopeLine,
+    showJobsTile,
+    subCount,
+    syncSegments,
+    syncSummary,
+    typeBreakdown,
+    type DashboardScope,
+    type SyncCounts,
+} from './dashboard';
 
 interface Stats {
     packages: number;
@@ -15,258 +31,184 @@ interface Stats {
     tokens: number;
     domains: number;
     upstreams: number;
-    failedJobs: number;
-    sync: { synced: number; syncing: number; pending: number; failed: number };
+    byType: Record<string, number>;
+    failedJobs: number | null;
+    sync: SyncCounts;
 }
 
-interface FailedPackage {
+interface PackageRow {
     id: string;
     name: string;
-    type: string;
-    error: string | null;
+    type: 'composer' | 'npm' | 'python' | 'docker';
     synced_at: string | null;
+    synced_at_exact: string | null;
+}
+
+interface FailedPackage extends PackageRow {
+    error: string | null;
+}
+
+interface RecentPackage extends PackageRow {
+    status: string;
 }
 
 const props = defineProps<{
+    scope: DashboardScope;
     stats: Stats;
-    recent: Array<{ name: string; type: string; status: string; synced_at: string | null }>;
+    recent: RecentPackage[];
     failedPackages: FailedPackage[];
 }>();
 
-const breadcrumbs: BreadcrumbItem[] = [{ title: 'Dashboard', href: '/dashboard' }];
+const breadcrumbs: BreadcrumbItem[] = [{ title: DASHBOARD_COPY.title, href: '/dashboard' }];
 
-const tiles = computed(() => [
-    {
-        label: 'Pakete',
-        value: props.stats.packages,
-        sub: `${props.stats.composer} composer · ${props.stats.npm} npm`,
-        icon: Package,
-        href: '/admin/packages',
-    },
-    { label: 'Registries', value: props.stats.groups, sub: `${props.stats.domains} Domains`, icon: Boxes, href: '/admin/groups' },
-    { label: 'Tokens', value: props.stats.tokens, sub: `${props.stats.upstreams} Upstreams`, icon: KeyRound, href: '/admin/tokens' },
-]);
+const copy = DASHBOARD_COPY;
 
-const syncSegments = computed(() => [
-    { key: 'synced', label: 'Synchronisiert', value: props.stats.sync.synced, dot: 'bg-[#6CBF8B]' },
-    { key: 'syncing', label: 'Läuft', value: props.stats.sync.syncing, dot: 'bg-copper' },
-    { key: 'pending', label: 'Ausstehend', value: props.stats.sync.pending, dot: 'bg-muted-foreground/50' },
-    { key: 'failed', label: 'Fehlgeschlagen', value: props.stats.sync.failed, dot: 'bg-destructive' },
-]);
+const segments = computed(() => syncSegments(props.stats.sync));
+const syncTotal = computed(() => segments.value.reduce((sum, s) => sum + s.value, 0));
+const jobsTile = computed(() => showJobsTile(props.stats.failedJobs));
+const jobsFailing = computed(() => (props.stats.failedJobs ?? 0) > 0);
 
-const syncTotal = computed(() => syncSegments.value.reduce((n, s) => n + s.value, 0));
+// Dots are hand-built: brix 1.3.0's StatusDot always prints its label, which each row already shows.
+const syncDot: Record<string, string> = {
+    synced: 'bg-success',
+    syncing: 'bg-info',
+    pending: 'bg-muted-foreground',
+    failed: 'bg-destructive',
+};
 
-function statusDot(status: string): string {
-    return (
-        { synced: 'bg-[#6CBF8B]', syncing: 'bg-copper', pending: 'bg-muted-foreground/50', failed: 'bg-destructive' }[status] ??
-        'bg-muted-foreground/50'
-    );
+function dotFor(status: string): string {
+    return syncDot[status] ?? 'bg-muted-foreground';
 }
 
-// Subtle live hint on sync activity via the operator channel.
-const liveHint = ref<{ message: string; failed: boolean } | null>(null);
-let hintTimer: ReturnType<typeof setTimeout> | undefined;
+// Super admins only (the composable gates the subscription): toast the event, then refresh the data
+// once the burst is over.
+const reload = createDebouncedReload(() => router.reload({ only: ['stats', 'recent', 'failedPackages'] }));
 
-function showHint(message: string, failed: boolean) {
-    liveHint.value = { message, failed };
-    clearTimeout(hintTimer);
-    hintTimer = setTimeout(() => (liveHint.value = null), 5000);
-}
-
-// The composable decides whether this account may subscribe at all.
 useOperatorChannel({
-    onSynced: (p) => showHint(`Aktivität: ${p.name} synchronisiert`, false),
-    onFailed: (p) => showHint(`Aktivität: ${p.name}: Sync fehlgeschlagen`, true),
+    onSynced: (p) => {
+        toast.success(copy.liveSynced(p.name));
+        reload.trigger();
+    },
+    onFailed: (p) => {
+        toast.error(copy.liveFailed(p.name));
+        reload.trigger();
+    },
 });
+
+onBeforeUnmount(() => reload.cancel());
 </script>
 
 <template>
-    <Head title="Dashboard" />
+    <Head :title="copy.title" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="flex h-full flex-1 flex-col gap-5 p-4">
-            <div
-                v-if="liveHint"
-                class="fixed top-4 right-4 z-50 rounded-md border px-4 py-2 text-sm shadow-lg"
-                :class="
-                    liveHint.failed
-                        ? 'border-destructive/30 bg-destructive/10 text-destructive'
-                        : 'border-verdigris/30 bg-verdigris/15 text-verdigris'
-                "
-            >
-                {{ liveHint.message }}
+        <div class="flex flex-1 flex-col gap-4 p-4">
+            <PageHeader :title="copy.title" :description="scopeLine(scope)" />
+
+            <div class="grid gap-4 sm:grid-cols-2" :class="jobsTile ? 'lg:grid-cols-4' : 'lg:grid-cols-3'">
+                <StatTile :label="copy.tiles.packages" :value="stats.packages" :detail="typeBreakdown(stats.byType)" to="/admin/packages" />
+                <StatTile
+                    :label="copy.tiles.registries"
+                    :value="stats.groups"
+                    :detail="subCount(stats.domains, 'Domain', 'Domains')"
+                    to="/admin/groups"
+                />
+                <StatTile
+                    :label="copy.tiles.tokens"
+                    :value="stats.tokens"
+                    :detail="subCount(stats.upstreams, 'Upstream', 'Upstreams')"
+                    to="/admin/tokens"
+                />
+                <StatTile
+                    v-if="jobsTile"
+                    :label="copy.tiles.failedJobs"
+                    :value="stats.failedJobs"
+                    :detail="copy.tiles.toStatus"
+                    :state="jobsFailing ? { label: copy.tiles.problem, tone: 'danger' } : undefined"
+                    :value-tone="jobsFailing"
+                    to="/admin/status"
+                />
             </div>
 
-            <!-- Metrics -->
-            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <Link
-                    v-for="t in tiles"
-                    :key="t.label"
-                    :href="t.href"
-                    class="group rounded-xl border border-sidebar-border/70 bg-card p-5 transition-colors hover:border-copper/50 dark:border-sidebar-border"
-                >
-                    <div class="flex items-center justify-between">
-                        <span class="text-sm font-medium text-muted-foreground">{{ t.label }}</span>
-                        <component :is="t.icon" class="size-5 text-copper" :stroke-width="1.75" />
-                    </div>
-                    <div class="mt-3 font-display text-3xl font-extrabold tabular-nums">{{ t.value }}</div>
-                    <div class="mt-1 text-xs text-muted-foreground">{{ t.sub }}</div>
-                </Link>
-
-                <!-- Failed jobs — highlighted when > 0 -->
-                <Link
-                    href="/admin/status"
-                    class="group rounded-xl border p-5 transition-colors"
-                    :class="
-                        stats.failedJobs > 0
-                            ? 'border-destructive/40 bg-destructive/5 hover:border-destructive/70'
-                            : 'border-sidebar-border/70 bg-card hover:border-copper/50 dark:border-sidebar-border'
-                    "
-                >
-                    <div class="flex items-center justify-between">
-                        <span class="text-sm font-medium text-muted-foreground">Fehlgeschlagene Jobs</span>
-                        <AlertTriangle
-                            class="size-5"
-                            :class="stats.failedJobs > 0 ? 'text-destructive' : 'text-muted-foreground/60'"
-                            :stroke-width="1.75"
-                        />
-                    </div>
-                    <div class="mt-3 font-display text-3xl font-extrabold tabular-nums" :class="stats.failedJobs > 0 ? 'text-destructive' : ''">
-                        {{ stats.failedJobs }}
-                    </div>
-                    <div class="mt-1 text-xs text-muted-foreground">Zur Statusseite</div>
-                </Link>
-            </div>
-
-            <!-- Failed packages widget -->
-            <section
-                class="rounded-xl border p-5"
-                :class="
-                    failedPackages.length ? 'border-destructive/40 bg-destructive/5' : 'border-sidebar-border/70 bg-card dark:border-sidebar-border'
-                "
-            >
-                <div class="flex items-center justify-between">
-                    <div class="flex items-center gap-2">
-                        <AlertTriangle v-if="failedPackages.length" class="size-5 text-destructive" :stroke-width="1.75" />
-                        <CheckCircle2 v-else class="size-5 text-[#6CBF8B]" :stroke-width="1.75" />
-                        <h2 class="font-display text-lg font-bold">Fehlgeschlagene Pakete</h2>
-                        <span
-                            v-if="failedPackages.length"
-                            class="rounded-full bg-destructive/15 px-2 py-0.5 text-xs font-semibold text-destructive tabular-nums"
-                        >
-                            {{ stats.sync.failed }}
-                        </span>
-                    </div>
-                    <Link
-                        v-if="failedPackages.length"
-                        href="/admin/packages?status=failed"
-                        class="text-sm text-muted-foreground underline-offset-4 hover:underline"
-                    >
-                        Alle ansehen
-                    </Link>
-                </div>
-
-                <div v-if="failedPackages.length" class="mt-4 flex flex-col divide-y divide-destructive/15">
-                    <Link
-                        v-for="p in failedPackages"
-                        :key="p.id"
-                        :href="`/admin/packages/${p.id}`"
-                        class="group flex items-start gap-3 py-2.5 transition-colors hover:bg-destructive/5"
-                    >
-                        <span class="mt-1 size-2 shrink-0 rounded-full bg-destructive" />
-                        <div class="min-w-0 flex-1">
-                            <div class="flex items-center gap-2">
-                                <span class="truncate font-mono text-sm">{{ p.name }}</span>
-                                <span class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground uppercase">{{ p.type }}</span>
-                                <span v-if="p.synced_at" class="ml-auto shrink-0 text-xs text-muted-foreground">{{ p.synced_at }}</span>
-                            </div>
-                            <p v-if="p.error" class="mt-0.5 truncate text-xs text-destructive/90" :title="p.error">{{ p.error }}</p>
-                        </div>
-                    </Link>
-                </div>
-                <p v-else class="mt-2 text-sm text-muted-foreground">Alle Pakete sind synchron — keine Fehler.</p>
-            </section>
-
-            <div class="grid flex-1 gap-4 lg:grid-cols-[1.1fr_0.9fr]">
-                <!-- Sync status + last activity -->
-                <section class="flex flex-col gap-4 rounded-xl border border-sidebar-border/70 bg-card p-5 dark:border-sidebar-border">
-                    <div>
-                        <h2 class="font-display text-lg font-bold">Sync-Status</h2>
-                        <p class="text-sm text-muted-foreground">{{ stats.versions }} Versionen über {{ stats.packages }} Pakete</p>
-                    </div>
-
-                    <div v-if="syncTotal > 0" class="flex h-2.5 overflow-hidden rounded-full bg-muted">
-                        <div v-for="s in syncSegments" :key="s.key" :class="s.dot" :style="{ width: (s.value / syncTotal) * 100 + '%' }" />
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                        <div v-for="s in syncSegments" :key="s.key" class="rounded-lg border border-sidebar-border/50 p-3">
-                            <div class="flex items-center gap-2">
-                                <span class="size-2.5 rounded-full" :class="s.dot" />
-                                <span class="text-xs text-muted-foreground">{{ s.label }}</span>
-                            </div>
-                            <div class="mt-1 font-display text-xl font-bold tabular-nums">{{ s.value }}</div>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Last activity -->
-                <section class="flex flex-col rounded-xl border border-sidebar-border/70 bg-card p-5 dark:border-sidebar-border">
-                    <h2 class="font-display text-lg font-bold">Zuletzt synchronisiert</h2>
-                    <div v-if="recent.length" class="mt-3 flex flex-col divide-y divide-sidebar-border/50">
-                        <div v-for="r in recent" :key="r.name" class="flex items-center gap-3 py-2.5">
-                            <span class="size-2 shrink-0 rounded-full" :class="statusDot(r.status)" />
-                            <span class="truncate font-mono text-sm">{{ r.name }}</span>
-                            <span class="ml-auto shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground uppercase">{{
-                                r.type
-                            }}</span>
-                            <span class="shrink-0 text-xs text-muted-foreground">{{ r.synced_at }}</span>
-                        </div>
-                    </div>
-                    <div v-else class="mt-6 flex flex-1 flex-col items-center justify-center gap-3 text-center">
-                        <Layers class="size-8 text-muted-foreground/40" :stroke-width="1.5" />
-                        <p class="text-sm text-muted-foreground">Noch keine synchronisierten Pakete.</p>
+            <Card :class="failedPackages.length > 0 && 'border-destructive bg-destructive-wash'">
+                <CardHeader class="flex flex-row flex-wrap items-center gap-2">
+                    <span
+                        aria-hidden="true"
+                        class="size-2 shrink-0 rounded-full"
+                        :class="failedPackages.length > 0 ? 'bg-destructive' : 'bg-success'"
+                    />
+                    <CardTitle as="h2">{{ copy.failedPackages }}</CardTitle>
+                    <template v-if="failedPackages.length > 0">
+                        <Badge tone="danger">{{ failedHeader(failedPackages.length, stats.sync.failed) }}</Badge>
                         <Link
-                            href="/admin/packages"
-                            class="rounded-md bg-copper px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-copper-hi"
+                            href="/admin/packages?status=failed"
+                            class="ml-auto text-sm font-medium text-destructive-on-wash underline underline-offset-2"
                         >
-                            Erstes Paket anlegen
+                            {{ allFailedLink(stats.sync.failed) }}
                         </Link>
-                    </div>
-                </section>
+                    </template>
+                </CardHeader>
+                <CardContent>
+                    <ul v-if="failedPackages.length > 0" class="flex flex-col gap-1">
+                        <li v-for="p in failedPackages" :key="p.id">
+                            <Link :href="`/admin/packages/${p.id}`" class="flex min-w-0 flex-col gap-1 rounded-lg px-2 py-2 hover:bg-muted">
+                                <span class="flex min-w-0 items-center gap-2">
+                                    <span aria-hidden="true" class="size-2 shrink-0 rounded-full bg-destructive" />
+                                    <span class="min-w-0 truncate font-mono text-sm">{{ p.name }}</span>
+                                    <TypeBadge :type="p.type" class="shrink-0" />
+                                    <span
+                                        v-if="p.synced_at"
+                                        class="ml-auto shrink-0 text-xs text-muted-foreground"
+                                        :title="p.synced_at_exact ?? undefined"
+                                    >
+                                        {{ p.synced_at }}
+                                    </span>
+                                </span>
+                                <span v-if="p.error" class="truncate text-xs text-destructive-on-wash" :title="p.error">{{ p.error }}</span>
+                            </Link>
+                        </li>
+                    </ul>
+                    <p v-else class="text-sm text-muted-foreground">{{ copy.noFailedPackages }}</p>
+                </CardContent>
+            </Card>
+
+            <div v-if="recent.length > 0" class="grid items-start gap-4 lg:grid-cols-2">
+                <Card>
+                    <CardHeader>
+                        <CardTitle as="h2">{{ copy.syncStatus }}</CardTitle>
+                        <p class="text-sm text-muted-foreground">{{ syncSummary(stats.versions, stats.packages) }}</p>
+                    </CardHeader>
+                    <CardContent>
+                        <SegmentedBar v-if="syncTotal > 0" :segments="segments" legend />
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardHeader>
+                        <CardTitle as="h2">{{ copy.recent }}</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <ul class="flex flex-col gap-1">
+                            <li v-for="r in recent" :key="r.id" class="flex min-w-0 items-center gap-2 px-2 py-2">
+                                <span aria-hidden="true" class="size-2 shrink-0 rounded-full" :class="dotFor(r.status)" />
+                                <span class="min-w-0 truncate font-mono text-sm">{{ r.name }}</span>
+                                <TypeBadge :type="r.type" class="ml-auto shrink-0" />
+                                <span class="shrink-0 text-xs text-muted-foreground" :title="r.synced_at_exact ?? undefined">{{ r.synced_at }}</span>
+                            </li>
+                        </ul>
+                    </CardContent>
+                </Card>
             </div>
 
-            <!-- Secondary metrics -->
-            <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                <div class="flex items-center gap-3 rounded-xl border border-sidebar-border/70 bg-card px-4 py-3 dark:border-sidebar-border">
-                    <Layers class="size-5 text-muted-foreground" :stroke-width="1.75" />
-                    <div>
-                        <div class="font-display text-lg font-bold tabular-nums">{{ stats.versions }}</div>
-                        <div class="text-xs text-muted-foreground">Versionen</div>
-                    </div>
-                </div>
-                <div class="flex items-center gap-3 rounded-xl border border-sidebar-border/70 bg-card px-4 py-3 dark:border-sidebar-border">
-                    <Globe class="size-5 text-muted-foreground" :stroke-width="1.75" />
-                    <div>
-                        <div class="font-display text-lg font-bold tabular-nums">{{ stats.domains }}</div>
-                        <div class="text-xs text-muted-foreground">Domains</div>
-                    </div>
-                </div>
-                <div class="flex items-center gap-3 rounded-xl border border-sidebar-border/70 bg-card px-4 py-3 dark:border-sidebar-border">
-                    <CloudDownload class="size-5 text-muted-foreground" :stroke-width="1.75" />
-                    <div>
-                        <div class="font-display text-lg font-bold tabular-nums">{{ stats.upstreams }}</div>
-                        <div class="text-xs text-muted-foreground">Upstreams</div>
-                    </div>
-                </div>
-                <div class="flex items-center gap-3 rounded-xl border border-sidebar-border/70 bg-card px-4 py-3 dark:border-sidebar-border">
-                    <KeyRound class="size-5 text-muted-foreground" :stroke-width="1.75" />
-                    <div>
-                        <div class="font-display text-lg font-bold tabular-nums">{{ stats.tokens }}</div>
-                        <div class="text-xs text-muted-foreground">Tokens</div>
-                    </div>
-                </div>
-            </div>
+            <Card v-else>
+                <EmptyState :title="copy.noRecent" :description="copy.emptyLead">
+                    <template #actions>
+                        <Button as-child>
+                            <Link href="/admin/packages">{{ copy.createFirst }}</Link>
+                        </Button>
+                    </template>
+                </EmptyState>
+            </Card>
         </div>
     </AppLayout>
 </template>
