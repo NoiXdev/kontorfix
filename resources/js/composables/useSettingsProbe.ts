@@ -5,7 +5,7 @@ import { postJson } from './previewTransport';
 /**
  * Runs one settings test at a time and keeps its result.
  *
- * `clear()` is for when the form changes under a shown result: it empties the outcome and
+ * A run empties the previous outcome first. `clear()` is for when the form changes under a shown result: it empties the outcome and
  * marks a request still in flight as stale, so its answer is dropped. `running` still ends
  * when that request ends.
  */
@@ -25,6 +25,8 @@ export function useSettingsProbe(failedTitle: string): {
         }
 
         running.value = true;
+        // The old result speaks for other values: it goes while the new test runs.
+        outcome.value = null;
         const mine = generation;
 
         try {

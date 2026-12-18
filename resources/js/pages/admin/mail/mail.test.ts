@@ -68,13 +68,13 @@ describe('mailPayload', () => {
     });
 
     it('sends every field unchanged otherwise', () => {
-        const form = { ...toMailForm(smtp), smtp_encryption: 'ssl' as const, smtp_port: '465', smtp_password: 'geheim' };
+        const form = { ...toMailForm(smtp), smtp_encryption: 'ssl' as const, smtp_port: 465, smtp_password: 'geheim' };
         expect(mailPayload(form)).toEqual({
             mailer: 'smtp',
             from_address: 'noreply@kontor.example',
             from_name: 'Kontorfix',
             smtp_host: 'smtp.kontor.example',
-            smtp_port: '465',
+            smtp_port: 465,
             smtp_username: 'mailer',
             smtp_password: 'geheim',
             smtp_encryption: 'ssl',

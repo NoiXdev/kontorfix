@@ -35,9 +35,9 @@ export type MailForm = {
     from_address: string;
     from_name: string;
     smtp_host: string;
-    // A number when loaded, a string once the field is edited: an `<input>`'s `v-model` emits a
-    // string even for `type="number"`. The server's `integer` rule takes either.
-    smtp_port: number | string;
+    // A number; `''` while the field is empty (`v-model.number`), which the server's `integer`
+    // rule refuses.
+    smtp_port: number | '';
     smtp_username: string;
     // Empty means "keep the stored one".
     smtp_password: string;
@@ -139,6 +139,5 @@ export const MAIL_COPY = {
     recipientPlaceholder: 'admin@example.com',
     send: 'Testmail senden',
     sending: 'Sendet …',
-    unsaved: 'Die Werte sind noch nicht gespeichert.',
     failed: 'Testmail fehlgeschlagen.',
 } as const;

@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { useProbeFieldErrors } from '@/composables/useProbeFieldErrors';
 import { useSettingsProbe } from '@/composables/useSettingsProbe';
+import { PROBE_UNSAVED } from '@/lib/settingsProbe';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { saveBarClass } from '@/pages/admin/saveBar';
@@ -25,15 +27,14 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: COPY.title, href: route('admin.m
 // No remember key: a typed secret must not land in the history state.
 const form = useForm<MailForm>(toMailForm(props.settings));
 
-// The form-field errors the last test set: kept apart so they neither read as a failed save in
-// the SaveBar nor outlive the result they came with.
-const probeErrorKeys = ref<(keyof MailForm)[]>([]);
+// The test's field errors are kept apart from a save's: see useProbeFieldErrors.
+const probeErrors = useProbeFieldErrors(form);
 
 const saveState = computed(() => {
     if (form.processing) {
         return 'saving';
     }
-    if (Object.keys(form.errors).some((key) => !probeErrorKeys.value.includes(key as keyof MailForm))) {
+    if (probeErrors.hasSaveErrors.value) {
         return 'error';
     }
     if (form.isDirty) {
@@ -43,7 +44,7 @@ const saveState = computed(() => {
 });
 
 function submit() {
-    probeErrorKeys.value = [];
+    probeErrors.forget();
     form.transform(mailPayload).put(route('admin.mail.update'), {
         preserveScroll: true,
         onSuccess: () => {
@@ -57,30 +58,18 @@ function submit() {
 function discard() {
     form.reset();
     form.clearErrors();
-    probeErrorKeys.value = [];
+    probeErrors.forget();
 }
 
 const recipient = ref(props.settings.from_address ?? '');
 const { running, outcome, run, clear } = useSettingsProbe(COPY.failed);
 const recipientError = computed(() => outcome.value?.fieldErrors.recipient);
 
-function dropProbeErrors() {
-    if (probeErrorKeys.value.length > 0) {
-        form.clearErrors(...probeErrorKeys.value);
-        probeErrorKeys.value = [];
-    }
-}
-
 async function sendTest() {
-    dropProbeErrors();
+    probeErrors.drop();
     await run(route('admin.mail.test'), { ...mailPayload(form.data()), recipient: recipient.value });
 
-    const fieldErrors = outcome.value?.fieldErrors ?? {};
-    const keys = (Object.keys(fieldErrors) as (keyof MailForm | 'recipient')[]).filter((key): key is keyof MailForm => key in form.data());
-    if (keys.length > 0) {
-        form.setError(Object.fromEntries(keys.map((key) => [key, fieldErrors[key]])) as Partial<Record<keyof MailForm, string>>);
-        probeErrorKeys.value = keys;
-    }
+    probeErrors.apply(outcome.value?.fieldErrors ?? {});
 }
 
 // A result speaks for the values it was sent with: any edit takes it, and its field errors, away.
@@ -88,7 +77,7 @@ watch(
     [() => form.data(), recipient],
     () => {
         clear();
-        dropProbeErrors();
+        probeErrors.drop();
     },
     { deep: true },
 );
@@ -230,7 +219,7 @@ watch(
                                 class="min-w-0 [overflow-wrap:break-word]"
                             >
                                 <template v-if="outcome.message">{{ outcome.message }}</template>
-                                <template v-else-if="outcome.tone === 'success' && form.isDirty">{{ COPY.unsaved }}</template>
+                                <template v-else-if="outcome.tone === 'success' && form.isDirty">{{ PROBE_UNSAVED }}</template>
                             </Callout>
                         </div>
                     </template>

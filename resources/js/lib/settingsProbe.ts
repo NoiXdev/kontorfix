@@ -18,6 +18,9 @@ export const PROBE_THROTTLED = {
     message: 'Bitte in einer Minute erneut versuchen.',
 } as const;
 
+/** Shown under a successful test while the form holds values that are not saved yet. */
+export const PROBE_UNSAVED = 'Die Werte sind noch nicht gespeichert.';
+
 export function probeOutcome(result: JsonPostResult, failedTitle: string): ProbeOutcome {
     switch (result.kind) {
         case 'ok': {

@@ -58,6 +58,21 @@ describe('useSettingsProbe', () => {
         expect(probe.outcome.value).toBeNull();
     });
 
+    it('empties the previous outcome when a new run starts', async () => {
+        mockedPost.mockResolvedValueOnce({ kind: 'failed' });
+        const probe = useSettingsProbe('Fehlgeschlagen');
+        await probe.run('/test', {});
+        expect(probe.outcome.value).not.toBeNull();
+
+        const request = pending();
+        const done = probe.run('/test', {});
+        expect(probe.outcome.value).toBeNull();
+
+        request.resolve({ kind: 'ok', data: { ok: true, message: 'Fertig.' } });
+        await done;
+        expect(probe.outcome.value?.title).toBe('Fertig.');
+    });
+
     it('sends nothing for a second run while one is pending', async () => {
         const request = pending();
         const probe = useSettingsProbe('Fehlgeschlagen');
