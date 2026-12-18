@@ -1,9 +1,12 @@
 <?php
 
+use App\Enums\TokenAbility;
 use App\Enums\UserRole;
 use App\Models\Group;
 use App\Models\Organization;
+use App\Models\RegistryToken;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 function opAdmin(): User
 {
@@ -195,4 +198,72 @@ it('still refuses a token for a foreign organizations registry', function () {
     $this->actingAs($user)->post("/c/{$user->organization->slug}/tokens", [
         'name' => 'ci', 'group_id' => $foreign->id,
     ])->assertSessionHasErrors('group_id');
+});
+
+it('changes a member\'s role in place from the organization view', function () {
+    $admin = opAdmin();
+    $org = Organization::factory()->create();
+    $user = User::factory()->for(Organization::factory())->create(['name' => 'Erika Muster']);
+    $org->members()->attach($user->id, ['role' => 'member']);
+
+    $this->actingAs($admin)->put(route('admin.organizations.members.update', [$org, $user]), ['role' => 'maintainer'])
+        ->assertRedirect()->assertSessionHasNoErrors()
+        ->assertSessionHas('success', 'Erika Muster: Rolle Maintainer.');
+
+    expect(DB::table('organization_user')->where(['organization_id' => $org->id, 'user_id' => $user->id])->value('role'))->toBe('maintainer');
+
+    $this->actingAs($admin)->put(route('admin.organizations.members.update', [$org, $user]), ['role' => 'owner'])
+        ->assertSessionHasErrors('role');
+
+    $stranger = User::factory()->create();
+    $this->actingAs($admin)->put(route('admin.organizations.members.update', [$org, $stranger]), ['role' => 'admin'])
+        ->assertNotFound();
+});
+
+it('changes a membership role in place from the user view', function () {
+    $admin = opAdmin();
+    $org = Organization::factory()->create(['name' => 'Wendt & Söhne']);
+    $user = User::factory()->for(Organization::factory())->create();
+    $user->organizations()->attach($org->id, ['role' => 'member']);
+
+    $this->actingAs($admin)->put(route('admin.users.organizations.update', [$user, $org]), ['role' => 'admin'])
+        ->assertRedirect()->assertSessionHasNoErrors()
+        ->assertSessionHas('success', 'Wendt & Söhne: Rolle Admin.');
+
+    expect(DB::table('organization_user')->where(['organization_id' => $org->id, 'user_id' => $user->id])->value('role'))->toBe('admin');
+
+    $this->actingAs($admin)->put(route('admin.users.organizations.update', [$user, $org]), ['role' => 'owner'])
+        ->assertSessionHasErrors('role');
+
+    $other = Organization::factory()->create();
+    $this->actingAs($admin)->put(route('admin.users.organizations.update', [$user, $other]), ['role' => 'admin'])
+        ->assertNotFound();
+});
+
+it('keeps personal tokens when a member\'s role changes', function () {
+    $admin = opAdmin();
+    $org = Organization::factory()->create();
+    $user = User::factory()->for(Organization::factory())->create();
+    $org->members()->attach($user->id, ['role' => 'maintainer']);
+    $token = RegistryToken::factory()->for($org)->create(['user_id' => $user->id, 'ability' => TokenAbility::Publish]);
+
+    $this->actingAs($admin)->put(route('admin.organizations.members.update', [$org, $user]), ['role' => 'member'])
+        ->assertSessionHasNoErrors();
+    $this->actingAs($admin)->put(route('admin.users.organizations.update', [$user, $org]), ['role' => 'admin'])
+        ->assertSessionHasNoErrors();
+
+    expect($token->fresh()->revoked_at)->toBeNull();
+});
+
+it('revokes unentitled personal tokens when a member is detached', function () {
+    $admin = opAdmin();
+    $org = Organization::factory()->create();
+    $user = User::factory()->for(Organization::factory())->create();
+    $org->members()->attach($user->id, ['role' => 'member']);
+    $token = RegistryToken::factory()->for($org)->create(['user_id' => $user->id]);
+
+    $this->actingAs($admin)->delete(route('admin.organizations.members.destroy', [$org, $user]))
+        ->assertSessionHasNoErrors();
+
+    expect($token->fresh()->revoked_at)->not->toBeNull();
 });

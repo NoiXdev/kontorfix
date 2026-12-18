@@ -134,3 +134,62 @@ it('clamps a per-org override to the global ceiling', function () {
 
     expect(svc()->effectiveFor($org->fresh()))->toBe(['composer']);
 });
+
+/**
+ * @param  array<string, mixed>  $extra
+ * @return array<string, mixed>
+ */
+function fullSettingsPayload(Organization $org, array $extra = []): array
+{
+    return [
+        'name' => $org->name,
+        'slug' => $org->slug,
+        'notification_cadence' => 'daily',
+        ...$extra,
+    ];
+}
+
+it('saves registry types through the organization update', function () {
+    $admin = superAdmin();
+    $org = Organization::factory()->create(['name' => 'Wendt & Söhne']);
+
+    $this->actingAs($admin)->put(route('admin.organizations.update', $org), fullSettingsPayload($org, [
+        'enabled_registry_types' => ['composer'],
+    ]))->assertRedirect()->assertSessionHasNoErrors()
+        ->assertSessionHas('success', 'Kunde Wendt & Söhne aktualisiert.');
+
+    expect($org->fresh()->enabled_registry_types)->toBe(['composer']);
+});
+
+it('keeps an inheriting organization inheriting on a full save', function () {
+    $admin = superAdmin();
+    $org = Organization::factory()->create(['enabled_registry_types' => null]);
+
+    $this->actingAs($admin)->put(route('admin.organizations.update', $org), fullSettingsPayload($org, [
+        'enabled_registry_types' => svc()->globalTypes(),
+    ]))->assertSessionHasNoErrors();
+
+    expect($org->fresh()->enabled_registry_types)->toBeNull();
+});
+
+it('leaves the types alone when the update omits them', function () {
+    $admin = superAdmin();
+    $org = Organization::factory()->create(['enabled_registry_types' => ['npm']]);
+
+    $this->actingAs($admin)->put(route('admin.organizations.update', $org), fullSettingsPayload($org))
+        ->assertSessionHasNoErrors();
+
+    expect($org->fresh()->enabled_registry_types)->toBe(['npm']);
+});
+
+it('clamps on the update path too', function () {
+    SystemSetting::current()->update(['enabled_registry_types' => ['composer', 'npm']]); // python off
+    $admin = superAdmin();
+    $org = Organization::factory()->create();
+
+    $this->actingAs($admin)->put(route('admin.organizations.update', $org), fullSettingsPayload($org, [
+        'enabled_registry_types' => ['python', 'composer'],
+    ]))->assertSessionHasNoErrors();
+
+    expect($org->fresh()->enabled_registry_types)->toBe(['composer']);
+});

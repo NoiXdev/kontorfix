@@ -46,8 +46,21 @@ it('shows a vendor detail page with registries, users and tokens', function () {
             ->where('organization.name', 'Kadenz GmbH')->has('registries', 1)->has('users', 1)->has('tokens'));
 });
 
+it('lists every organization whatever the scope', function () {
+    // V90: a customer list narrowed to one customer answers nothing.
+    $org = Organization::factory()->create();
+    Organization::factory()->count(2)->create();
+
+    $this->actingAs($this->admin)->withSession(['admin.scope_org_id' => $org->id])
+        ->get('/admin/organizations')
+        ->assertInertia(fn ($p) => $p->component('admin/organizations/Index')
+            ->has('organizations', Organization::count()));
+});
+
 it('refuses to delete the operator org, deletes an empty customer org', function () {
-    $this->actingAs($this->admin)->delete("/admin/organizations/{$this->operator->id}")->assertSessionHasErrors();
+    // V75: the refusal carries its own sentence for the operator.
+    $this->actingAs($this->admin)->delete("/admin/organizations/{$this->operator->id}")
+        ->assertSessionHasErrors(['organization' => "{$this->operator->name} ist der Betreiber und lässt sich nicht löschen."]);
     expect(Organization::find($this->operator->id))->not->toBeNull();
 
     $empty = Organization::factory()->create();
@@ -56,8 +69,11 @@ it('refuses to delete the operator org, deletes an empty customer org', function
 });
 
 it('refuses to delete a customer org that still has users or registries', function () {
-    $cust = Organization::factory()->create();
+    $cust = Organization::factory()->create(['name' => 'Wendt & Söhne']);
     Group::factory()->for($cust)->create();
-    $this->actingAs($this->admin)->delete("/admin/organizations/{$cust->id}")->assertSessionHasErrors();
+    User::factory()->for($cust)->count(2)->create();
+    // V75: the refusal names what is left, so the operator knows what to remove first.
+    $this->actingAs($this->admin)->delete("/admin/organizations/{$cust->id}")
+        ->assertSessionHasErrors(['organization' => 'Wendt & Söhne lässt sich nicht löschen. Es gehören noch 1 Registry und 2 Nutzer dazu. Entfernen Sie diese zuerst.']);
     expect(Organization::find($cust->id))->not->toBeNull();
 });

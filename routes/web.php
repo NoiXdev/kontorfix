@@ -190,8 +190,10 @@ Route::middleware(['auth', 'operator'])->prefix('admin')->name('admin.')->group(
 // webhooks and notification recipients DO carry an organization (WebhookController,
 // NotificationRecipientController) and are filtered by the active sidebar scope like the
 // operator group above; incoming webhooks have no organization column at all and stay
-// instance-wide. The user, robot and organization directories are listed instance-wide by
-// default but narrow to the active scope's organization when one is selected.
+// instance-wide. The user and robot directories are listed instance-wide by default but
+// narrow to the active scope's organization when one is selected. The organization
+// directory stays instance-wide: a customer list narrowed to one customer answers nothing
+// (V90).
 Route::middleware(['auth', 'super'])->prefix('admin')->name('admin.')->group(function () {
     // Attaching a registry hostname is instance-wide, not per-organization: `domains.hostname`
     // is globally unique and the row alone decides whose packages are served at that host
@@ -277,6 +279,7 @@ Route::middleware(['auth', 'super'])->prefix('admin')->name('admin.')->group(fun
     // Grant/revoke additional organization access from the organization view.
     Route::post('organizations/{organization}/members', [Admin\OrganizationController::class, 'attachMember'])->name('organizations.members.store');
     Route::delete('organizations/{organization}/members/{user}', [Admin\OrganizationController::class, 'detachMember'])->name('organizations.members.destroy');
+    Route::put('organizations/{organization}/members/{user}', [Admin\OrganizationController::class, 'updateMember'])->name('organizations.members.update');
 
     // Moving somebody else's address is the same takeover primitive as moving your own
     // (PATCH /settings/profile carries the identical middleware): the address is the
@@ -292,6 +295,7 @@ Route::middleware(['auth', 'super'])->prefix('admin')->name('admin.')->group(fun
     // Grant/revoke additional organization access from the user view.
     Route::post('users/{user}/organizations', [Admin\UserController::class, 'attachOrganization'])->name('users.organizations.store');
     Route::delete('users/{user}/organizations/{organization}', [Admin\UserController::class, 'detachOrganization'])->name('users.organizations.destroy');
+    Route::put('users/{user}/organizations/{organization}', [Admin\UserController::class, 'updateOrganization'])->name('users.organizations.update');
 
     Route::get('robots', [Admin\RobotController::class, 'index'])->name('robots.index');
     Route::post('robots', [Admin\RobotController::class, 'store'])->name('robots.store');

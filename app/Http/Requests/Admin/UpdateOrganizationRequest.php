@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Enums\PackageType;
 use App\Rules\AddressableSlug;
 use App\Rules\UnclaimedSlug;
 use Illuminate\Foundation\Http\FormRequest;
@@ -89,6 +90,12 @@ class UpdateOrganizationRequest extends FormRequest
             // additionally erase the organization's choice the moment an operator switched
             // the ceiling off and back on.
             'oci_auto_create_repositories' => ['nullable', 'boolean'],
+            // The registry types this customer permits, saved together with the rest of the
+            // settings. `sometimes` is meaningful here, unlike the switches above: an absent
+            // key must leave the column alone, and an empty list is a real answer. The
+            // controller clamps the selection to the instance ceiling.
+            'enabled_registry_types' => ['sometimes', 'array'],
+            'enabled_registry_types.*' => [Rule::enum(PackageType::class)],
         ];
     }
 }

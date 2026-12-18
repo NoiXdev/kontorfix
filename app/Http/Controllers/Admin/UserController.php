@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreUserRequest;
+use App\Http\Requests\Admin\UpdateMembershipRoleRequest;
 use App\Http\Requests\Admin\UpdateUserRequest;
 use App\Models\Organization;
 use App\Models\User;
@@ -184,6 +185,22 @@ class UserController extends Controller
         $user->organizations()->syncWithoutDetaching([$data['organization_id'] => ['role' => $role]]);
 
         return back()->with('success', 'Organisation zugewiesen.');
+    }
+
+    /**
+     * Changes the role of an existing additional membership, in place.
+     *
+     * Deliberately no token revocation, unlike detachOrganization(): see the comment in
+     * update() on why a role change keeps the person's personal tokens.
+     */
+    public function updateOrganization(UpdateMembershipRoleRequest $request, User $user, Organization $organization): RedirectResponse
+    {
+        abort_unless($user->organizations()->whereKey($organization->id)->exists(), 404);
+
+        $role = UserRole::from($request->validated('role'));
+        $user->organizations()->updateExistingPivot($organization->id, ['role' => $role->value]);
+
+        return back()->with('success', "{$organization->name}: Rolle ".ucfirst($role->value).'.');
     }
 
     public function detachOrganization(User $user, Organization $organization): RedirectResponse

@@ -7,6 +7,7 @@ use App\Enums\PackageType;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreOrganizationRequest;
+use App\Http\Requests\Admin\UpdateMembershipRoleRequest;
 use App\Http\Requests\Admin\UpdateOrganizationRequest;
 use App\Models\Domain;
 use App\Models\Group;
@@ -213,14 +214,8 @@ class OrganizationController extends Controller
             'enabled_registry_types.*' => [Rule::enum(PackageType::class)],
         ]);
 
-        // Clamp to the instance ceiling — an org can only restrict, never widen.
-        $global = $types->globalTypes();
-        $selected = array_values(array_intersect($global, array_unique($data['enabled_registry_types'])));
-
-        // If the org permits everything the instance does, store null so it keeps
-        // inheriting future changes to the ceiling.
         $organization->update([
-            'enabled_registry_types' => count($selected) === count($global) ? null : $selected,
+            'enabled_registry_types' => $types->clampForOrganization($data['enabled_registry_types']),
         ]);
 
         return back()->with('success', 'Registry-Typen aktualisiert.');
@@ -239,11 +234,21 @@ class OrganizationController extends Controller
         return back()->with('success', "Kunde {$org->name} angelegt.");
     }
 
-    public function update(UpdateOrganizationRequest $request, Organization $organization, SlugClaimGuard $slugs): RedirectResponse
+    public function update(UpdateOrganizationRequest $request, Organization $organization, SlugClaimGuard $slugs, RegistryTypeService $types): RedirectResponse
     {
+        $validated = $request->validated();
+
         $slugs->claimOrganizationSlug(
             (string) $request->validated('slug'),
-            fn () => $organization->update($request->validated()),
+            function () use ($organization, $validated, $types) {
+                // Only a request that carries the types touches them; the clamp (and the
+                // null-when-everything-is-allowed rule) is the one updateRegistryTypes uses.
+                if (array_key_exists('enabled_registry_types', $validated)) {
+                    $validated['enabled_registry_types'] = $types->clampForOrganization($validated['enabled_registry_types']);
+                }
+
+                return $organization->update($validated);
+            },
             excludeOrganizationId: $organization->id,
         );
 
@@ -282,22 +287,67 @@ class OrganizationController extends Controller
         return back()->with('success', "{$user->name} entfernt.");
     }
 
+    /**
+     * Changes the role of an existing additional membership, in place.
+     *
+     * Deliberately no token revocation, unlike detachMember(): a role change is not
+     * deprovisioning. See UserController::update() for why that path keeps personal tokens.
+     */
+    public function updateMember(UpdateMembershipRoleRequest $request, Organization $organization, User $user): RedirectResponse
+    {
+        abort_unless($organization->members()->whereKey($user->id)->exists(), 404);
+
+        $role = UserRole::from($request->validated('role'));
+        $organization->members()->updateExistingPivot($user->id, ['role' => $role->value]);
+
+        return back()->with('success', "{$user->name}: Rolle ".ucfirst($role->value).'.');
+    }
+
     public function destroy(Organization $organization): RedirectResponse
     {
         // Packages too, not only users and registries. Deleting every registry first used
         // to leave the organization's packages ownerless but alive — the orphan any tenant
         // who learned an id could claim. restrictOnDelete states the same rule at the
         // database level; this is the readable half.
-        if ($organization->is_operator || $organization->users()->exists()
-            || $organization->groups()->exists() || $organization->packages()->exists()) {
-            throw ValidationException::withMessages([
-                'organization' => 'Organisation ist Betreiber oder nicht leer (erst Pakete/Registries/Nutzer entfernen).',
-            ]);
+        if ($message = $this->deletionRefusal($organization)) {
+            throw ValidationException::withMessages(['organization' => $message]);
         }
 
         $name = $organization->name;
         $organization->delete();
 
         return back()->with('success', "Kunde {$name} gelöscht.");
+    }
+
+    /**
+     * Why this organization cannot be deleted, or null when it can. The sentence names what
+     * is left (V75), in the order Registries, Nutzer, Pakete, so the operator knows what to
+     * remove first.
+     */
+    private function deletionRefusal(Organization $organization): ?string
+    {
+        if ($organization->is_operator) {
+            return "{$organization->name} ist der Betreiber und lässt sich nicht löschen.";
+        }
+
+        $parts = array_values(array_filter([
+            $this->countPhrase($organization->groups()->count(), 'Registry', 'Registries'),
+            $this->countPhrase($organization->users()->count(), 'Nutzer', 'Nutzer'),
+            $this->countPhrase($organization->packages()->count(), 'Paket', 'Pakete'),
+        ]));
+
+        if ($parts === []) {
+            return null;
+        }
+
+        $last = array_pop($parts);
+        $list = $parts === [] ? $last : implode(', ', $parts).' und '.$last;
+
+        return "{$organization->name} lässt sich nicht löschen. Es gehören noch {$list} dazu. Entfernen Sie diese zuerst.";
+    }
+
+    private function countPhrase(int $count, string $singular, string $plural): ?string
+    {
+        return $count === 0 ? null : $count.' '.($count === 1 ? $singular : $plural);
     }
 }

@@ -41,6 +41,24 @@ class RegistryTypeService
         return array_values(array_intersect($global, $orgTypes));
     }
 
+    /**
+     * The value to store as an organization's own restriction for a selection of types.
+     *
+     * Clamped to the instance ceiling: an organization can only restrict, never widen.
+     * If the selection permits everything the instance does, null is returned so the
+     * organization keeps inheriting future changes to the ceiling.
+     *
+     * @param  array<int, string>  $selected
+     * @return list<string>|null
+     */
+    public function clampForOrganization(array $selected): ?array
+    {
+        $global = $this->globalTypes();
+        $clamped = array_values(array_intersect($global, array_unique($selected)));
+
+        return count($clamped) === count($global) ? null : $clamped;
+    }
+
     public function isEnabledFor(?Organization $organization, PackageType $type): bool
     {
         return in_array($type->value, $this->effectiveFor($organization), true);
