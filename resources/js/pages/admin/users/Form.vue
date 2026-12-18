@@ -2,7 +2,7 @@
 import { ROLE_OPTIONS } from '@/lib/roles';
 import { FormField, Input, RadioGroup, SearchSelect, SelectField, SwitchField } from '@noix-dev/brix-vue';
 import { computed, inject } from 'vue';
-import { FORM_COPY } from './users';
+import { accessModeChange, FORM_COPY } from './users';
 import { userFormKey } from './userForm';
 
 interface OrganizationOption {
@@ -42,10 +42,7 @@ const accessOptions = [
 ];
 
 function setAccessMode(next: string) {
-    accessMode.value = next as 'invite' | 'password';
-    if (next === 'invite') {
-        form.password = '';
-    }
+    accessMode.value = accessModeChange(next, form);
 }
 </script>
 

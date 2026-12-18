@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+    accessModeChange,
     assignableOrgs,
-    chipText,
     createPayload,
     deleteUserDialog,
     INDEX_COPY,
@@ -80,10 +80,9 @@ describe('userCountLabel', () => {
 
 describe('labels', () => {
     it('builds the chip and the accessible names', () => {
-        expect(chipText('Nordlicht Logistik', 'member')).toBe('Nordlicht Logistik · Member');
+        expect(INDEX_COPY.chipText('Nordlicht Logistik', 'member')).toBe('Nordlicht Logistik · Member');
         expect(INDEX_COPY.removeChipLabel('Nordlicht Logistik', 'Jana Becker')).toBe('Nordlicht Logistik bei Jana Becker entfernen');
         expect(INDEX_COPY.rowRoleLabel('Anna Schmitt')).toBe('Rolle von Anna Schmitt');
-        expect(INDEX_COPY.menuLabel('Anna Schmitt')).toBe('Aktionen für Anna Schmitt');
     });
 });
 
@@ -102,9 +101,23 @@ describe('assignableOrgs', () => {
         expect(assignableOrgs(orgs, null, [])).toEqual(orgs);
     });
 
-    it('still offers an organization the form has picked as home but not saved', () => {
+    it('takes the saved home organization only', () => {
         // The saved home is "a"; the form may already say "c", which stays assignable until saved.
         expect(assignableOrgs(orgs, 'a', []).map((o) => o.id)).toEqual(['b', 'c']);
+    });
+});
+
+describe('accessModeChange', () => {
+    it('empties a typed password when the operator switches back to invite', () => {
+        const form = { password: 'secret' };
+        expect(accessModeChange('invite', form)).toBe('invite');
+        expect(form.password).toBe('');
+    });
+
+    it('keeps the password when the operator chooses to set it', () => {
+        const form = { password: 'secret' };
+        expect(accessModeChange('password', form)).toBe('password');
+        expect(form.password).toBe('secret');
     });
 });
 

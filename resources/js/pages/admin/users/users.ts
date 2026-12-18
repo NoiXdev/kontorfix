@@ -23,15 +23,10 @@ export const INDEX_COPY = {
     superAdmin: 'Super-Admin',
     invitationPending: 'Einladung offen',
     menu: { edit: 'Bearbeiten', resendInvitation: 'Einladung erneut senden', activity: 'Aktivität ansehen', delete: 'Löschen' },
-    menuLabel: (name: string): string => `Aktionen für ${name}`,
     rowRoleLabel: (name: string): string => `Rolle von ${name}`,
     chipText: (organization: string, role: string): string => `${organization} · ${roleLabel(role)}`,
     removeChipLabel: (organization: string, person: string): string => `${organization} bei ${person} entfernen`,
 } as const;
-
-export function chipText(organization: string, role: string): string {
-    return INDEX_COPY.chipText(organization, role);
-}
 
 /** The count above the table: all of them, or how many of them match the filters. */
 export function userCountLabel(shown: number, total: number): string {
@@ -147,6 +142,18 @@ export function assignableOrgs<T extends { id: string }>(orgs: T[], homeOrgId: s
 }
 
 /** What „Anlegen“ posts: an invited user has no password. */
+/**
+ * The create form's access radio: switching to „Einladen“ empties a typed password, so it cannot
+ * travel unseen once the field is gone. Returns the mode the radio now holds.
+ */
+export function accessModeChange(next: string, form: { password?: string }): 'invite' | 'password' {
+    if (next === 'invite') {
+        form.password = '';
+    }
+
+    return next === 'invite' ? 'invite' : 'password';
+}
+
 export function createPayload<T extends { password?: string }>(data: T, accessMode: 'invite' | 'password'): T | Omit<T, 'password'> {
     if (accessMode === 'invite') {
         const rest = { ...data };
