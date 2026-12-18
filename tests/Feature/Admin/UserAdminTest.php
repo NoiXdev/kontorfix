@@ -72,3 +72,12 @@ it('deletes a regular user', function () {
     $this->actingAs($this->admin)->delete("/admin/users/{$u->id}")->assertRedirect();
     expect(User::find($u->id))->toBeNull();
 });
+
+it('refuses to demote the last human super-admin although a global robot exists', function () {
+    User::factory()->robot()->for($this->operator)->create(['is_super_admin' => true]);
+
+    $this->actingAs($this->admin)->put("/admin/users/{$this->admin->id}", ['role' => 'member'])
+        ->assertSessionHasErrors('user');
+
+    expect($this->admin->fresh()->role)->toBe(UserRole::Admin);
+});

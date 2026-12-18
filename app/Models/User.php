@@ -6,6 +6,7 @@ use App\Enums\AccountType;
 use App\Enums\UserRole;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -31,6 +32,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property list<string>|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
  * @property int|null $two_factor_last_timestamp
+ * @property Carbon|null $invitation_sent_at
  * @property-read Collection<int, Passkey> $passkeys
  */
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
@@ -99,6 +101,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'role' => UserRole::class,
             'is_super_admin' => 'bool',
             'account_type' => AccountType::class,
+            'invitation_sent_at' => 'datetime',
             'two_factor_secret' => 'encrypted',
             'two_factor_recovery_codes' => 'encrypted:array',
             'two_factor_confirmed_at' => 'datetime',
@@ -319,6 +322,31 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         static::deleting(function (self $user) {
             $user->registryTokens()->delete();
         });
+    }
+
+    /**
+     * Only people: accounts of type human, as the user directory lists them.
+     *
+     * @param  Builder<User>  $query
+     */
+    public function scopeHumans(Builder $query): void
+    {
+        $query->where('account_type', AccountType::Human);
+    }
+
+    /**
+     * Number of humans with effective super-admin reach. Robots sign in by API key only, so
+     * a global robot must not keep the console reachable: it never counts here (V71).
+     */
+    public static function effectiveHumanSuperAdminCount(): int
+    {
+        return static::query()->humans()->with('organization')->get()
+            ->filter(fn (self $user): bool => $user->isSuperAdmin())->count();
+    }
+
+    public function hasOpenInvitation(): bool
+    {
+        return $this->invitation_sent_at !== null;
     }
 
     public function isRobot(): bool

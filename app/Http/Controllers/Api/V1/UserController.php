@@ -70,9 +70,10 @@ class UserController extends Controller
         $validated = $request->validated();
 
         // Never let the last remaining super-admin lose global access.
-        if ($user->isSuperAdmin()
+        if (! $user->isRobot()
+            && $user->isSuperAdmin()
             && ! $this->wouldRemainSuperAdmin($user, $validated)
-            && $this->effectiveSuperAdminCount() <= 1) {
+            && User::effectiveHumanSuperAdminCount() <= 1) {
             throw ValidationException::withMessages(['role' => 'Der letzte Super-Admin kann nicht herabgestuft werden.']);
         }
 
@@ -92,7 +93,7 @@ class UserController extends Controller
             throw ValidationException::withMessages(['user' => 'Sie können sich nicht selbst löschen.']);
         }
 
-        if ($user->isSuperAdmin() && $this->effectiveSuperAdminCount() <= 1) {
+        if (! $user->isRobot() && $user->isSuperAdmin() && User::effectiveHumanSuperAdminCount() <= 1) {
             throw ValidationException::withMessages(['user' => 'Der letzte Super-Admin kann nicht gelöscht werden.']);
         }
 
@@ -122,11 +123,5 @@ class UserController extends Controller
         $org = $orgId === $user->organization_id ? $user->organization : Organization::find($orgId);
 
         return $role === UserRole::Admin->value && (bool) $org?->is_operator;
-    }
-
-    /** Number of accounts that currently have effective super-admin reach. */
-    private function effectiveSuperAdminCount(): int
-    {
-        return User::with('organization')->get()->filter(fn (User $u) => $u->isSuperAdmin())->count();
     }
 }

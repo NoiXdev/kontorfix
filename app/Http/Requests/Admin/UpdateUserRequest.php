@@ -14,6 +14,10 @@ class UpdateUserRequest extends FormRequest
 {
     public function authorize(): bool
     {
+        // Robots are not part of the people directory: 404 before validation can answer.
+        $user = $this->route('user');
+        abort_if($user instanceof User && $user->isRobot(), 404);
+
         return true;
     }
 

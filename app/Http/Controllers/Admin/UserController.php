@@ -32,7 +32,7 @@ class UserController extends Controller
         $activeOrgId = app(OrgScope::class)->activeId();
 
         return Inertia::render('admin/users/Index', [
-            'users' => User::with(['organization:id,name', 'organizations:id,name'])
+            'users' => User::humans()->with(['organization:id,name', 'organizations:id,name'])
                 ->when($activeOrgId !== null, fn ($q) => $q->where('organization_id', $activeOrgId))
                 ->orderBy('name')->get()
                 ->map(fn (User $user) => [
@@ -41,6 +41,7 @@ class UserController extends Controller
                     'email' => $user->email,
                     'role' => $user->role->value,
                     'is_super_admin' => (bool) $user->is_super_admin,
+                    'invitation_pending' => $user->hasOpenInvitation(),
                     'organization_id' => $user->organization_id,
                     'organization' => $user->organization?->name,
                     // Additional memberships beyond the home org, each with its per-org role.
@@ -88,6 +89,7 @@ class UserController extends Controller
             return redirect()->route('admin.users.index')->with('success', "Nutzer {$user->name} angelegt.");
         }
 
+        $user->forceFill(['invitation_sent_at' => now()])->save();
         $user->notify(new UserInvitation);
 
         return redirect()->route('admin.users.index')->with('success', "Nutzer {$user->name} eingeladen.");
@@ -95,6 +97,9 @@ class UserController extends Controller
 
     public function invite(User $user): RedirectResponse
     {
+        abort_if($user->isRobot(), 404);
+
+        $user->forceFill(['invitation_sent_at' => now()])->save();
         $user->notify(new UserInvitation);
 
         return back()->with('success', 'Einladung erneut gesendet.');
@@ -102,6 +107,8 @@ class UserController extends Controller
 
     public function edit(User $user): Response
     {
+        abort_if($user->isRobot(), 404);
+
         // Loaded fresh from the record, not from the index listing's mapped row: this page
         // is reached directly (URL, bookmark, back button), so it cannot rely on anything
         // the listing already had in memory.
@@ -129,13 +136,15 @@ class UserController extends Controller
 
     public function update(UpdateUserRequest $request, User $user): RedirectResponse
     {
+        abort_if($user->isRobot(), 404);
+
         $validated = $request->validated();
 
-        // Never let the last remaining super-admin lose global access — that would lock
+        // Never let the last remaining human super-admin lose global access — that would lock
         // everyone out of instance administration.
         if ($user->isSuperAdmin()
             && ! $this->wouldRemainSuperAdmin($user, $validated)
-            && $this->effectiveSuperAdminCount() <= 1) {
+            && User::effectiveHumanSuperAdminCount() <= 1) {
             throw ValidationException::withMessages([
                 'user' => 'Der letzte Super-Admin kann nicht herabgestuft werden.',
             ]);
@@ -195,7 +204,7 @@ class UserController extends Controller
             ]);
         }
 
-        if ($user->isSuperAdmin() && $this->effectiveSuperAdminCount() <= 1) {
+        if (! $user->isRobot() && $user->isSuperAdmin() && User::effectiveHumanSuperAdminCount() <= 1) {
             throw ValidationException::withMessages([
                 'user' => 'Der letzte Super-Admin kann nicht gelöscht werden.',
             ]);
@@ -228,11 +237,5 @@ class UserController extends Controller
         $org = $orgId === $user->organization_id ? $user->organization : Organization::find($orgId);
 
         return $role === UserRole::Admin->value && (bool) $org?->is_operator;
-    }
-
-    /** Number of accounts that currently have effective super-admin reach. */
-    private function effectiveSuperAdminCount(): int
-    {
-        return User::with('organization')->get()->filter(fn (User $u) => $u->isSuperAdmin())->count();
     }
 }

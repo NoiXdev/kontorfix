@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\AccountType;
 use App\Enums\PackageType;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
@@ -110,7 +111,7 @@ class OrganizationController extends Controller
                     'packages_count' => $group->packages_count,
                     'domains' => $group->domains->map(fn (Domain $domain) => $domain->hostname)->values(),
                 ]),
-            'users' => $organization->users()->get(['id', 'name', 'email', 'role', 'is_super_admin'])
+            'users' => $organization->users()->where('account_type', AccountType::Human)->get(['id', 'name', 'email', 'role', 'is_super_admin'])
                 ->map(fn (User $user) => [
                     'id' => $user->id,
                     'name' => $user->name,
@@ -120,7 +121,7 @@ class OrganizationController extends Controller
                 ]),
             // Users with additional (non-home) access to this organization, each with the
             // per-organization role their membership grants.
-            'members' => $organization->members()->get(['users.id', 'name', 'email'])
+            'members' => $organization->members()->where('account_type', AccountType::Human)->get(['users.id', 'name', 'email'])
                 ->map(fn (User $user) => [
                     'id' => $user->id,
                     'name' => $user->name,
@@ -129,7 +130,7 @@ class OrganizationController extends Controller
                 ]),
             // Candidates for granting additional access: everyone whose home org is a
             // different one and who is not already an additional member here.
-            'assignableUsers' => User::where('organization_id', '!=', $organization->id)
+            'assignableUsers' => User::humans()->where('organization_id', '!=', $organization->id)
                 ->whereDoesntHave('organizations', fn ($q) => $q->whereKey($organization->id))
                 ->orderBy('name')->get(['id', 'name', 'email'])
                 ->map(fn (User $user) => [

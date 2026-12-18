@@ -61,3 +61,22 @@ it('refuses to issue an api key for a human account', function () {
         ->assertStatus(422);
     expect(ApiKey::where('user_id', $human->id)->count())->toBe(0);
 });
+
+it('refuses to delete the last human super-admin via api although a global robot exists', function () {
+    $robot = User::factory()->robot()->create(['organization_id' => $this->op->id, 'role' => 'member', 'is_super_admin' => true]);
+    [, $robotKey] = ApiKey::issue($robot, 'r', ApiKeyPermission::Write);
+
+    $this->withToken($robotKey)->deleteJson("/api/v1/users/{$this->admin->id}")
+        ->assertStatus(422)
+        ->assertJsonPath('errors.user.0', 'Der letzte Super-Admin kann nicht gelöscht werden.');
+
+    expect(User::find($this->admin->id))->not->toBeNull();
+});
+
+it('deletes a global robot while one human super-admin remains', function () {
+    $robot = User::factory()->robot()->create(['organization_id' => $this->op->id, 'role' => 'member', 'is_super_admin' => true]);
+
+    $this->withToken($this->plain)->deleteJson("/api/v1/users/{$robot->id}")->assertNoContent();
+
+    expect(User::find($robot->id))->toBeNull();
+});

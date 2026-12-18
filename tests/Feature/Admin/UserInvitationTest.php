@@ -44,3 +44,43 @@ it('can resend an invitation to an existing user', function () {
     $this->actingAs($this->admin)->post("/admin/users/{$user->id}/invite")->assertRedirect();
     Notification::assertSentTo($user, UserInvitation::class);
 });
+
+it('records an open invitation when a user is invited without a password', function () {
+    Notification::fake();
+    $cust = Organization::factory()->create();
+
+    $this->actingAs($this->admin)->post('/admin/users', [
+        'name' => 'Neu', 'email' => 'neu@kunde.test', 'organization_id' => $cust->id, 'role' => 'member',
+    ])->assertRedirect();
+
+    $user = User::where('email', 'neu@kunde.test')->firstOrFail();
+    expect($user->fresh()->invitation_sent_at)->not->toBeNull();
+
+    $this->actingAs($this->admin)->get('/admin/users')->assertInertia(fn ($page) => $page
+        ->where('users', fn ($users) => array_values(array_filter($users->all(), fn (array $row) => $row['id'] === $user->id))[0]['invitation_pending'] === true));
+});
+
+it('records no open invitation when a password is given', function () {
+    $cust = Organization::factory()->create();
+
+    $this->actingAs($this->admin)->post('/admin/users', [
+        'name' => 'Direkt', 'email' => 'direkt@kunde.test', 'organization_id' => $cust->id, 'role' => 'member', 'password' => 'geheim-1234',
+    ])->assertRedirect();
+
+    $user = User::where('email', 'direkt@kunde.test')->firstOrFail();
+    expect($user->fresh()->invitation_sent_at)->toBeNull();
+
+    $this->actingAs($this->admin)->get('/admin/users')->assertInertia(fn ($page) => $page
+        ->where('users', fn ($users) => array_values(array_filter($users->all(), fn (array $row) => $row['id'] === $user->id))[0]['invitation_pending'] === false));
+});
+
+it('records the invitation when it is resent', function () {
+    Notification::fake();
+    $user = User::factory()->for(Organization::factory())->create(['role' => UserRole::Member]);
+    expect($user->invitation_sent_at)->toBeNull();
+
+    $this->actingAs($this->admin)->post("/admin/users/{$user->id}/invite")
+        ->assertRedirect()->assertSessionHas('success', 'Einladung erneut gesendet.');
+
+    expect($user->fresh()->invitation_sent_at)->not->toBeNull();
+});
