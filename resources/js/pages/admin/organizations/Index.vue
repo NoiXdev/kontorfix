@@ -20,7 +20,7 @@ import { Plus, Trash2 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import CreateOrganizationDialog from './partials/CreateOrganizationDialog.vue';
 import DeleteOrganizationDialog from './partials/DeleteOrganizationDialog.vue';
-import { canDelete, customerCountLabel, DELETE_LOCKED, INDEX_COPY, TYPE_LABELS } from './organizations';
+import { canDelete, customerCountLabel, DELETE_LOCKED, INDEX_COPY, lockedActionLabel, TYPE_LABELS } from './organizations';
 
 interface OrganizationRow {
     id: string;
@@ -176,7 +176,12 @@ function askDelete(row: OrganizationRow) {
                              keeps the reason reachable by keyboard. The server may still refuse (packages). -->
                         <Tooltip v-else-if="!canDelete(row)">
                             <template #trigger>
-                                <span tabindex="0" class="inline-flex rounded-md">
+                                <span
+                                    tabindex="0"
+                                    role="group"
+                                    :aria-label="lockedActionLabel(INDEX_COPY.deleteLabel(row.name), DELETE_LOCKED)"
+                                    class="inline-flex rounded-md"
+                                >
                                     <Button variant="ghost" size="icon" disabled :aria-label="INDEX_COPY.deleteLabel(row.name)">
                                         <Trash2 class="size-4" />
                                     </Button>

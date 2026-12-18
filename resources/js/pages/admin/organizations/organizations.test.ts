@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-    HOME_USERS_LEAD,
-    MEMBERS_COPY,
     autoCreateHint,
     autoCreateToChoice,
     canDelete,
@@ -12,9 +10,12 @@ import {
     DELETE_ORGANIZATION_FAILED,
     deleteOrganizationDialog,
     editLicenceLabel,
+    HOME_USERS_LEAD,
     INDEX_COPY,
     licenceDialogTitle,
     LICENCES_COPY,
+    lockedActionLabel,
+    MEMBERS_COPY,
     NOTHING_LICENSABLE,
     ORG_TABS,
     REGISTRIES_COPY,
@@ -63,6 +64,14 @@ describe('deleteOrganizationDialog', () => {
             confirmLabel: 'Löschen',
             cancelLabel: 'Abbrechen',
         });
+    });
+});
+
+describe('lockedActionLabel', () => {
+    it('names the action and the reason it is off', () => {
+        expect(lockedActionLabel(INDEX_COPY.deleteLabel('Kadenz GmbH'), DELETE_LOCKED)).toBe(
+            'Kunde Kadenz GmbH löschen: Erst Registries, Nutzer und Robots entfernen.',
+        );
     });
 });
 

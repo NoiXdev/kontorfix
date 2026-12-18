@@ -10,6 +10,7 @@ import {
     editLicenceLabel,
     LICENCES_COPY,
     licenceDialogTitle,
+    lockedActionLabel,
     NOTHING_LICENSABLE,
     removeLicenceLabel,
     versionWindow,
@@ -141,7 +142,12 @@ function askRemove(row: LicenceRow) {
             <!-- A disabled button takes no focus, so the focusable wrapper is the tooltip's trigger. -->
             <Tooltip v-if="props.licensablePackages.length === 0">
                 <template #trigger>
-                    <span tabindex="0" class="inline-flex rounded-md">
+                    <span
+                        tabindex="0"
+                        role="group"
+                        :aria-label="lockedActionLabel(LICENCES_COPY.add, NOTHING_LICENSABLE)"
+                        class="inline-flex rounded-md"
+                    >
                         <Button size="sm" disabled>{{ LICENCES_COPY.add }}</Button>
                     </span>
                 </template>

@@ -24,6 +24,14 @@ export const INDEX_COPY = {
 /** Why the delete button is off while a customer still has registries, users or robots (plan copy). */
 export const DELETE_LOCKED = 'Erst Registries, Nutzer und Robots entfernen.';
 
+/**
+ * The name of the focusable wrapper around a disabled action: it is the tooltip's trigger, so a
+ * keyboard user who lands on it hears the action and why it is off.
+ */
+export function lockedActionLabel(action: string, reason: string): string {
+    return `${action}: ${reason}`;
+}
+
 export const TYPE_LABELS = { operator: 'Betreiber', customer: 'Kunde' } as const;
 
 /** The count above the table: all of them, or how many of them match the filters. */
