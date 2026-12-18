@@ -69,6 +69,8 @@ function openDelete() {
 }
 
 function setDeleteOpen(open: boolean) {
+    // A dismissal while the request runs would close the dialog before its refusal arrives.
+    if (!open && deleteForm.processing) return;
     deleteOpen.value = open;
     if (!open) {
         deleteForm.reset();

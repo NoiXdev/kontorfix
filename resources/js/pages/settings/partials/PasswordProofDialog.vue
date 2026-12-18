@@ -51,7 +51,7 @@ watch(
 </script>
 
 <template>
-    <Dialog :open="props.open" :title="props.title" :description="props.description" size="md" initial-focus="first-field" @update:open="emit('update:open', $event)">
+    <Dialog :open="props.open" :title="props.title" :description="props.description" size="md" initial-focus="first-field" :persistent="props.busy" @update:open="emit('update:open', $event)">
         <form :id="formId" class="flex flex-col gap-4" @submit.prevent="emit('submit')">
             <Callout v-if="props.refusal" tone="danger" :title="props.refusalTitle" role="alert">{{ props.refusal }}</Callout>
             <FormField :id="fieldId" :label="PROOF_COPY.label" :error="props.error" :hint="PROOF_COPY.hint">

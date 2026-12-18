@@ -64,7 +64,7 @@ function openDialog(which: 'disable' | 'cancel') {
 }
 
 function setOpen(which: 'disable' | 'cancel', open: boolean) {
-    if (open) return;
+    if (open || proofForm.processing) return;
     if (dialog.value === which) dialog.value = null;
     proofForm.reset();
     proofForm.clearErrors();
