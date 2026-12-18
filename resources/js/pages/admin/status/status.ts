@@ -41,7 +41,7 @@ export function summaryLine(checks: Check[], checkedAt: Date): string {
     const { problems, fine } = groupChecks(checks);
 
     if (problems.length === 0) {
-        return `${prefix} · Alles in Ordnung · ${checks.length} Prüfungen`;
+        return `${prefix} · Alles in Ordnung · ${checks.length} ${checks.length === 1 ? 'Prüfung' : 'Prüfungen'}`;
     }
 
     const noun = problems.length === 1 ? 'Problem' : 'Probleme';

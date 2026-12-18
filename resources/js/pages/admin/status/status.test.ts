@@ -27,6 +27,10 @@ describe('summaryLine', () => {
         expect(summaryLine([c('a', true), c('b', true)], at)).toBe('Geprüft um 09:05 · Alles in Ordnung · 2 Prüfungen');
     });
 
+    it('uses the singular for one check', () => {
+        expect(summaryLine([c('a', true)], at)).toBe('Geprüft um 09:05 · Alles in Ordnung · 1 Prüfung');
+    });
+
     it('handles no checks', () => {
         expect(summaryLine([], at)).toBe('Geprüft um 09:05 · Keine Prüfungen');
     });
