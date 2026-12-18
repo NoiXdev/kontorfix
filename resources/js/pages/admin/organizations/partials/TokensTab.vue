@@ -8,9 +8,9 @@ import { TOKENS_COPY, type TokenRow } from '../organizations';
 const props = defineProps<{ organizationId: string; tokens: TokenRow[] }>();
 
 const columns: DataTableColumn[] = [
-    { key: 'name', label: TOKENS_COPY.columns.name, cellClass: 'whitespace-normal [overflow-wrap:anywhere]' },
+    { key: 'name', label: TOKENS_COPY.columns.name, cellClass: 'whitespace-normal [overflow-wrap:break-word]' },
     { key: 'ability', label: TOKENS_COPY.columns.ability },
-    { key: 'group', label: TOKENS_COPY.columns.registry, cellClass: 'whitespace-normal [overflow-wrap:anywhere]' },
+    { key: 'group', label: TOKENS_COPY.columns.registry, cellClass: 'whitespace-normal [overflow-wrap:break-word]' },
 ];
 </script>
 

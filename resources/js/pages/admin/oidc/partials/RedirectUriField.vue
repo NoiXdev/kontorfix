@@ -25,7 +25,7 @@ const empty = computed(() => props.slug === '');
         <LabelScope :labels="COPY_LABELS_DE">
             <div class="flex items-start gap-2 rounded-md border border-border bg-muted px-3 py-2">
                 <span
-                    class="flex-1 font-mono text-sm [overflow-wrap:anywhere] whitespace-normal"
+                    class="min-w-0 flex-1 font-mono text-sm [overflow-wrap:break-word] whitespace-normal"
                     :class="empty ? 'text-muted-foreground' : 'text-foreground'"
                     >{{ uri }}</span
                 >

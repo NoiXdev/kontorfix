@@ -9,10 +9,10 @@ import { REGISTRIES_COPY, type RegistryRow } from '../organizations';
 const props = defineProps<{ registries: RegistryRow[] }>();
 
 const columns: DataTableColumn[] = [
-    { key: 'name', label: REGISTRIES_COPY.columns.name, cellClass: 'whitespace-normal [overflow-wrap:anywhere]' },
-    { key: 'url_path', label: REGISTRIES_COPY.columns.url, cellClass: 'whitespace-normal [overflow-wrap:anywhere]' },
+    { key: 'name', label: REGISTRIES_COPY.columns.name, cellClass: 'whitespace-normal [overflow-wrap:break-word]' },
+    { key: 'url_path', label: REGISTRIES_COPY.columns.url, cellClass: 'whitespace-normal [overflow-wrap:break-word]' },
     { key: 'packages_count', label: REGISTRIES_COPY.columns.packages, align: 'right' },
-    { key: 'domains', label: REGISTRIES_COPY.columns.domains, cellClass: 'whitespace-normal [overflow-wrap:anywhere]' },
+    { key: 'domains', label: REGISTRIES_COPY.columns.domains, cellClass: 'whitespace-normal [overflow-wrap:break-word]' },
 ];
 </script>
 

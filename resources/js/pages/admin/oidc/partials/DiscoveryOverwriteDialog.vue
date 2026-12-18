@@ -33,7 +33,7 @@ const byField = computed(() => new Map(props.conflicts.map((c) => [c.field as st
     >
         <DescriptionList :items="rows">
             <template #value="{ item }">
-                <div class="flex flex-col gap-0.5 font-mono text-xs [overflow-wrap:anywhere] whitespace-normal">
+                <div class="flex min-w-0 flex-col gap-0.5 font-mono text-xs [overflow-wrap:break-word] whitespace-normal">
                     <span
                         ><span class="text-muted-foreground">{{ DISCOVERY_COPY.before }}</span> {{ byField.get(item.key ?? '')?.before }}</span
                     >

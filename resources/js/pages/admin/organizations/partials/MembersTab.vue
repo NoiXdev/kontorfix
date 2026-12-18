@@ -38,7 +38,7 @@ const props = defineProps<{
 const copy = MEMBERS_COPY;
 const columns: DataTableColumn[] = [
     { key: 'name', label: copy.columns.name },
-    { key: 'email', label: copy.columns.email, cellClass: 'whitespace-normal [overflow-wrap:anywhere]' },
+    { key: 'email', label: copy.columns.email, cellClass: 'whitespace-normal [overflow-wrap:break-word]' },
     { key: 'role', label: copy.columns.role },
 ];
 

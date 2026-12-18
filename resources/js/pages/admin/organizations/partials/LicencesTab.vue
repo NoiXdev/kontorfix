@@ -30,7 +30,7 @@ const props = defineProps<{
 }>();
 
 const columns: DataTableColumn[] = [
-    { key: 'package_name', label: LICENCES_COPY.columns.package, cellClass: 'whitespace-normal [overflow-wrap:anywhere]' },
+    { key: 'package_name', label: LICENCES_COPY.columns.package, cellClass: 'whitespace-normal [overflow-wrap:break-word]' },
     { key: 'window', label: LICENCES_COPY.columns.window },
     { key: 'available_until', label: LICENCES_COPY.columns.until },
 ];

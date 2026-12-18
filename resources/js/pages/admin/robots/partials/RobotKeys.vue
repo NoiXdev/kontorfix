@@ -39,7 +39,7 @@ function muted(key: RobotKey): string {
         </TableHeader>
         <TableBody>
             <TableRow v-for="key in props.keys" :key="key.id">
-                <TableCell class="[overflow-wrap:anywhere] whitespace-normal">
+                <TableCell class="[overflow-wrap:break-word] whitespace-normal">
                     <span class="font-mono" :class="key.status === 'revoked' ? 'text-muted-foreground line-through' : ''">{{ key.name }}</span>
                     <span v-if="key.status === 'revoked' && key.revoked_at !== null" class="mt-1 block text-xs text-muted-foreground">{{
                         KEYS_COPY.revokedOn(key.revoked_at)
