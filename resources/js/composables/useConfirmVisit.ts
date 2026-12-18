@@ -4,7 +4,7 @@ import { ref, type Ref } from 'vue';
 export interface ConfirmVisitCallbacks {
     preserveScroll: true;
     onSuccess: () => void;
-    onError: () => void;
+    onError: (errors: Record<string, string>) => void;
     onHttpException: (response: { status: number }) => false;
     onNetworkError: () => false;
     onFinish: () => void;
@@ -15,6 +15,12 @@ export interface ConfirmVisitOptions {
     failed: string;
     /** A sentence of its own for a status that means something to the operator (e.g. 409). */
     statusSentences?: Readonly<Record<number, string>>;
+    /**
+     * Keys of the Inertia errors bag whose first message is the dialog's sentence (a server
+     * refusal that names what is in the way). Any other error gives `failed`. Absent, the bag is
+     * never read.
+     */
+    errorKeys?: readonly string[];
     /** Runs when the request succeeded; usually closes the dialog. */
     onSuccess: () => void;
 }
@@ -46,6 +52,15 @@ export function useConfirmVisit(options: ConfirmVisitOptions): ConfirmVisit {
         return false;
     }
 
+    function failWith(errors: Record<string, string>): false {
+        const key = options.errorKeys?.find((candidate) => typeof errors?.[candidate] === 'string' && errors[candidate] !== '');
+        if (key === undefined) {
+            return fail();
+        }
+        error.value = errors[key];
+        return false;
+    }
+
     function guardOpen(value: boolean, setOpen: (value: boolean) => void): void {
         if (!value && busy.value) {
             return;
@@ -63,7 +78,7 @@ export function useConfirmVisit(options: ConfirmVisitOptions): ConfirmVisit {
         send({
             preserveScroll: true,
             onSuccess: () => options.onSuccess(),
-            onError: () => fail(),
+            onError: (errors) => failWith(errors),
             onHttpException: (response) => fail(response.status),
             onNetworkError: () => fail(),
             onFinish: () => (busy.value = false),

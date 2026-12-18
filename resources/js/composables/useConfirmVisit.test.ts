@@ -86,7 +86,7 @@ describe('useConfirmVisit', () => {
     it('says the failure sentence when the answer carries errors', () => {
         const visit = useConfirmVisit({ failed: FAILED, onSuccess: vi.fn() });
 
-        submitted(visit).onError();
+        submitted(visit).onError({ field: 'x' });
 
         expect(visit.error.value).toBe(FAILED);
     });
@@ -103,5 +103,31 @@ describe('useConfirmVisit', () => {
         visit.submit(vi.fn());
         visit.guardOpen(false, setOpen);
         expect(setOpen).not.toHaveBeenCalled();
+    });
+
+    describe('errorKeys', () => {
+        it('puts the first message under a named key into the dialog', () => {
+            const visit = useConfirmVisit({ failed: FAILED, errorKeys: ['organization'], onSuccess: vi.fn() });
+
+            submitted(visit).onError({ organization: 'Diese Organisation hat noch Mitglieder.' });
+
+            expect(visit.error.value).toBe('Diese Organisation hat noch Mitglieder.');
+        });
+
+        it('says the failure sentence for an error under another key', () => {
+            const visit = useConfirmVisit({ failed: FAILED, errorKeys: ['organization'], onSuccess: vi.fn() });
+
+            submitted(visit).onError({ other: 'Etwas anderes.' });
+
+            expect(visit.error.value).toBe(FAILED);
+        });
+
+        it('says the failure sentence for an error bag when no keys are named', () => {
+            const visit = useConfirmVisit({ failed: FAILED, onSuccess: vi.fn() });
+
+            submitted(visit).onError({ organization: 'X' });
+
+            expect(visit.error.value).toBe(FAILED);
+        });
     });
 });

@@ -49,7 +49,8 @@ import {
     type LicensableOrganization,
     type OrganizationLicenceRow,
 } from './freigaben';
-import LizenzEditor, { type LicencePreview } from './LizenzEditor.vue';
+import LizenzEditor from './LizenzEditor.vue';
+import { useLicencePreview } from './useLicencePreview';
 
 const props = defineProps<{
     packageId: string;
@@ -133,14 +134,14 @@ function closeLicenceEditor() {
     licenceEditorOpen.value = false;
 }
 
-const licencePreview = ref<LicencePreview | null>(null);
+const { preview: licencePreview, request: requestLicencePreview, cancel: cancelLicencePreview } = useLicencePreview();
 
 /**
  * Same preview as the customer page, with the roles of the two ids swapped: here the
  * ORGANISATION comes from the picker and the package is fixed. Server-side for the same
  * reason — see LizenzEditor's `preview` prop.
  */
-async function fetchLicencePreview(payload: {
+function fetchLicencePreview(payload: {
     id: string | null;
     available_until: string | null;
     version_min: string | null;
@@ -149,24 +150,12 @@ async function fetchLicencePreview(payload: {
     const organizationId = licenceEditorMode.value === 'create' ? payload.id : (licenceEditorTarget.value?.organization_id ?? null);
 
     if (organizationId === null) {
-        licencePreview.value = null;
+        cancelLicencePreview();
 
         return;
     }
 
-    licencePreview.value = null;
-
-    try {
-        const response = await fetch(route('admin.organizations.licences.preview', organizationId), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-            body: JSON.stringify({ ...payload, package_id: props.packageId }),
-        });
-
-        licencePreview.value = response.ok ? await response.json() : null;
-    } catch {
-        licencePreview.value = null;
-    }
+    requestLicencePreview(route('admin.organizations.licences.preview', organizationId), { ...payload, package_id: props.packageId });
 }
 
 function saveLicenceEditor(payload: { id: string | null; available_until: string | null; version_min: string | null; version_max: string | null }) {
