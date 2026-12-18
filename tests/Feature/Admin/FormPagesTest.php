@@ -4,6 +4,7 @@ use App\Enums\UserRole;
 use App\Models\GitCredential;
 use App\Models\Group;
 use App\Models\IncomingWebhook;
+use App\Models\OidcProvider;
 use App\Models\Organization;
 use App\Models\Upstream;
 use App\Models\User;
@@ -227,6 +228,16 @@ it('refuses the oidc create page for a non-super user', function () {
     $this->actingAs($orgAdmin)
         ->get(route('admin.oidc.create'))
         ->assertForbidden();
+});
+
+it('renders the oidc edit page for a super admin', function () {
+    $admin = User::factory()->operator()->create(['role' => UserRole::Admin]);
+    $provider = OidcProvider::factory()->create();
+
+    $this->actingAs($admin)
+        ->get(route('admin.oidc.edit', $provider))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->component('admin/oidc/Edit'));
 });
 
 // --- Tokens: ['auth', 'operator'] — same reasoning as upstreams/git-credentials above.

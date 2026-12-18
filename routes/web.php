@@ -228,8 +228,12 @@ Route::middleware(['auth', 'super'])->prefix('admin')->name('admin.')->group(fun
     Route::patch('incoming-webhooks/{incoming}/enabled', [Admin\WebhookController::class, 'toggleIncoming'])->name('incoming-webhooks.toggle');
     Route::get('status', [Admin\StatusController::class, 'index'])->name('status');
 
-    Route::resource('oidc', Admin\OidcProviderController::class)->only(['index', 'create', 'store', 'destroy'])->parameters(['oidc' => 'provider']);
-    Route::post('oidc/discover', [Admin\OidcProviderController::class, 'discover'])->name('oidc.discover');
+    Route::resource('oidc', Admin\OidcProviderController::class)->only(['index', 'create', 'store', 'edit', 'update', 'destroy'])->parameters(['oidc' => 'provider']);
+    // Dials an issuer the caller names, so it is throttled like `packages.probe` above: the
+    // budget is per account, so one operator cannot spend another's, and 10/minute is far
+    // above what filling in the form costs.
+    Route::post('oidc/discover', [Admin\OidcProviderController::class, 'discover'])
+        ->middleware('throttle:10,1')->name('oidc.discover');
     Route::patch('oidc/{provider}/trust', [Admin\OidcProviderController::class, 'trust'])->name('oidc.trust');
     // Rotating a secret must not cost the provider's SSO identities — see rotateSecret().
     Route::patch('oidc/{provider}/secret', [Admin\OidcProviderController::class, 'rotateSecret'])->name('oidc.secret');

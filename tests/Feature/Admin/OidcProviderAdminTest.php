@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Models\OidcIdentity;
 use App\Models\OidcProvider;
 use App\Models\Organization;
 use App\Models\User;
@@ -41,4 +42,25 @@ it('fills endpoints from discovery', function () {
 
     $this->actingAs($this->admin)->postJson('/admin/oidc/discover', ['issuer' => 'https://idp.test'])
         ->assertOk()->assertJsonPath('authorization_endpoint', 'https://idp.test/authorize');
+});
+
+it('states the redirect address and the identity count per provider', function () {
+    $provider = OidcProvider::factory()->create(['slug' => 'authentik']);
+    OidcIdentity::factory()->count(2)->create(['oidc_provider_id' => $provider->id]);
+
+    $this->actingAs($this->admin)->get('/admin/oidc')
+        ->assertInertia(fn ($p) => $p->where('providers.0.identities_count', 2)
+            ->where('providers.0.redirect_uri', fn ($u) => str_ends_with($u, '/auth/oidc/authentik/callback')));
+});
+
+it('throttles discovery', function () {
+    Http::fake(['*' => Http::response([
+        'issuer' => 'https://idp.test', 'authorization_endpoint' => 'https://idp.test/authorize',
+        'token_endpoint' => 'https://idp.test/token', 'jwks_uri' => 'https://idp.test/jwks',
+    ])]);
+
+    foreach (range(1, 10) as $i) {
+        $this->actingAs($this->admin)->postJson('/admin/oidc/discover', ['issuer' => 'https://idp.test'])->assertOk();
+    }
+    $this->actingAs($this->admin)->postJson('/admin/oidc/discover', ['issuer' => 'https://idp.test'])->assertStatus(429);
 });

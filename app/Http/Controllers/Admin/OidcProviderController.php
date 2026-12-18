@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreOidcProviderRequest;
+use App\Http\Requests\Admin\UpdateOidcProviderRequest;
 use App\Models\OidcProvider;
 use App\Models\Organization;
 use App\Services\Auth\Oidc\OidcDiscovery;
+use App\Support\OidcRedirectUri;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,7 +21,7 @@ class OidcProviderController extends Controller
     public function index(): Response
     {
         return Inertia::render('admin/oidc/Index', [
-            'providers' => OidcProvider::latest()->get()
+            'providers' => OidcProvider::withCount('identities')->latest()->get()
                 ->map(fn (OidcProvider $p) => [
                     'id' => $p->id,
                     'name' => $p->name,
@@ -31,6 +33,8 @@ class OidcProviderController extends Controller
                     'has_secret' => $p->hasSecret(),
                     'default_role' => $p->default_role,
                     'default_organization_id' => $p->default_organization_id,
+                    'redirect_uri' => OidcRedirectUri::for($p->slug),
+                    'identities_count' => $p->identities_count,
                 ]),
         ]);
     }
@@ -39,7 +43,53 @@ class OidcProviderController extends Controller
     {
         return Inertia::render('admin/oidc/Create', [
             'organizations' => Organization::orderBy('name')->get(['id', 'name']),
+            'redirectUriTemplate' => OidcRedirectUri::template(),
         ]);
+    }
+
+    public function edit(OidcProvider $provider): Response
+    {
+        return Inertia::render('admin/oidc/Edit', [
+            // Never the client secret: the page only learns whether one is stored.
+            'provider' => [
+                'id' => $provider->id,
+                'name' => $provider->name,
+                'slug' => $provider->slug,
+                'client_id' => $provider->client_id,
+                'issuer' => $provider->issuer,
+                'authorization_endpoint' => $provider->authorization_endpoint,
+                'token_endpoint' => $provider->token_endpoint,
+                'userinfo_endpoint' => $provider->userinfo_endpoint,
+                'jwks_uri' => $provider->jwks_uri,
+                'scopes' => $provider->scopes,
+                'enabled' => $provider->enabled,
+                'allow_registration' => $provider->allow_registration,
+                'trusts_email_claim' => $provider->trusts_email_claim,
+                'default_organization_id' => $provider->default_organization_id,
+                'default_role' => $provider->default_role,
+                'has_secret' => $provider->hasSecret(),
+            ],
+            'organizations' => Organization::orderBy('name')->get(['id', 'name']),
+            'redirectUriTemplate' => OidcRedirectUri::template(),
+        ]);
+    }
+
+    public function update(UpdateOidcProviderRequest $request, OidcProvider $provider): RedirectResponse
+    {
+        $data = $request->validated();
+        $data['enabled'] = $request->boolean('enabled');
+        $data['allow_registration'] = $request->boolean('allow_registration');
+        $data['trusts_email_claim'] = $request->boolean('trusts_email_claim');
+
+        // Blank means "leave as is" (V70): the stored secret is never echoed to the page,
+        // so the form cannot send it back.
+        if (blank($data['client_secret'] ?? null)) {
+            unset($data['client_secret']);
+        }
+
+        $provider->update($data);
+
+        return back()->with('success', 'OIDC-Provider aktualisiert.');
     }
 
     public function store(StoreOidcProviderRequest $request): RedirectResponse
@@ -67,9 +117,9 @@ class OidcProviderController extends Controller
     /**
      * Single-purpose toggle for `trusts_email_claim` (see OidcUserResolver): the only way,
      * short of hand-written SQL, to turn the flag off on a provider that predates it — the
-     * migration backfilled every existing row to `true`. Deliberately narrow: a full
-     * provider-edit endpoint would also need to cover client-secret rotation and endpoint
-     * re-discovery, which is out of scope here.
+     * migration backfilled every existing row to `true`. Deliberately narrow: it is
+     * a single flag with its own consequence for account linking, so it keeps its own route
+     * beside the full edit ({@see update()}).
      */
     public function trust(Request $request, OidcProvider $provider): RedirectResponse
     {
@@ -87,15 +137,10 @@ class OidcProviderController extends Controller
     /**
      * Rotates the client secret in place.
      *
-     * Single-purpose, like {@see trust()} beside it, and for the same reason: the resource
-     * route exposes no update action, so the only way to change a leaked secret used to be
-     * delete-and-recreate — which cascades away every OidcIdentity linked to the provider.
-     * Rotating therefore meant unlinking every SSO user, which is a penalty applied to
-     * exactly the secret most in need of rotating.
-     *
-     * Only the secret. Re-discovering endpoints or renaming a provider are different acts
-     * with different risks, and a combined edit form would let one of them ride along
-     * unnoticed with the other.
+     * The edit page keeps an optional secret field („leer lassen = unverändert“, V70 ruling),
+     * but rotation stays its own act: it is the one change that is not a configuration edit.
+     * A leaked secret has to be replaced without touching anything else, and without the
+     * cascade a delete-and-recreate would cost: every OidcIdentity linked to the provider.
      */
     public function rotateSecret(Request $request, OidcProvider $provider): RedirectResponse
     {
