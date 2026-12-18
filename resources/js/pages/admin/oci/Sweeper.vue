@@ -118,7 +118,9 @@ function runSweep() {
                 <dt class="text-muted-foreground">{{ COPY.graceLabel }}</dt>
                 <dd>
                     {{ COPY.graceHours(props.grace_hours) }} ·
-                    <Link :href="route('admin.system.show')" class="text-primary-on-wash hover:underline">{{ COPY.graceChange }}</Link>
+                    <Link :href="route('admin.system.show') + '#aufbewahrung'" class="text-primary-on-wash hover:underline">{{
+                        COPY.graceChange
+                    }}</Link>
                 </dd>
                 <dt class="text-muted-foreground">{{ COPY.scheduleLabel }}</dt>
                 <dd>{{ COPY.schedule }}</dd>
