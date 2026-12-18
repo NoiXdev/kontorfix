@@ -39,6 +39,10 @@
     /* shadcn's destructive button ink; brix has no such role. The primary ink clears 4.5:1
        on --destructive in both modes. */
     --color-destructive-foreground: var(--primary-foreground);
+
+    /* The 10% danger wash brix draws behind its danger badge and callout, as a utility of its own
+       (`bg-destructive-wash`) so a row can sit on it without an opacity modifier in the page. */
+    --color-destructive-wash: color-mix(in oklab, var(--destructive) 10%, transparent);
 }
 
 /* The customer header's tabs read verdigris, the portal's second brand colour. brix Tabs draws the
