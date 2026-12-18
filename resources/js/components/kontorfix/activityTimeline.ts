@@ -25,6 +25,16 @@ export function timelineProps(opts: { compact: boolean; showSubject: boolean }):
     };
 }
 
+/**
+ * Classes of the `#action` button. Comfortable rows let it fill the line; a compact row is
+ * one truncated line, where a full-width button would push brix's time out of view.
+ */
+export function actionButtonClass(density: 'comfortable' | 'compact'): string {
+    const base = 'h-auto min-h-8 min-w-0 flex-wrap justify-start gap-x-2 gap-y-1 py-1 text-left font-normal whitespace-normal';
+
+    return density === 'comfortable' ? `${base} w-full` : base;
+}
+
 /** What the `#action` button shows for one entry. */
 export function entryLine(
     entry: ActivityEntry,

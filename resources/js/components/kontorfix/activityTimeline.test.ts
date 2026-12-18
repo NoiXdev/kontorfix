@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { groupBursts, type ActivityEntry } from '@/lib/activityGroups';
 import { toTimelineItems } from '@/lib/activityPresentation';
 
-import { burstOutcomes, entryLine, timelineProps } from './activityTimeline';
+import { actionButtonClass, burstOutcomes, entryLine, timelineProps } from './activityTimeline';
 
 function entry(id: number, over: Partial<ActivityEntry> = {}): ActivityEntry {
     return {
@@ -81,6 +81,13 @@ describe('timelineProps', () => {
             groupByDay: true,
             dayHeadingAs: 'h2',
         });
+    });
+});
+
+describe('actionButtonClass', () => {
+    it('fills the line only at comfortable density', () => {
+        expect(actionButtonClass('comfortable')).toContain('w-full');
+        expect(actionButtonClass('compact')).not.toMatch(/w-full|flex-1/);
     });
 });
 
