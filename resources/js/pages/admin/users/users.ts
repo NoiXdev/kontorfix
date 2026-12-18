@@ -113,6 +113,9 @@ export const FORM_COPY = {
     invite: 'Einladung per E-Mail senden',
     // Moved unchanged from the old form.
     inviteHint: 'Der Nutzer bekommt eine E-Mail mit einem Link, um sein Passwort selbst zu setzen.',
+    // The edit page's always-available action; the list's row menu still shows it only while the invitation is open (V83).
+    resendInvitation: 'Einladung erneut senden',
+    resendInvitationHint: 'Schickt einen neuen Link, mit dem die Person ihr Passwort setzt.',
     setPassword: 'Passwort direkt setzen',
     password: 'Passwort',
     cancel: 'Abbrechen',
