@@ -71,6 +71,16 @@ describe('needsStorageConfirm', () => {
         expect(needsStorageConfirm(toStorageForm(s3), { ...toStorageForm(s3), region: 'us-east-1' })).toBe(false);
     });
 
+    it('does not ask for s3 with an empty or blank bucket, so the 422 lands in the Bucket row', () => {
+        expect(needsStorageConfirm(toStorageForm(local), { ...toStorageForm(local), driver: 's3', bucket: '' })).toBe(false);
+        expect(needsStorageConfirm(toStorageForm(local), { ...toStorageForm(local), driver: 's3', bucket: '   ' })).toBe(false);
+        expect(needsStorageConfirm(toStorageForm(s3), { ...toStorageForm(s3), bucket: '' })).toBe(false);
+    });
+
+    it('still asks when s3 goes back to local', () => {
+        expect(needsStorageConfirm(toStorageForm(s3), { ...toStorageForm(s3), driver: 'local', bucket: '' })).toBe(true);
+    });
+
     it('does not ask while local stays', () => {
         expect(needsStorageConfirm(toStorageForm(local), toStorageForm(local))).toBe(false);
     });

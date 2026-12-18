@@ -66,9 +66,14 @@ export function storagePayload(form: StorageForm) {
 
 /**
  * Whether a save moves new artefacts somewhere else (W2): the driver changes, or S3 stays and the
- * bucket changes. Surrounding spaces do not count as a change.
+ * bucket changes. Surrounding spaces do not count as a change. S3 with an empty bucket names no
+ * target to confirm, so it goes straight to the server, which refuses it on the Bucket row.
  */
 export function needsStorageConfirm(initial: StorageForm, current: StorageForm): boolean {
+    if (current.driver === 's3' && current.bucket.trim() === '') {
+        return false;
+    }
+
     if (initial.driver !== current.driver) {
         return true;
     }
