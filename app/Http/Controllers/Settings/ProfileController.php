@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\ConfirmPasswordUnlessSubmitted;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
+use App\Models\User;
 use App\Rules\CurrentPassword;
 use App\Services\Mail\MailManager;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
@@ -54,7 +55,7 @@ class ProfileController extends Controller
         if (! $user->isDirty('email') || ! $mail->canDeliver()) {
             $user->save();
 
-            return to_route('profile.edit');
+            return to_route('profile.edit')->with('success', 'Profil gespeichert.');
         }
 
         DB::transaction(function () use ($user) {
@@ -72,7 +73,9 @@ class ProfileController extends Controller
             }
         });
 
-        return to_route('profile.edit')->with('status', 'verification-link-sent');
+        return to_route('profile.edit')
+            ->with('status', 'verification-link-sent')
+            ->with('success', 'Profil gespeichert.');
     }
 
     /**
@@ -96,6 +99,14 @@ class ProfileController extends Controller
         ]);
 
         $user = $request->user();
+
+        // The last human super-admin would leave the console unreachable. Checked after the
+        // password so a wrong password is still reported on `password`.
+        if ($user->isSuperAdmin() && User::effectiveHumanSuperAdminCount() <= 1) {
+            throw ValidationException::withMessages([
+                'user' => 'Der letzte Super-Admin kann nicht gelöscht werden.',
+            ]);
+        }
 
         Auth::logout();
 

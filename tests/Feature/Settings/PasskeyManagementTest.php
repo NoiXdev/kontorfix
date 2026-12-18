@@ -23,7 +23,9 @@ it('shows the settings page with the users own passkeys', function () {
         ->assertOk()
         ->assertInertia(fn ($p) => $p->component('settings/Passkeys')
             ->has('passkeys', 1)
-            ->where('passkeys.0.name', 'MacBook'));
+            ->where('passkeys.0.name', 'MacBook')
+            ->where('passkeys.0.created_at_iso', fn ($v) => is_string($v) && Carbon\Carbon::parse($v)->toIso8601String() === $v)
+            ->where('passkeys.0.last_used_at_iso', null));
 });
 
 it('requires password confirmation to view the passkey settings', function () {

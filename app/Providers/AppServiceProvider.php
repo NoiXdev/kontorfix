@@ -7,6 +7,7 @@ use App\Enums\UserRole;
 use App\Events\PackageSynced;
 use App\Events\PackageSyncFailed;
 use App\Events\WebhookDeliveryFailed;
+use App\Http\Responses\PasskeyDeletedResponse as AppPasskeyDeletedResponse;
 use App\Listeners\ClearOpenInvitation;
 use App\Listeners\DispatchOutgoingWebhooks;
 use App\Listeners\LogAuthenticationEvent;
@@ -34,6 +35,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use Laravel\Passkeys\Contracts\PasskeyDeletedResponse;
 use Laravel\Passkeys\Contracts\PasskeyUser;
 use Laravel\Passkeys\Passkey;
 use Laravel\Passkeys\Passkeys;
@@ -55,6 +57,10 @@ class AppServiceProvider extends ServiceProvider
         // One shipped implementation, bound to the interface so an operator running a
         // non-adapter scanner can rebind it without touching anything that uses it.
         $this->app->bind(VulnerabilityScanner::class, HarborAdapterScanner::class);
+
+        // The settings pages show a toast for a removed passkey; the package's own response
+        // only flashes `status`. JSON callers keep the package's answer.
+        $this->app->singleton(PasskeyDeletedResponse::class, AppPasskeyDeletedResponse::class);
 
         // The interactive API browser is a vendor view that loads Stoplight Elements from
         // unpkg.com and runs it on this origin, un-SRI'd, with a `credentials: include`

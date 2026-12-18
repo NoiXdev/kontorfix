@@ -20,6 +20,8 @@ class PasskeyController extends Controller
                     'authenticator' => $p->authenticator,
                     'last_used_at' => $p->last_used_at?->diffForHumans(),
                     'created_at' => $p->created_at?->toDateString(),
+                    'last_used_at_iso' => $p->last_used_at?->toIso8601String(),
+                    'created_at_iso' => $p->created_at?->toIso8601String(),
                 ]),
         ]);
     }

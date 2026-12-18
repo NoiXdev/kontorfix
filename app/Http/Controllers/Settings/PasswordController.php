@@ -55,6 +55,6 @@ class PasswordController extends Controller
         // rotation into an outage. This matches how comparable package registries behave.
         Auth::logoutOtherDevices($validated['password']);
 
-        return back();
+        return back()->with('success', 'Passwort geändert. Andere Sitzungen wurden abgemeldet.');
     }
 }
