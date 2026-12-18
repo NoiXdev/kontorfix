@@ -1,13 +1,38 @@
 <script setup lang="ts">
-import InputError from '@/components/InputError.vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { SearchableSelect } from '@/components/ui/searchable-select';
-import { Switch } from '@/components/ui/switch';
+import { postJson } from '@/composables/previewTransport';
+import { ROLE_OPTIONS } from '@/lib/roles';
+import {
+    Button,
+    Callout,
+    Card,
+    CardContent,
+    CardHeader,
+    CardTitle,
+    FormField,
+    Input,
+    SearchSelect,
+    SelectField,
+    SwitchField,
+} from '@noix-dev/brix-vue';
 import { DownloadCloud } from 'lucide-vue-next';
-import { inject, ref } from 'vue';
-import { oidcFormKey } from './oidcForm';
+import { computed, inject, ref } from 'vue';
+import {
+    DISCOVERY_COPY,
+    discoveredHost,
+    discoveryConflicts,
+    discoveryOutcome,
+    FORM_COPY,
+    mergeDiscovery,
+    NO_ISSUER,
+    SECRET_KEEP,
+    SECRET_ROTATE_HINT,
+    TRUST_WARNING,
+    type DiscoveredEndpoints,
+    type DiscoveryConflict,
+} from './oidc';
+import { oidcFormKey, type OidcRole } from './oidcForm';
+import DiscoveryOverwriteDialog from './partials/DiscoveryOverwriteDialog.vue';
+import RedirectUriField from './partials/RedirectUriField.vue';
 
 interface OrganizationOption {
     id: string;
@@ -16,182 +41,225 @@ interface OrganizationOption {
 
 const props = defineProps<{
     organizations: OrganizationOption[];
+    mode: 'create' | 'edit';
+    hasSecret: boolean;
+    redirectUriTemplate: string;
 }>();
 
-// Provided by Create.vue (see oidcForm.ts) rather than passed as a prop: this form object is
-// meant to be written into (`v-model="form.xxx"`), and an injected value is not subject to
-// Vue's no-mutating-props rule the way a prop would be.
+// Provided by Create.vue / Edit.vue (see oidcForm.ts) rather than passed as a prop: this form
+// object is meant to be written into (`v-model="form.xxx"`), and an injected value is not subject
+// to Vue's no-mutating-props rule the way a prop would be.
 const injectedForm = inject(oidcFormKey);
 if (!injectedForm) {
-    throw new Error('Form.vue requires a form to be provided via oidcFormKey — see Create.vue.');
+    throw new Error('Form.vue requires a form to be provided via oidcFormKey — see Create.vue / Edit.vue.');
 }
 const form = injectedForm;
 
-const discoveryError = ref<string | null>(null);
+const copy = FORM_COPY;
+const fields = FORM_COPY.fields;
+
+// On edit the secret is never sent to the page: blank keeps the stored one.
+const keepsSecret = computed(() => props.mode === 'edit' && props.hasSecret);
+
+const orgOptions = computed(() => props.organizations.map((o) => ({ value: o.id, label: o.name })));
+const organizationId = computed<string | null>({
+    get: () => form.default_organization_id || null,
+    set: (value) => {
+        form.default_organization_id = value ?? '';
+    },
+});
+const defaultRole = computed<string>({
+    get: () => form.default_role,
+    set: (value) => {
+        form.default_role = value as OidcRole;
+    },
+});
+
+// --- Discovery (V88): never overwrites a typed endpoint without asking ---
 const discovering = ref(false);
+const notice = ref<{ tone: 'success' | 'danger' | 'warning'; text: string } | null>(null);
+const pending = ref<{ found: DiscoveredEndpoints; conflicts: DiscoveryConflict[] } | null>(null);
+const overwriteOpen = ref(false);
 
-/** Reads the XSRF-TOKEN cookie set by Laravel for the CSRF header. */
-function xsrfToken(): string {
-    const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+function typedEndpoints() {
+    return {
+        issuer: form.issuer,
+        authorization_endpoint: form.authorization_endpoint,
+        token_endpoint: form.token_endpoint,
+        userinfo_endpoint: form.userinfo_endpoint,
+        jwks_uri: form.jwks_uri,
+    };
+}
 
-    return match ? decodeURIComponent(match[1]) : '';
+function apply(found: DiscoveredEndpoints, replaceConflicts: boolean) {
+    const merged = mergeDiscovery(typedEndpoints(), found, replaceConflicts);
+    form.issuer = merged.issuer;
+    form.authorization_endpoint = merged.authorization_endpoint;
+    form.token_endpoint = merged.token_endpoint;
+    form.userinfo_endpoint = merged.userinfo_endpoint;
+    form.jwks_uri = merged.jwks_uri;
+    notice.value = { tone: 'success', text: DISCOVERY_COPY.discovered(discoveredHost(merged.issuer)) };
 }
 
 async function loadFromDiscovery() {
-    discoveryError.value = null;
+    if (discovering.value) {
+        return;
+    }
+    notice.value = null;
 
     if (!form.issuer) {
-        discoveryError.value = 'Bitte zuerst eine Issuer-URL eingeben.';
+        notice.value = { tone: 'danger', text: NO_ISSUER };
         return;
     }
 
     discovering.value = true;
+    const outcome = discoveryOutcome(await postJson(route('admin.oidc.discover'), { issuer: form.issuer }));
+    discovering.value = false;
 
-    try {
-        const response = await fetch(route('admin.oidc.discover'), {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Accept: 'application/json',
-                'X-XSRF-TOKEN': xsrfToken(),
-            },
-            credentials: 'same-origin',
-            body: JSON.stringify({ issuer: form.issuer }),
-        });
-
-        const data = await response.json();
-
-        if (!response.ok) {
-            discoveryError.value = data?.message ?? 'Discovery ist fehlgeschlagen.';
-            return;
-        }
-
-        form.issuer = data.issuer || form.issuer;
-        form.authorization_endpoint = data.authorization_endpoint ?? '';
-        form.token_endpoint = data.token_endpoint ?? '';
-        form.userinfo_endpoint = data.userinfo_endpoint ?? '';
-        form.jwks_uri = data.jwks_uri ?? '';
-    } catch {
-        discoveryError.value = 'Discovery ist fehlgeschlagen.';
-    } finally {
-        discovering.value = false;
+    if (outcome.kind === 'error') {
+        notice.value = { tone: outcome.tone, text: outcome.text };
+        return;
     }
+
+    const conflicts = discoveryConflicts(typedEndpoints(), outcome.endpoints);
+    if (conflicts.length === 0) {
+        apply(outcome.endpoints, false);
+        return;
+    }
+
+    pending.value = { found: outcome.endpoints, conflicts };
+    overwriteOpen.value = true;
+}
+
+function choose(replace: boolean) {
+    if (pending.value !== null) {
+        apply(pending.value.found, replace);
+    }
+    overwriteOpen.value = false;
 }
 </script>
 
 <template>
-    <div class="grid gap-2">
-        <Label for="name">Name</Label>
-        <Input id="name" v-model="form.name" autocomplete="off" />
-        <InputError :message="form.errors.name" />
-    </div>
+    <Card>
+        <CardHeader>
+            <CardTitle as="h2">{{ copy.sections.connection }}</CardTitle>
+        </CardHeader>
+        <CardContent class="flex flex-col gap-4">
+            <div class="grid gap-4 sm:grid-cols-2">
+                <FormField v-slot="{ attrs }" :label="fields.name" :error="form.errors.name">
+                    <Input v-bind="attrs" v-model="form.name" autocomplete="off" />
+                </FormField>
+                <FormField v-slot="{ attrs }" :label="fields.slug" :error="form.errors.slug">
+                    <Input v-bind="attrs" v-model="form.slug" :placeholder="copy.slugPlaceholder" autocomplete="off" class="font-mono" />
+                </FormField>
+            </div>
 
-    <div class="grid gap-2">
-        <Label for="slug">Slug</Label>
-        <Input id="slug" v-model="form.slug" placeholder="keycloak" autocomplete="off" />
-        <InputError :message="form.errors.slug" />
-    </div>
+            <RedirectUriField :template="props.redirectUriTemplate" :slug="form.slug" />
 
-    <div class="grid gap-2">
-        <Label for="client_id">Client-ID</Label>
-        <Input id="client_id" v-model="form.client_id" autocomplete="off" />
-        <InputError :message="form.errors.client_id" />
-    </div>
+            <div class="grid gap-4 sm:grid-cols-2">
+                <FormField v-slot="{ attrs }" :label="fields.client_id" :error="form.errors.client_id">
+                    <Input v-bind="attrs" v-model="form.client_id" autocomplete="off" class="font-mono" />
+                </FormField>
+                <FormField
+                    v-slot="{ attrs }"
+                    :label="fields.client_secret"
+                    :hint="keepsSecret ? SECRET_ROTATE_HINT : undefined"
+                    :error="form.errors.client_secret"
+                >
+                    <Input
+                        v-bind="attrs"
+                        v-model="form.client_secret"
+                        type="password"
+                        :placeholder="keepsSecret ? SECRET_KEEP : undefined"
+                        autocomplete="new-password"
+                        class="font-mono"
+                    />
+                </FormField>
+            </div>
+        </CardContent>
+    </Card>
 
-    <div class="grid gap-2">
-        <Label for="client_secret">Client-Secret</Label>
-        <Input id="client_secret" v-model="form.client_secret" type="password" autocomplete="off" />
-        <InputError :message="form.errors.client_secret" />
-    </div>
+    <Card>
+        <CardHeader>
+            <CardTitle as="h2">{{ copy.sections.endpoints }}</CardTitle>
+        </CardHeader>
+        <CardContent class="flex flex-col gap-4">
+            <FormField v-slot="{ attrs }" :label="fields.issuer" :error="form.errors.issuer">
+                <div class="flex flex-col gap-2 sm:flex-row">
+                    <Input v-bind="attrs" v-model="form.issuer" :placeholder="copy.issuerPlaceholder" autocomplete="off" class="flex-1 font-mono" />
+                    <Button type="button" variant="outline" :loading="discovering" @click="loadFromDiscovery">
+                        <DownloadCloud v-if="!discovering" class="size-4" aria-hidden="true" />
+                        {{ discovering ? DISCOVERY_COPY.loading : DISCOVERY_COPY.load }}
+                    </Button>
+                </div>
+            </FormField>
 
-    <div class="grid gap-2">
-        <Label for="issuer">Issuer</Label>
-        <div class="flex gap-2">
-            <Input id="issuer" v-model="form.issuer" placeholder="https://idp.example.com" autocomplete="off" class="flex-1" />
-            <Button type="button" variant="outline" :disabled="discovering" @click="loadFromDiscovery">
-                <DownloadCloud class="size-4" />
-                Aus Discovery laden
-            </Button>
-        </div>
-        <p v-if="discoveryError" class="text-sm text-destructive">{{ discoveryError }}</p>
-        <InputError :message="form.errors.issuer" />
-    </div>
+            <Callout v-if="notice" :tone="notice.tone">{{ notice.text }}</Callout>
 
-    <div class="grid gap-2">
-        <Label for="authorization_endpoint">Authorization-Endpoint</Label>
-        <Input id="authorization_endpoint" v-model="form.authorization_endpoint" autocomplete="off" />
-        <InputError :message="form.errors.authorization_endpoint" />
-    </div>
+            <FormField v-slot="{ attrs }" :label="fields.authorization_endpoint" :error="form.errors.authorization_endpoint">
+                <Input v-bind="attrs" v-model="form.authorization_endpoint" autocomplete="off" class="font-mono" />
+            </FormField>
+            <FormField v-slot="{ attrs }" :label="fields.token_endpoint" :error="form.errors.token_endpoint">
+                <Input v-bind="attrs" v-model="form.token_endpoint" autocomplete="off" class="font-mono" />
+            </FormField>
+            <div class="grid gap-4 sm:grid-cols-2">
+                <FormField v-slot="{ attrs }" :label="fields.userinfo_endpoint" :error="form.errors.userinfo_endpoint">
+                    <Input v-bind="attrs" v-model="form.userinfo_endpoint" autocomplete="off" class="font-mono" />
+                </FormField>
+                <FormField v-slot="{ attrs }" :label="fields.jwks_uri" :error="form.errors.jwks_uri">
+                    <Input v-bind="attrs" v-model="form.jwks_uri" autocomplete="off" class="font-mono" />
+                </FormField>
+            </div>
+            <FormField v-slot="{ attrs }" :label="fields.scopes" :error="form.errors.scopes">
+                <Input v-bind="attrs" v-model="form.scopes" :placeholder="copy.scopesPlaceholder" autocomplete="off" class="font-mono" />
+            </FormField>
+        </CardContent>
+    </Card>
 
-    <div class="grid gap-2">
-        <Label for="token_endpoint">Token-Endpoint</Label>
-        <Input id="token_endpoint" v-model="form.token_endpoint" autocomplete="off" />
-        <InputError :message="form.errors.token_endpoint" />
-    </div>
+    <Card>
+        <CardHeader>
+            <CardTitle as="h2">{{ copy.sections.accounts }}</CardTitle>
+        </CardHeader>
+        <CardContent class="flex flex-col gap-4">
+            <FormField v-slot="{ attrs }" :error="form.errors.allow_registration">
+                <SwitchField
+                    v-bind="attrs"
+                    v-model="form.allow_registration"
+                    side="start"
+                    :label="fields.allow_registration"
+                    :description="copy.registrationHint"
+                />
+            </FormField>
 
-    <div class="grid gap-2">
-        <Label for="userinfo_endpoint">Userinfo-Endpoint (optional)</Label>
-        <Input id="userinfo_endpoint" v-model="form.userinfo_endpoint" autocomplete="off" />
-        <InputError :message="form.errors.userinfo_endpoint" />
-    </div>
+            <div class="flex flex-col gap-2">
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <FormField v-slot="{ attrs }" :label="fields.default_organization_id" :error="form.errors.default_organization_id">
+                        <SearchSelect v-bind="attrs" v-model="organizationId" :options="orgOptions" />
+                    </FormField>
+                    <FormField v-slot="{ attrs }" :label="fields.default_role" :error="form.errors.default_role">
+                        <SelectField v-bind="attrs" v-model="defaultRole" :options="ROLE_OPTIONS" />
+                    </FormField>
+                </div>
+                <p class="text-sm text-muted-foreground">{{ copy.defaultsHint }}</p>
+            </div>
+        </CardContent>
+    </Card>
 
-    <div class="grid gap-2">
-        <Label for="jwks_uri">JWKS-URI</Label>
-        <Input id="jwks_uri" v-model="form.jwks_uri" autocomplete="off" />
-        <InputError :message="form.errors.jwks_uri" />
-    </div>
+    <Card>
+        <CardHeader>
+            <CardTitle as="h2">{{ copy.sections.security }}</CardTitle>
+        </CardHeader>
+        <CardContent class="flex flex-col gap-4">
+            <FormField v-slot="{ attrs }" :error="form.errors.enabled">
+                <SwitchField v-bind="attrs" v-model="form.enabled" side="start" :label="fields.enabled" :description="copy.enabledHint" />
+            </FormField>
 
-    <div class="grid gap-2">
-        <Label for="scopes">Scopes</Label>
-        <Input id="scopes" v-model="form.scopes" placeholder="openid email profile" autocomplete="off" />
-        <InputError :message="form.errors.scopes" />
-    </div>
+            <FormField v-slot="{ attrs }" :error="form.errors.trusts_email_claim">
+                <SwitchField v-bind="attrs" v-model="form.trusts_email_claim" side="start" :label="fields.trusts_email_claim" />
+            </FormField>
+            <Callout v-if="form.trusts_email_claim" tone="warning">{{ TRUST_WARNING }}</Callout>
+        </CardContent>
+    </Card>
 
-    <div class="grid gap-2">
-        <Label for="default_organization_id">Standard-Organisation (optional)</Label>
-        <SearchableSelect
-            id="default_organization_id"
-            v-model="form.default_organization_id"
-            :options="[{ value: '', label: 'Keine' }, ...props.organizations.map((o) => ({ value: o.id, label: o.name }))]"
-        />
-        <InputError :message="form.errors.default_organization_id" />
-    </div>
-
-    <div class="grid gap-2">
-        <Label for="default_role">Standard-Rolle</Label>
-        <SearchableSelect
-            id="default_role"
-            v-model="form.default_role"
-            :options="[
-                { value: 'member', label: 'Member' },
-                { value: 'maintainer', label: 'Maintainer' },
-                { value: 'admin', label: 'Admin' },
-            ]"
-        />
-        <InputError :message="form.errors.default_role" />
-    </div>
-
-    <div class="flex items-center gap-2">
-        <Switch id="enabled" v-model="form.enabled" />
-        <Label for="enabled">Aktiv</Label>
-    </div>
-
-    <div class="flex items-center gap-2">
-        <Switch id="allow_registration" v-model="form.allow_registration" />
-        <Label for="allow_registration">Selbstregistrierung erlauben</Label>
-    </div>
-
-    <label class="flex items-start gap-2 text-sm">
-        <Switch id="trusts_email_claim" v-model="form.trusts_email_claim" class="mt-1" />
-        <span>
-            E-Mail-Zusicherung vertrauen
-            <span class="block text-xs text-muted-foreground">
-                Erlaubt diesem Provider, ein bestehendes Konto allein anhand einer als verifiziert
-                zugesicherten E-Mail-Adresse zu beanspruchen und automatisch damit zu verknüpfen. Nur für
-                Provider aktivieren, denen bei der E-Mail-Verifizierung vertraut wird — ein weniger
-                vertrauenswürdiger Provider könnte sonst eine fremde Adresse behaupten und sich so als
-                dieses Konto anmelden.
-            </span>
-        </span>
-    </label>
+    <DiscoveryOverwriteDialog v-model:open="overwriteOpen" :conflicts="pending?.conflicts ?? []" @choose="choose" />
 </template>

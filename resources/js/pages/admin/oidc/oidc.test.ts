@@ -1,17 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import {
+    copyRedirectLabel,
     DELETE_PROVIDER_FAILED,
     deleteLabel,
     deleteProviderDialog,
+    discoveredHost,
+    DISCOVERY_COPY,
+    discoveryConflicts,
+    discoveryOutcome,
     editLabel,
+    ENDPOINT_FIELDS,
+    FORM_COPY,
     INDEX_COPY,
+    mergeDiscovery,
+    NO_ISSUER,
     providerCountLabel,
+    redirectUriFor,
     ROTATE_COPY,
     rotateLabel,
     rotateTitle,
-    copyRedirectLabel,
+    SECRET_KEEP,
+    SECRET_ROTATE_HINT,
     shortRedirectUri,
     TRUST_FAILED,
+    TRUST_WARNING,
     trustDialog,
     trustSwitchLabel,
 } from './oidc';
@@ -126,5 +138,161 @@ describe('deleteProviderDialog', () => {
 
     it('has a failure sentence', () => {
         expect(DELETE_PROVIDER_FAILED).toBe('Der OIDC-Provider konnte nicht gelöscht werden.');
+    });
+});
+
+describe('form copy', () => {
+    it('keeps the secret hints, the full trust warning and the section titles', () => {
+        expect(SECRET_KEEP).toBe('leer lassen = gespeichertes Secret behalten');
+        expect(SECRET_ROTATE_HINT).toBe('Für einen Wechsel gibt es auch „Client-Secret rotieren“ in der Liste.');
+        expect(TRUST_WARNING).toBe(
+            'Erlaubt diesem Provider, ein bestehendes Konto allein anhand einer als verifiziert zugesicherten E-Mail-Adresse zu beanspruchen und automatisch damit zu verknüpfen. Nur für Provider aktivieren, denen bei der E-Mail-Verifizierung vertraut wird — ein weniger vertrauenswürdiger Provider könnte sonst eine fremde Adresse behaupten und sich so als dieses Konto anmelden.',
+        );
+        expect(FORM_COPY.sections).toEqual({
+            connection: 'Verbindung',
+            endpoints: 'Endpunkte',
+            accounts: 'Kontoanlage',
+            security: 'Sicherheit',
+        });
+        expect(FORM_COPY.createTitle).toBe('OIDC-Provider hinzufügen');
+        expect(FORM_COPY.editTitle).toBe('OIDC-Provider bearbeiten');
+        expect(NO_ISSUER).toBe('Bitte zuerst eine Issuer-URL eingeben.');
+        expect(discoveredHost('https://sso.kadenz.example/realms/main')).toBe('sso.kadenz.example');
+        expect(DISCOVERY_COPY.discovered('sso.kadenz.example')).toBe(
+            'Endpunkte übernommen von sso.kadenz.example. Prüfen Sie sie vor dem Speichern.',
+        );
+    });
+});
+
+describe('redirectUriFor', () => {
+    const template = 'https://registry.kontorfix.example/auth/oidc/{slug}/callback';
+
+    it('puts the slug into the template', () => {
+        expect(redirectUriFor(template, 'keycloak-kadenz')).toBe('https://registry.kontorfix.example/auth/oidc/keycloak-kadenz/callback');
+    });
+
+    it('draws an empty slug as an ellipsis', () => {
+        expect(redirectUriFor(template, '')).toBe('https://registry.kontorfix.example/auth/oidc/…/callback');
+    });
+});
+
+const found = {
+    issuer: 'https://sso.kadenz.example/realms/main',
+    authorization_endpoint: 'https://sso.kadenz.example/realms/main/auth',
+    token_endpoint: 'https://sso.kadenz.example/realms/main/token',
+    userinfo_endpoint: 'https://sso.kadenz.example/realms/main/userinfo',
+    jwks_uri: 'https://sso.kadenz.example/realms/main/certs',
+};
+
+describe('discoveryOutcome', () => {
+    it('takes the endpoints of an ok answer', () => {
+        expect(discoveryOutcome({ kind: 'ok', data: { ...found } })).toEqual({ kind: 'ok', endpoints: found });
+    });
+
+    it('reads a missing userinfo endpoint as null', () => {
+        const rest: Record<string, unknown> = { ...found };
+        delete rest.userinfo_endpoint;
+        expect(discoveryOutcome({ kind: 'ok', data: rest })).toEqual({ kind: 'ok', endpoints: { ...rest, userinfo_endpoint: null } });
+    });
+
+    it('treats an ok body without jwks_uri as a failure', () => {
+        const rest: Record<string, unknown> = { ...found };
+        delete rest.jwks_uri;
+        expect(discoveryOutcome({ kind: 'ok', data: rest })).toEqual({ kind: 'error', tone: 'danger', text: DISCOVERY_COPY.failed });
+    });
+
+    it('shows the server message of a refusal', () => {
+        expect(discoveryOutcome({ kind: 'invalid', errors: {}, message: 'Discovery fehlgeschlagen (HTTP 404).' })).toEqual({
+            kind: 'error',
+            tone: 'danger',
+            text: 'Discovery fehlgeschlagen (HTTP 404).',
+        });
+    });
+
+    it('falls back when a refusal has no message', () => {
+        expect(discoveryOutcome({ kind: 'invalid', errors: {}, message: null })).toEqual({
+            kind: 'error',
+            tone: 'danger',
+            text: 'Discovery ist fehlgeschlagen.',
+        });
+    });
+
+    it('warns when throttled', () => {
+        expect(discoveryOutcome({ kind: 'throttled' })).toEqual({
+            kind: 'error',
+            tone: 'warning',
+            text: 'Zu viele Abrufe in kurzer Zeit. Bitte warten Sie eine Minute.',
+        });
+    });
+
+    it('falls back when the request failed', () => {
+        expect(discoveryOutcome({ kind: 'failed' })).toEqual({ kind: 'error', tone: 'danger', text: 'Discovery ist fehlgeschlagen.' });
+    });
+});
+
+const empty = { authorization_endpoint: '', token_endpoint: '', userinfo_endpoint: '', jwks_uri: '' };
+
+describe('discoveryConflicts', () => {
+    it('lists the endpoint fields in form order', () => {
+        expect(ENDPOINT_FIELDS).toEqual(['authorization_endpoint', 'token_endpoint', 'userinfo_endpoint', 'jwks_uri']);
+    });
+
+    it('finds nothing for empty fields', () => {
+        expect(discoveryConflicts(empty, found)).toEqual([]);
+    });
+
+    it('finds nothing for equal fields', () => {
+        expect(discoveryConflicts({ ...empty, token_endpoint: found.token_endpoint }, found)).toEqual([]);
+    });
+
+    it('names a filled field with another value', () => {
+        expect(discoveryConflicts({ ...empty, token_endpoint: 'https://sso.kadenz.example/token' }, found)).toEqual([
+            { field: 'token_endpoint', before: 'https://sso.kadenz.example/token', after: found.token_endpoint },
+        ]);
+    });
+
+    it('counts a typed userinfo endpoint against a missing one as a difference', () => {
+        expect(discoveryConflicts({ ...empty, userinfo_endpoint: 'https://idp.example.com/me' }, { ...found, userinfo_endpoint: null })).toEqual([
+            { field: 'userinfo_endpoint', before: 'https://idp.example.com/me', after: '' },
+        ]);
+    });
+});
+
+describe('mergeDiscovery', () => {
+    const typed = {
+        issuer: 'https://sso.kadenz.example/realms/main/',
+        authorization_endpoint: '',
+        token_endpoint: 'https://sso.kadenz.example/token',
+        userinfo_endpoint: found.userinfo_endpoint,
+        jwks_uri: 'https://sso.kadenz.example/keys',
+    };
+
+    it('keeps the typed conflicting values and fills the rest', () => {
+        expect(mergeDiscovery(typed, found, false)).toEqual({
+            issuer: found.issuer,
+            authorization_endpoint: found.authorization_endpoint,
+            token_endpoint: 'https://sso.kadenz.example/token',
+            userinfo_endpoint: found.userinfo_endpoint,
+            jwks_uri: 'https://sso.kadenz.example/keys',
+        });
+    });
+
+    it('replaces the conflicting values when asked', () => {
+        expect(mergeDiscovery(typed, found, true)).toEqual(found);
+    });
+
+    it('keeps a typed userinfo endpoint when discovery has none and the user keeps it', () => {
+        expect(
+            mergeDiscovery({ ...typed, userinfo_endpoint: 'https://idp.example.com/me' }, { ...found, userinfo_endpoint: null }, false)
+                .userinfo_endpoint,
+        ).toBe('https://idp.example.com/me');
+        expect(
+            mergeDiscovery({ ...typed, userinfo_endpoint: 'https://idp.example.com/me' }, { ...found, userinfo_endpoint: null }, true)
+                .userinfo_endpoint,
+        ).toBe('');
+    });
+
+    it('keeps the typed issuer when discovery returns an empty one', () => {
+        expect(mergeDiscovery(typed, { ...found, issuer: '' }, true).issuer).toBe(typed.issuer);
     });
 });

@@ -4,6 +4,8 @@
  * here: the page hands these to brix components, and the sentences stay testable on their own.
  */
 
+import type { JsonPostResult } from '@/composables/previewTransport';
+
 export const INDEX_COPY = {
     title: 'OIDC-Provider',
     lead: 'Anmeldung über einen externen Identity-Provider. Aktive Provider erscheinen als Knopf auf der Anmeldeseite.',
@@ -146,3 +148,172 @@ export function deleteProviderDialog(target: { name: string; slug: string; issue
 
 /** The dialog's answer when a delete fails (plan copy). */
 export const DELETE_PROVIDER_FAILED = 'Der OIDC-Provider konnte nicht gelöscht werden.';
+
+/*
+ * The provider form (V70, V87, V88): add and edit share it, in four sections, with the redirect URI
+ * drawn from the typed slug and a discovery that asks before it replaces typed endpoints.
+ */
+
+export const FORM_COPY = {
+    createTitle: 'OIDC-Provider hinzufügen',
+    editTitle: 'OIDC-Provider bearbeiten',
+    crumbs: { index: 'OIDC-Provider', create: 'Hinzufügen' },
+    sections: {
+        connection: 'Verbindung',
+        endpoints: 'Endpunkte',
+        accounts: 'Kontoanlage',
+        security: 'Sicherheit',
+    },
+    fields: {
+        name: 'Name',
+        slug: 'Slug',
+        client_id: 'Client-ID',
+        client_secret: 'Client-Secret',
+        issuer: 'Issuer',
+        authorization_endpoint: 'Authorization-Endpoint',
+        token_endpoint: 'Token-Endpoint',
+        userinfo_endpoint: 'Userinfo-Endpoint (optional)',
+        jwks_uri: 'JWKS-URI',
+        scopes: 'Scopes',
+        default_organization_id: 'Standard-Organisation (optional)',
+        default_role: 'Standard-Rolle',
+        enabled: 'Aktiv',
+        allow_registration: 'Selbstregistrierung erlauben',
+        trusts_email_claim: 'E-Mail-Zusicherung vertrauen',
+    },
+    slugPlaceholder: 'keycloak',
+    issuerPlaceholder: 'https://idp.example.com',
+    scopesPlaceholder: 'openid email profile',
+    redirectUri: 'Redirect-URI',
+    redirectUriHint: 'Tragen Sie diese Adresse beim Provider als erlaubte Redirect-URI ein. Ändern Sie den Slug, ändert sie sich mit.',
+    // Plan copy: the mockup shows the button's text only; the name says what it copies.
+    copyRedirectUri: 'Redirect-URI kopieren',
+    registrationHint: 'An: Wer sich zum ersten Mal über diesen Provider anmeldet, bekommt ein neues Konto.',
+    defaultsHint: 'Gilt für Konten, die sich selbst registrieren.',
+    enabledHint: 'Aus: Der Knopf verschwindet von der Anmeldeseite. Verknüpfungen bleiben erhalten.',
+    cancel: 'Abbrechen',
+    create: 'Anlegen',
+    save: 'Speichern',
+} as const;
+
+export const SECRET_KEEP = 'leer lassen = gespeichertes Secret behalten';
+export const SECRET_ROTATE_HINT = 'Für einen Wechsel gibt es auch „Client-Secret rotieren“ in der Liste.';
+
+/** Today's full sentence (inventory §9 item 13); the mockup cuts it short, the contract keeps it. */
+export const TRUST_WARNING =
+    'Erlaubt diesem Provider, ein bestehendes Konto allein anhand einer als verifiziert zugesicherten E-Mail-Adresse zu beanspruchen und automatisch damit zu verknüpfen. Nur für Provider aktivieren, denen bei der E-Mail-Verifizierung vertraut wird — ein weniger vertrauenswürdiger Provider könnte sonst eine fremde Adresse behaupten und sich so als dieses Konto anmelden.';
+
+/** The callback address for a slug; an empty slug is drawn as an ellipsis. */
+export function redirectUriFor(template: string, slug: string): string {
+    return template.replace('{slug}', slug === '' ? '…' : slug);
+}
+
+export const DISCOVERY_COPY = {
+    load: 'Aus Discovery laden',
+    loading: 'Lade…',
+    discovered: (host: string): string => `Endpunkte übernommen von ${host}. Prüfen Sie sie vor dem Speichern.`,
+    throttled: 'Zu viele Abrufe in kurzer Zeit. Bitte warten Sie eine Minute.',
+    failed: 'Discovery ist fehlgeschlagen.',
+    dialogTitle: 'Eingetragene Endpunkte ersetzen?',
+    dialogLead: 'Discovery liefert für diese Felder andere Werte:',
+    before: 'bisher',
+    after: 'neu',
+    keep: 'Behalten',
+    replace: 'Ersetzen',
+} as const;
+
+export const NO_ISSUER = 'Bitte zuerst eine Issuer-URL eingeben.';
+
+/** The host a discovery came from, for the success line. */
+export function discoveredHost(issuer: string): string {
+    return issuerHost(issuer);
+}
+
+export type DiscoveredEndpoints = {
+    issuer: string;
+    authorization_endpoint: string;
+    token_endpoint: string;
+    userinfo_endpoint: string | null;
+    jwks_uri: string;
+};
+
+export type DiscoveryOutcome = { kind: 'ok'; endpoints: DiscoveredEndpoints } | { kind: 'error'; tone: 'danger' | 'warning'; text: string };
+
+/** Sorts a discovery answer: the endpoints, or the words and tone of what went wrong. */
+export function discoveryOutcome(result: JsonPostResult): DiscoveryOutcome {
+    const failed: DiscoveryOutcome = { kind: 'error', tone: 'danger', text: DISCOVERY_COPY.failed };
+
+    switch (result.kind) {
+        case 'invalid':
+            return { kind: 'error', tone: 'danger', text: result.message ?? DISCOVERY_COPY.failed };
+        case 'throttled':
+            return { kind: 'error', tone: 'warning', text: DISCOVERY_COPY.throttled };
+        case 'failed':
+            return failed;
+        case 'ok': {
+            const { issuer, authorization_endpoint, token_endpoint, userinfo_endpoint, jwks_uri } = result.data;
+            if (
+                typeof issuer !== 'string' ||
+                typeof authorization_endpoint !== 'string' ||
+                typeof token_endpoint !== 'string' ||
+                typeof jwks_uri !== 'string'
+            ) {
+                return failed;
+            }
+
+            return {
+                kind: 'ok',
+                endpoints: {
+                    issuer,
+                    authorization_endpoint,
+                    token_endpoint,
+                    userinfo_endpoint: typeof userinfo_endpoint === 'string' ? userinfo_endpoint : null,
+                    jwks_uri,
+                },
+            };
+        }
+    }
+}
+
+export const ENDPOINT_FIELDS = ['authorization_endpoint', 'token_endpoint', 'userinfo_endpoint', 'jwks_uri'] as const;
+
+export type EndpointField = (typeof ENDPOINT_FIELDS)[number];
+
+export interface DiscoveryConflict {
+    field: EndpointField;
+    before: string;
+    after: string;
+}
+
+/** The typed endpoints discovery would change: filled and different (a missing value counts as ''). */
+export function discoveryConflicts(current: Record<EndpointField, string>, found: DiscoveredEndpoints): DiscoveryConflict[] {
+    return ENDPOINT_FIELDS.flatMap((field) => {
+        const before = current[field];
+        const after = found[field] ?? '';
+
+        return before !== '' && before !== after ? [{ field, before, after }] : [];
+    });
+}
+
+/**
+ * The issuer and endpoints after a discovery. The issuer takes the normalised value unless it came
+ * back empty; empty and equal fields take the found value; a conflicting field takes it only when
+ * the user chose to replace.
+ */
+export function mergeDiscovery(
+    current: Record<'issuer' | EndpointField, string>,
+    found: DiscoveredEndpoints,
+    replaceConflicts: boolean,
+): Record<'issuer' | EndpointField, string> {
+    const merged = { ...current, issuer: found.issuer !== '' ? found.issuer : current.issuer };
+
+    for (const field of ENDPOINT_FIELDS) {
+        const after = found[field] ?? '';
+        const conflicts = current[field] !== '' && current[field] !== after;
+        if (!conflicts || replaceConflicts) {
+            merged[field] = after;
+        }
+    }
+
+    return merged;
+}

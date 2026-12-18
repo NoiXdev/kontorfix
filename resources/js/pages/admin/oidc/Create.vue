@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Button, PageHeader } from '@noix-dev/brix-vue';
 import { provide } from 'vue';
 import Form from './Form.vue';
+import { FORM_COPY } from './oidc';
 import { oidcFormKey, type OidcFormData } from './oidcForm';
 
 interface OrganizationOption {
@@ -14,11 +15,12 @@ interface OrganizationOption {
 
 const props = defineProps<{
     organizations: OrganizationOption[];
+    redirectUriTemplate: string;
 }>();
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'OIDC-Provider', href: route('admin.oidc.index') },
-    { title: 'Hinzufügen', href: route('admin.oidc.create') },
+    { title: FORM_COPY.crumbs.index, href: route('admin.oidc.index') },
+    { title: FORM_COPY.crumbs.create, href: route('admin.oidc.create') },
 ];
 
 const form = useForm<OidcFormData>({
@@ -51,21 +53,21 @@ function submit() {
 </script>
 
 <template>
-    <Head title="OIDC-Provider hinzufügen" />
+    <Head :title="FORM_COPY.createTitle" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
-            <div class="mx-auto flex w-full max-w-2xl flex-col gap-4">
-                <h1 class="text-xl font-semibold">OIDC-Provider hinzufügen</h1>
+            <div class="mx-auto flex w-full max-w-3xl flex-col gap-4">
+                <PageHeader :title="FORM_COPY.createTitle" />
 
-                <form class="space-y-4" @submit.prevent="submit">
-                    <Form :organizations="props.organizations" />
+                <form class="flex flex-col gap-4" @submit.prevent="submit">
+                    <Form :organizations="props.organizations" mode="create" :has-secret="false" :redirect-uri-template="props.redirectUriTemplate" />
 
                     <div class="flex justify-end gap-2">
-                        <Button as-child variant="outline">
-                            <Link :href="route('admin.oidc.index')">Abbrechen</Link>
+                        <Button as-child variant="ghost">
+                            <Link :href="route('admin.oidc.index')">{{ FORM_COPY.cancel }}</Link>
                         </Button>
-                        <Button type="submit" :disabled="form.processing">Anlegen</Button>
+                        <Button type="submit" :loading="form.processing">{{ FORM_COPY.create }}</Button>
                     </div>
                 </form>
             </div>
