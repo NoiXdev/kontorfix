@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { eventClass, eventLabel, eventTone, extraDescription } from './activityEvents';
+import { eventLabel, eventTone, extraDescription } from './activityEvents';
 
 describe('eventLabel', () => {
     it('translates the three events Spatie writes', () => {
@@ -22,33 +22,6 @@ describe('eventLabel', () => {
         expect(eventLabel(null, 'Paket entfernt')).toBe('Paket entfernt');
         expect(eventLabel(undefined, 'Paket entfernt')).toBe('Paket entfernt');
         expect(eventLabel('', 'Paket entfernt')).toBe('Paket entfernt');
-    });
-});
-
-describe('eventClass', () => {
-    it('gives created and deleted their own colours', () => {
-        expect(eventClass('created')).toContain('emerald');
-        expect(eventClass('deleted')).toContain('destructive');
-    });
-
-    it('does not share a colour between created and deleted', () => {
-        expect(eventClass('created')).not.toBe(eventClass('deleted'));
-    });
-
-    it('puts updated, unmapped and missing events on the neutral marker', () => {
-        const neutral = eventClass('updated');
-
-        expect(neutral).toContain('copper');
-        expect(eventClass('restored')).toBe(neutral);
-        expect(eventClass(null)).toBe(neutral);
-        expect(eventClass(undefined)).toBe(neutral);
-    });
-
-    it('marks a retention run as destructive and the sweep as neutral', () => {
-        // A retention run deletes tags an operator may be looking for; the sweep removes
-        // only what nothing references. The colours carry that difference.
-        expect(eventClass('retention_applied')).toBe(eventClass('deleted'));
-        expect(eventClass('storage_swept')).toBe(eventClass('updated'));
     });
 });
 

@@ -21,16 +21,6 @@ const EVENT_LABELS: Record<string, string> = {
     storage_swept: 'Speicher bereinigt',
 };
 
-const EVENT_CLASSES: Record<string, string> = {
-    created: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
-    deleted: 'border-destructive/30 bg-destructive/15 text-destructive',
-    // Destructive like `deleted`, because it is one: a retention run deletes tags. The
-    // sweep stays on the neutral marker — it removes only what nothing references.
-    retention_applied: 'border-destructive/30 bg-destructive/15 text-destructive',
-};
-
-const DEFAULT_EVENT_CLASS = 'border-copper/30 bg-copper/15 text-copper-hi';
-
 /**
  * German label for an activity event.
  *
@@ -43,15 +33,6 @@ export function eventLabel(event: string | null | undefined, fallback: string): 
     }
 
     return EVENT_LABELS[event] ?? event;
-}
-
-/** Badge classes for an activity event. Unmapped events share the neutral copper marker. */
-export function eventClass(event: string | null | undefined): string {
-    if (!event) {
-        return DEFAULT_EVENT_CLASS;
-    }
-
-    return EVENT_CLASSES[event] ?? DEFAULT_EVENT_CLASS;
 }
 
 const EVENT_TONES: Record<string, StateTone> = {

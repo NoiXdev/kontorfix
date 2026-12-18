@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest';
+
+import { groupBursts, type ActivityEntry } from '@/lib/activityGroups';
+import { toTimelineItems } from '@/lib/activityPresentation';
+
+import { burstOutcomes, entryLine, timelineProps } from './activityTimeline';
+
+function entry(id: number, over: Partial<ActivityEntry> = {}): ActivityEntry {
+    return {
+        id,
+        log_name: 'package',
+        event: 'updated',
+        description: 'updated',
+        subject_type: 'Package',
+        subject_id: String(id),
+        subject_label: `p${id}`,
+        causer: 'Lena',
+        changes: {},
+        created_at: 'vor 1 Minute',
+        created_at_exact: '2026-12-18 09:39:12',
+        ...over,
+    };
+}
+
+describe('toTimelineItems over groupBursts', () => {
+    it('turns three same-minute entries into one group whose children resolve', () => {
+        const rows = groupBursts([entry(1), entry(2), entry(3)], true);
+        const { items, entries } = toTimelineItems(rows, { showSubject: true, compact: false });
+
+        expect(items).toHaveLength(1);
+        expect(items[0].children).toHaveLength(3);
+
+        for (const child of items[0].children ?? []) {
+            expect(entries.get(child.id)).toBeDefined();
+        }
+    });
+
+    it('keeps an undated entry', () => {
+        const rows = groupBursts([entry(1, { created_at_exact: null, created_at: null })], true);
+        const { items, entries } = toTimelineItems(rows, { showSubject: false, compact: false });
+
+        expect(items).toHaveLength(1);
+        expect(items[0].at).toBeUndefined();
+        expect(entries.get(items[0].id)?.id).toBe(1);
+    });
+});
+
+describe('burstOutcomes', () => {
+    it('maps a group item id to its outcome and skips singles', () => {
+        const rows = groupBursts(
+            [entry(1, { description: 'x', event: 'created' }), entry(2, { event: 'deleted', created_at_exact: '2026-12-18 08:00:00' })],
+            true,
+        );
+        const { items } = toTimelineItems(rows, { showSubject: true, compact: false });
+
+        expect(burstOutcomes(rows, items).size).toBe(0);
+    });
+
+    it('carries the outcome text of a burst', () => {
+        const rows = groupBursts([entry(1), entry(2), entry(3)], true);
+        const { items } = toTimelineItems(rows, { showSubject: true, compact: false });
+        const burst = rows[0];
+        const outcomes = burstOutcomes([{ ...burst, outcome: '3 erfolgreich' } as typeof burst], items);
+
+        expect(outcomes.get(items[0].id)).toBe('3 erfolgreich');
+    });
+});
+
+describe('timelineProps', () => {
+    it('is compact without day grouping for a subject tab', () => {
+        expect(timelineProps({ compact: true, showSubject: false })).toEqual({
+            density: 'compact',
+            groupByDay: false,
+            dayHeadingAs: 'h3',
+        });
+    });
+
+    it('uses h2 day headings on the activity page', () => {
+        expect(timelineProps({ compact: false, showSubject: true })).toEqual({
+            density: 'comfortable',
+            groupByDay: true,
+            dayHeadingAs: 'h2',
+        });
+    });
+});
+
+describe('entryLine', () => {
+    it('is danger for retention_applied and says von System without a causer', () => {
+        const line = entryLine(entry(1, { event: 'retention_applied', causer: null }), false);
+
+        expect(line.tone).toBe('danger');
+        expect(line.by).toBe('von System');
+        expect(line.label).toBe('Retention angewendet');
+        expect(line.subject).toBeNull();
+    });
+
+    it('adds the subject only when asked and the entry has one', () => {
+        expect(entryLine(entry(1), true).subject).toBe('Paket · p1');
+        expect(entryLine(entry(1, { subject_type: null }), true).subject).toBeNull();
+    });
+
+    it('surfaces a custom description as extra', () => {
+        expect(entryLine(entry(1, { description: 'Sonderfall' }), false).extra).toBe('Sonderfall');
+        expect(entryLine(entry(1), false).extra).toBeNull();
+    });
+});
