@@ -42,11 +42,11 @@ const props = defineProps<{
     registries: { domains: string[] }[];
 }>();
 
-// The types start from the effective set: every allowed type checked stays `null` on the server,
-// so a save that only touches the name does not turn inheritance into a list.
 // Where the boxes started; a save sends the types only when they moved away from here.
 const initialTypes = ref([...props.registryTypes.effective]);
 
+// The types start from the effective set: every allowed type checked stays `null` on the server,
+// so a save that only touches the name does not turn inheritance into a list.
 const form = useForm<SettingsFormData>({
     name: props.organization.name,
     slug: props.organization.slug,
