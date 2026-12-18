@@ -5,6 +5,7 @@ import {
     ACTIVITY_COPY,
     burstHeadline,
     changeRows,
+    deletedText,
     formatChangeValue,
     isoLocal,
     logOptions,
@@ -219,5 +220,16 @@ describe('changeRows booleans', () => {
         const rows = changeRows({ attributes: { is_operator: true }, old: { is_operator: false } });
 
         expect(rows).toEqual([{ field: 'is_operator', before: { kind: 'text', text: 'Nein' }, after: { kind: 'text', text: 'Ja' } }]);
+    });
+});
+
+describe('deletedText', () => {
+    it('says no fields were recorded when the description only repeats the event', () => {
+        expect(deletedText('deleted', 'deleted')).toBe('Gelöscht, keine Felder aufgezeichnet.');
+        expect(deletedText('deleted', null)).toBe('Gelöscht, keine Felder aufgezeichnet.');
+    });
+
+    it('shows a custom description', () => {
+        expect(deletedText('deleted', 'Entfernt durch Aufbewahrung')).toBe('Entfernt durch Aufbewahrung');
     });
 });

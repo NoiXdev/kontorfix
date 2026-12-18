@@ -2,7 +2,7 @@
 import ActivityChangeTable from '@/components/kontorfix/ActivityChangeTable.vue';
 import { eventLabel } from '@/lib/activityEvents';
 import type { ActivityEntry } from '@/lib/activityGroups';
-import { ACTIVITY_COPY, changeRows, entryAt, subjectText } from '@/lib/activityPresentation';
+import { ACTIVITY_COPY, changeRows, deletedText, entryAt, subjectText } from '@/lib/activityPresentation';
 import { formatDateTime } from '@/lib/dates';
 import { Link } from '@inertiajs/vue3';
 import { Button, Dialog, Disclosure, JsonViewer } from '@noix-dev/brix-vue';
@@ -53,7 +53,7 @@ const description = computed(() =>
             </p>
 
             <p v-if="body === 'deleted'" class="rounded-lg border border-border px-3 py-4 text-sm [overflow-wrap:break-word] text-muted-foreground">
-                {{ entry.description }}
+                {{ deletedText(entry.event, entry.description) }}
             </p>
             <p v-else-if="body === 'none'" class="rounded-lg border border-border px-3 py-4 text-sm text-muted-foreground">
                 {{ ACTIVITY_COPY.noChanges }}

@@ -6,7 +6,7 @@
  */
 import type { TimelineItem } from '@noix-dev/brix-vue';
 
-import { eventLabel, eventTone } from './activityEvents';
+import { eventLabel, eventTone, extraDescription } from './activityEvents';
 import { timeOfDay, type ActivityBurst, type ActivityEntry, type ActivityRow } from './activityGroups';
 import { formatDateTime } from './dates';
 
@@ -130,6 +130,7 @@ export const ACTIVITY_COPY = {
     pageLabel: (current: number, last: number) => `Seite ${current} von ${last}`,
     perPageLabel: (n: number) => `${n} pro Seite`,
     noChanges: 'Keine geänderten Felder aufgezeichnet.',
+    deletedNoFields: 'Gelöscht, keine Felder aufgezeichnet.',
     newlySet: 'Neu gesetzt',
     structured: 'Strukturierter Wert — siehe Rohdaten',
     showRaw: 'Rohdaten anzeigen',
@@ -211,6 +212,11 @@ export function changeRows(changes: Record<string, unknown>): { field: string; b
 /** `Y-m-d H:i:s` → `Y-m-dTH:i:s`: a wall-clock string with no offset, read as browser-local. */
 export function isoLocal(exact: string | null | undefined): string | undefined {
     return exact ? exact.replace(' ', 'T') : undefined;
+}
+
+/** The line the dialog shows for a deleted entry: a custom description, else the plain sentence. */
+export function deletedText(event: string | null | undefined, description: string | null | undefined): string {
+    return extraDescription(event, description) ?? ACTIVITY_COPY.deletedNoFields;
 }
 
 /** The instant to hand to brix and `Date`: the zone-aware stamp, else the legacy wall time. */
