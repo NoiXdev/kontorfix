@@ -1,12 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import {
+    autoCreateHint,
+    autoCreateToChoice,
     canDelete,
+    choiceToAutoCreate,
     CREATE_COPY,
     customerCountLabel,
     DELETE_LOCKED,
     DELETE_ORGANIZATION_FAILED,
     deleteOrganizationDialog,
     INDEX_COPY,
+    ORG_TABS,
+    registryImpact,
+    registryTypesState,
+    SETTINGS_INVALID,
+    settingsPayload,
+    SLUG_DIALOG,
+    SLUG_UNCHANGED_HINT,
+    slugChange,
+    splitPaths,
+    substitute,
+    TAB_LABELS,
     TYPE_LABELS,
 } from './organizations';
 
@@ -70,5 +84,207 @@ describe('copy', () => {
             cancel: 'Abbrechen',
             create: 'Anlegen',
         });
+    });
+});
+
+describe('Kunde page copy and rules (task 7)', () => {
+    const REGISTRY_TEMPLATE = '/r/{organization}/{registry}';
+    const PORTAL_TEMPLATE = '/c/{organization}';
+
+    describe('substitute', () => {
+        it('fills the organization and leaves the registry open as an ellipsis', () => {
+            expect(substitute(REGISTRY_TEMPLATE, 'kadenz')).toBe('/r/kadenz/…');
+            expect(substitute(PORTAL_TEMPLATE, 'kadenz')).toBe('/c/kadenz');
+        });
+
+        it('shows an ellipsis for an emptied slug', () => {
+            expect(substitute(REGISTRY_TEMPLATE, '')).toBe('/r/…/…');
+            expect(substitute(PORTAL_TEMPLATE, '')).toBe('/c/…');
+        });
+    });
+
+    describe('registryImpact', () => {
+        it('names none, one and n registries', () => {
+            expect(registryImpact(0)).toBe('Dieser Kunde besitzt aktuell keine Registries.');
+            expect(registryImpact(1)).toBe('Die 1 Registry ändert dadurch ihre Adresse.');
+            expect(registryImpact(2)).toBe('Alle 2 Registries ändern dadurch ihre Adresse.');
+        });
+    });
+
+    describe('slugChange', () => {
+        const base = {
+            before: 'kadenz',
+            after: 'kadenz-medien',
+            registryUrlTemplate: REGISTRY_TEMPLATE,
+            portalPathTemplate: PORTAL_TEMPLATE,
+            registriesCount: 2,
+        };
+
+        it('states the addresses and the consequences, with a custom domain', () => {
+            const change = slugChange({ ...base, hasCustomDomain: true });
+
+            expect(change.registryBefore).toBe('/r/kadenz/…');
+            expect(change.registryAfter).toBe('/r/kadenz-medien/…');
+            expect(change.portalBefore).toBe('/c/kadenz');
+            expect(change.portalAfter).toBe('/c/kadenz-medien');
+            expect(change.inline).toEqual([
+                '/r/kadenz/… wird zu /r/kadenz-medien/…. Alle 2 Registries ändern dadurch ihre Adresse.',
+                'Registries auf einer eigenen Domain bleiben unter dieser Domain erreichbar, nur ihre /r/-Adresse ändert sich mit.',
+                'Bestehende Client-Konfigurationen, die auf die alten Adressen zeigen, funktionieren erst wieder, wenn sie umgestellt sind.',
+                'Auch die Portal-Adresse ändert sich, von /c/kadenz auf /c/kadenz-medien. Gespeicherte Links müssen ebenfalls ersetzt werden.',
+                'Weiterleitungen gibt es in keinem der beiden Fälle. Nur die alten einsegmentigen /r/-Adressen ohne Organisation folgen der Umbenennung weiterhin.',
+            ]);
+            expect(change.dialog).toEqual([
+                'Alle 2 Registries ändern dadurch ihre Adresse. Registries auf einer eigenen Domain bleiben unter dieser Domain erreichbar.',
+                'Client-Konfigurationen (composer.json, .npmrc, pip.conf, CI-Variablen) und gespeicherte Portal-Links funktionieren erst wieder, wenn sie umgestellt sind. Weiterleitungen gibt es nicht. Nur die alten einsegmentigen /r/-Adressen folgen weiterhin.',
+            ]);
+        });
+
+        it('leaves the custom-domain sentences out without one', () => {
+            const change = slugChange({ ...base, hasCustomDomain: false, registriesCount: 0 });
+
+            expect(change.inline).toHaveLength(4);
+            expect(change.inline[0]).toBe('/r/kadenz/… wird zu /r/kadenz-medien/…. Dieser Kunde besitzt aktuell keine Registries.');
+            expect(change.inline.join(' ')).not.toContain('eigenen Domain');
+            expect(change.dialog[0]).toBe('Dieser Kunde besitzt aktuell keine Registries.');
+        });
+
+        it('shows an ellipsis for an emptied new slug', () => {
+            expect(slugChange({ ...base, after: '', hasCustomDomain: false }).registryAfter).toBe('/r/…/…');
+        });
+    });
+
+    describe('splitPaths', () => {
+        it('marks the given paths as code, longest first', () => {
+            expect(splitPaths('von /c/kadenz auf /c/kadenz-medien. Ende', ['/c/kadenz', '/c/kadenz-medien'])).toEqual([
+                { text: 'von ', code: false },
+                { text: '/c/kadenz', code: true },
+                { text: ' auf ', code: false },
+                { text: '/c/kadenz-medien', code: true },
+                { text: '. Ende', code: false },
+            ]);
+        });
+
+        it('returns plain text when no path occurs', () => {
+            expect(splitPaths('nichts', ['/c/x'])).toEqual([{ text: 'nichts', code: false }]);
+        });
+    });
+
+    describe('registryTypesState', () => {
+        const global = ['composer', 'npm', 'pypi', 'docker'];
+
+        it('inherits when every allowed type is checked', () => {
+            expect(registryTypesState([...global], global)).toBe('inherits');
+        });
+
+        it('is restricted when some are checked', () => {
+            expect(registryTypesState(['composer', 'npm'], global)).toBe('restricted');
+        });
+
+        it('is none when nothing is checked', () => {
+            expect(registryTypesState([], global)).toBe('none');
+        });
+
+        it('reports an empty ceiling before anything else', () => {
+            expect(registryTypesState([], [])).toBe('empty-ceiling');
+        });
+
+        it('ignores checked types outside the ceiling', () => {
+            expect(registryTypesState(['npm', 'gone'], ['npm'])).toBe('inherits');
+            expect(registryTypesState(['gone'], ['npm'])).toBe('none');
+        });
+    });
+
+    describe('autoCreateHint', () => {
+        const joined = (globalOn: boolean, effectiveOn: boolean) => {
+            const hint = autoCreateHint(globalOn, effectiveOn);
+            return `${hint.before}${hint.code}${hint.after}`;
+        };
+
+        it('says on for both', () => {
+            expect(joined(true, true)).toBe(
+                'Ob ein docker push auf einen unbekannten Namen das Repository anlegt. „Erben“ übernimmt die Systemeinstellung (aktuell: an). Ein Kunde kann nur einschränken: Ist es instanzweit aus, bleibt „An“ hier wirkungslos. Aktuell gilt hier: an.',
+            );
+        });
+
+        it('says off for both', () => {
+            const text = joined(false, false);
+            expect(text).toContain('(aktuell: aus)');
+            expect(text.endsWith('Aktuell gilt hier: aus.')).toBe(true);
+        });
+
+        it('tells the ceiling and the effective value apart', () => {
+            const text = joined(true, false);
+            expect(text).toContain('(aktuell: an)');
+            expect(text.endsWith('Aktuell gilt hier: aus.')).toBe(true);
+        });
+    });
+
+    describe('auto-create choice', () => {
+        it('maps null, true and false to inherit, on and off and back', () => {
+            expect(autoCreateToChoice(null)).toBe('inherit');
+            expect(autoCreateToChoice(true)).toBe('on');
+            expect(autoCreateToChoice(false)).toBe('off');
+            expect(choiceToAutoCreate('inherit')).toBeNull();
+            expect(choiceToAutoCreate('on')).toBe(true);
+            expect(choiceToAutoCreate('off')).toBe(false);
+        });
+    });
+
+    describe('settingsPayload', () => {
+        it('carries every field, keeps null and carries the types', () => {
+            const payload = settingsPayload({
+                name: 'Kadenz GmbH',
+                slug: 'kadenz',
+                notification_cadence: 'daily',
+                portal_enabled: true,
+                oci_auto_create_repositories: null,
+                enabled_registry_types: ['composer', 'npm'],
+            });
+
+            expect(payload).toEqual({
+                name: 'Kadenz GmbH',
+                slug: 'kadenz',
+                notification_cadence: 'daily',
+                portal_enabled: true,
+                oci_auto_create_repositories: null,
+                enabled_registry_types: ['composer', 'npm'],
+            });
+            expect(payload.oci_auto_create_repositories).toBeNull();
+        });
+
+        it('keeps an explicit false', () => {
+            expect(
+                settingsPayload({
+                    name: 'a',
+                    slug: 'a',
+                    notification_cadence: 'off',
+                    portal_enabled: false,
+                    oci_auto_create_repositories: false,
+                    enabled_registry_types: [],
+                }).oci_auto_create_repositories,
+            ).toBe(false);
+        });
+    });
+
+    describe('tabs', () => {
+        it('lists the five tabs with their labels', () => {
+            expect([...ORG_TABS]).toEqual(['einstellungen', 'lizenzen', 'registries', 'mitglieder', 'tokens']);
+            expect(TAB_LABELS).toEqual({
+                einstellungen: 'Einstellungen',
+                lizenzen: 'Lizenzen',
+                registries: 'Registries',
+                mitglieder: 'Mitglieder',
+                tokens: 'Tokens',
+            });
+        });
+    });
+
+    it('keeps the plan copy of the unchanged slug hint and the settings error', () => {
+        expect(SLUG_UNCHANGED_HINT).toBe(
+            'Der Slug ist der oberste Namensraum aller Registries dieses Kunden. Eine Änderung wird vor dem Speichern noch einmal bestätigt.',
+        );
+        expect(SETTINGS_INVALID).toBe('Bitte prüfen Sie die markierten Felder.');
+        expect(SLUG_DIALOG.title).toBe('Slug ändern?');
     });
 });
