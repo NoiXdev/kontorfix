@@ -73,3 +73,55 @@ export const TWO_FACTOR_COPY = {
         back: 'Zurück',
     },
 };
+
+export type PasskeyRow = {
+    id: string;
+    name: string;
+    authenticator: string | null;
+    last_used_at: string | null;
+    created_at: string | null;
+    last_used_at_iso: string | null;
+    created_at_iso: string | null;
+};
+
+export const PASSKEY_COPY = {
+    title: 'Passkeys',
+    card: 'Passkeys',
+    lead: 'Melden Sie sich passwortlos und phishing-sicher mit einem Passkey an (Touch ID, Windows Hello, Sicherheitsschlüssel).',
+    add: {
+        label: 'Neuer Passkey',
+        hint: 'Ihr Gerät fragt danach nach Fingerabdruck, Gesicht oder PIN.',
+        placeholder: 'z. B. MacBook Touch ID',
+        button: 'Passkey hinzufügen',
+    },
+    added: (name: string) => `Passkey „${name}“ hinzugefügt.`,
+    nameMissing: 'Bitte geben Sie dem Passkey einen Namen.',
+    cancelled: 'Registrierung abgebrochen.',
+    failed: 'Passkey konnte nicht registriert werden.',
+    unsupported: 'Dieser Browser unterstützt keine Passkeys. Vorhandene Passkeys können Sie trotzdem entfernen.',
+    empty: 'Noch keine Passkeys hinterlegt.',
+    remove: 'Entfernen',
+    removeDialog: {
+        title: 'Passkey entfernen?',
+        description: 'Mit diesem Passkey können Sie sich danach nicht mehr anmelden.',
+        confirm: 'Entfernen',
+        cancel: 'Abbrechen',
+    },
+};
+
+/** A blank name is refused before the browser is asked. */
+export function passkeyNameError(name: string): string | null {
+    return name.trim() === '' ? PASSKEY_COPY.nameMissing : null;
+}
+
+/** The user cancelling the browser prompt is `NotAllowedError`; anything else is a failure. */
+export function passkeyErrorMessage(e: unknown): string {
+    return e instanceof Error && e.name === 'NotAllowedError' ? PASSKEY_COPY.cancelled : PASSKEY_COPY.failed;
+}
+
+/** What the meta line of a list item says: the last use if there is one, else when it was added. */
+export function passkeyMeta(p: PasskeyRow): { prefix: string | null; word: 'zuletzt' | 'hinzugefügt'; iso: string | null } {
+    return p.last_used_at_iso
+        ? { prefix: p.authenticator, word: 'zuletzt', iso: p.last_used_at_iso }
+        : { prefix: p.authenticator, word: 'hinzugefügt', iso: p.created_at_iso };
+}

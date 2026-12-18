@@ -1,104 +1,129 @@
 <script setup lang="ts">
-import HeadingSmall from '@/components/HeadingSmall.vue';
-import InputError from '@/components/InputError.vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { passkeysSupported, registerPasskey } from '@/lib/passkeys';
-import { type BreadcrumbItem } from '@/types';
+import { settingsCrumbs } from '@/lib/settingsNav';
 import { Head, router } from '@inertiajs/vue3';
-import { LoaderCircle } from 'lucide-vue-next';
+import { Button, Callout, ConfirmDialog, EmptyState, Input, RelativeTime, SettingsCard, SettingsList, SettingsListItem, SettingsRow } from '@noix-dev/brix-vue';
 import { ref } from 'vue';
+import { PASSKEY_COPY as COPY, passkeyErrorMessage, passkeyMeta, passkeyNameError, type PasskeyRow } from './security';
 
-defineProps<{
-    passkeys: Array<{
-        id: string;
-        name: string;
-        authenticator: string | null;
-        last_used_at: string | null;
-        created_at: string | null;
-    }>;
-}>();
-
-const breadcrumbItems: BreadcrumbItem[] = [{ title: 'Passkeys', href: '/settings/passkeys' }];
+defineProps<{ passkeys: PasskeyRow[] }>();
 
 const name = ref('');
 const registering = ref(false);
 const error = ref<string | null>(null);
+const added = ref<string | null>(null);
 
 const supported = passkeysSupported();
 
-const addPasskey = async () => {
-    if (name.value.trim() === '') {
-        error.value = 'Bitte geben Sie dem Passkey einen Namen.';
+function clearResult() {
+    error.value = null;
+    added.value = null;
+}
+
+async function addPasskey() {
+    const refusal = passkeyNameError(name.value);
+    if (refusal) {
+        added.value = null;
+        error.value = refusal;
         return;
     }
 
     registering.value = true;
-    error.value = null;
+    clearResult();
+    const trimmed = name.value.trim();
 
     try {
-        await registerPasskey(name.value.trim());
+        await registerPasskey(trimmed);
         name.value = '';
+        added.value = COPY.added(trimmed);
         router.reload({ only: ['passkeys'] });
     } catch (e) {
-        // User cancels or the browser rejects it.
-        error.value = e instanceof Error && e.name === 'NotAllowedError' ? 'Registrierung abgebrochen.' : 'Passkey konnte nicht registriert werden.';
+        error.value = passkeyErrorMessage(e);
     } finally {
         registering.value = false;
     }
-};
+}
 
-const remove = (id: string) => {
-    router.delete(route('passkey.destroy', id), { preserveScroll: true });
-};
+const removing = ref<PasskeyRow | null>(null);
+const removeBusy = ref(false);
+
+function confirmRemove() {
+    const target = removing.value;
+    if (!target) return;
+
+    router.delete(route('passkey.destroy', target.id), {
+        preserveScroll: true,
+        onStart: () => (removeBusy.value = true),
+        onFinish: () => {
+            removeBusy.value = false;
+            removing.value = null;
+        },
+    });
+}
+
+function setOpen(open: boolean) {
+    if (!open) removing.value = null;
+}
 </script>
 
 <template>
-    <AppLayout :breadcrumbs="breadcrumbItems">
-        <Head title="Passkeys" />
+    <Head :title="COPY.title" />
 
+    <AppLayout :breadcrumbs="settingsCrumbs('/settings/passkeys')">
         <SettingsLayout>
-            <div class="space-y-6">
-                <HeadingSmall
-                    title="Passkeys"
-                    description="Melden Sie sich passwortlos und phishing-sicher mit einem Passkey an (Touch ID, Windows Hello, Sicherheitsschlüssel)."
-                />
-
-                <div v-if="!supported" class="rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-                    Dieser Browser unterstützt keine Passkeys.
-                </div>
-
-                <div v-else class="flex items-end gap-3">
-                    <div class="grid flex-1 gap-2">
-                        <Label for="passkey-name">Name</Label>
-                        <Input id="passkey-name" v-model="name" placeholder="z. B. MacBook Touch ID" autocomplete="off" @keyup.enter="addPasskey" />
-                        <InputError :message="error ?? undefined" />
-                    </div>
-                    <Button :disabled="registering" @click="addPasskey">
-                        <LoaderCircle v-if="registering" class="h-4 w-4 animate-spin" />
-                        Passkey hinzufügen
-                    </Button>
-                </div>
-
-                <div v-if="passkeys.length > 0" class="divide-y rounded-md border">
-                    <div v-for="passkey in passkeys" :key="passkey.id" class="flex items-center justify-between gap-4 p-4">
-                        <div class="min-w-0">
-                            <p class="truncate font-medium">{{ passkey.name }}</p>
-                            <p class="text-sm text-muted-foreground">
-                                <span v-if="passkey.authenticator">{{ passkey.authenticator }} · </span>
-                                <span v-if="passkey.last_used_at">zuletzt {{ passkey.last_used_at }}</span>
-                                <span v-else>hinzugefügt {{ passkey.created_at }}</span>
-                            </p>
+            <SettingsCard :title="COPY.card" :description="COPY.lead">
+                <SettingsRow v-if="supported" id="passkey-name" :label="COPY.add.label" :hint="COPY.add.hint" :error="error ?? undefined">
+                    <template #default="{ attrs }">
+                        <div class="flex min-w-0 flex-1 gap-2">
+                            <Input
+                                v-bind="attrs"
+                                v-model="name"
+                                :placeholder="COPY.add.placeholder"
+                                autocomplete="off"
+                                @update:model-value="clearResult"
+                                @keydown.enter.prevent="addPasskey"
+                            />
+                            <Button type="button" :loading="registering" @click="addPasskey">{{ COPY.add.button }}</Button>
                         </div>
-                        <Button variant="destructive" size="sm" @click="remove(passkey.id)">Entfernen</Button>
-                    </div>
+                    </template>
+                </SettingsRow>
+                <div v-else class="px-[18px] py-3">
+                    <Callout tone="warning">{{ COPY.unsupported }}</Callout>
                 </div>
 
-                <p v-else class="text-sm text-muted-foreground">Noch keine Passkeys hinterlegt.</p>
-            </div>
+                <div v-if="added" class="px-[18px] py-3">
+                    <Callout tone="success" role="status">{{ added }}</Callout>
+                </div>
+
+                <SettingsList v-if="passkeys.length > 0" :aria-label="COPY.card">
+                    <SettingsListItem v-for="p in passkeys" :key="p.id" :title="p.name">
+                        <template #meta>
+                            <template v-if="passkeyMeta(p).prefix">{{ passkeyMeta(p).prefix }} · </template>
+                            {{ passkeyMeta(p).word }}
+                            <RelativeTime v-if="passkeyMeta(p).iso" :datetime="passkeyMeta(p).iso as string" />
+                        </template>
+                        <template #actions>
+                            <Button type="button" variant="secondary" size="sm" @click="removing = p">{{ COPY.remove }}</Button>
+                        </template>
+                    </SettingsListItem>
+                </SettingsList>
+                <EmptyState v-else size="block" :title="COPY.empty" />
+            </SettingsCard>
+
+            <ConfirmDialog
+                :open="removing !== null"
+                tone="danger"
+                :title="COPY.removeDialog.title"
+                :subject="removing?.name"
+                :description="COPY.removeDialog.description"
+                :confirm-label="COPY.removeDialog.confirm"
+                :cancel-label="COPY.removeDialog.cancel"
+                :busy="removeBusy"
+                @update:open="setOpen"
+                @confirm="confirmRemove"
+            />
         </SettingsLayout>
     </AppLayout>
 </template>
