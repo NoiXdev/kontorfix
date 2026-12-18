@@ -1,13 +1,30 @@
 <script setup lang="ts">
-import DataTable from '@/components/kontorfix/DataTable.vue';
-import { Button } from '@/components/ui/button';
-import { SearchableSelect } from '@/components/ui/searchable-select';
+import LabelScope from '@/components/kontorfix/LabelScope.vue';
 import { useTableState, type ColumnDef } from '@/composables/useTableState';
-import { cn } from '@/lib/utils';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { COPY_LABELS_DE } from '@/lib/copyLabels';
 import { type BreadcrumbItem } from '@/types';
-import { Head, Link, router } from '@inertiajs/vue3';
-import { KeyRound, Plus, ShieldCheck, ShieldOff, Trash2 } from 'lucide-vue-next';
+import { Head, Link } from '@inertiajs/vue3';
+import {
+    Badge,
+    Button,
+    CopyButton,
+    DataTable,
+    FilterBar,
+    PageHeader,
+    ResultCount,
+    SearchField,
+    SelectField,
+    Switch,
+    type DataTableColumn,
+    type TableSort,
+} from '@noix-dev/brix-vue';
+import { KeyRound, Pencil, Plus, Trash2 } from 'lucide-vue-next';
+import { computed, ref } from 'vue';
+import { deleteLabel, editLabel, INDEX_COPY, providerCountLabel, ROTATE_LABEL, ROTATE_TITLE, shortRedirectUri, trustSwitchLabel } from './oidc';
+import DeleteProviderDialog from './partials/DeleteProviderDialog.vue';
+import RotateSecretDialog from './partials/RotateSecretDialog.vue';
+import TrustDialog from './partials/TrustDialog.vue';
 
 type Role = 'member' | 'maintainer' | 'admin';
 
@@ -22,34 +39,37 @@ interface ProviderRow {
     has_secret: boolean;
     default_role: Role | null;
     default_organization_id: string | null;
+    redirect_uri: string;
+    identities_count: number;
 }
 
 const props = defineProps<{
     providers: ProviderRow[];
 }>();
 
-const breadcrumbs: BreadcrumbItem[] = [{ title: 'OIDC-Provider', href: '/admin/oidc' }];
+const breadcrumbs: BreadcrumbItem[] = [{ title: INDEX_COPY.title, href: '/admin/oidc' }];
 
-// Derived from the existing `enabled` prop — labels for the two values that
-// boolean already takes, not a separate controller-supplied option list.
+// Derived from the existing `enabled` prop: labels for the two values that boolean takes.
 const activeOptions = [
-    { value: 'yes', label: 'Ja' },
-    { value: 'no', label: 'Nein' },
+    { value: 'yes', label: INDEX_COPY.activeYes },
+    { value: 'no', label: INDEX_COPY.activeNo },
 ];
 
 const columns: ColumnDef<ProviderRow>[] = [
-    { key: 'name', label: 'Name' },
-    { key: 'slug', label: 'Slug' },
-    { key: 'issuer', label: 'Issuer' },
-    { key: 'enabled', label: 'Aktiv', sortValue: (row) => (row.enabled ? 'Ja' : 'Nein') },
-    { key: 'allow_registration', label: 'Registrierung', sortValue: (row) => (row.allow_registration ? 'Erlaubt' : 'Gesperrt') },
+    { key: 'name', label: INDEX_COPY.columns.name },
+    { key: 'issuer', label: INDEX_COPY.columns.issuer },
+    { key: 'enabled', label: INDEX_COPY.columns.status, sortValue: (row) => (row.enabled ? INDEX_COPY.active : INDEX_COPY.off) },
+    {
+        key: 'allow_registration',
+        label: INDEX_COPY.columns.registration,
+        sortValue: (row) => (row.allow_registration ? INDEX_COPY.allowed : INDEX_COPY.blocked),
+    },
     {
         key: 'trusts_email_claim',
-        label: 'E-Mail-Vertrauen',
-        sortValue: (row) => (row.trusts_email_claim ? 'Vertrauenswürdig' : 'Nicht vertrauenswürdig'),
+        label: INDEX_COPY.columns.trust,
+        sortValue: (row) => (row.trusts_email_claim ? INDEX_COPY.trusted : INDEX_COPY.notTrusted),
     },
-    { key: 'has_secret', label: 'Secret', sortable: false },
-    { key: 'actions', label: 'Aktionen', sortable: false },
+    { key: 'redirect_uri', label: INDEX_COPY.columns.redirectUri, sortable: false },
 ];
 
 const table = useTableState<ProviderRow>({
@@ -59,151 +79,167 @@ const table = useTableState<ProviderRow>({
     defaultSort: { key: 'name', direction: 'asc' },
     filters: {
         active: {
-            label: 'Aktiv',
+            label: INDEX_COPY.activeFilter,
             options: activeOptions,
             match: (row, value) => (value === 'yes' ? row.enabled : !row.enabled),
         },
     },
 });
 
-function destroyProvider(id: string) {
-    router.delete(route('admin.oidc.destroy', id), {
-        onBefore: () => confirm('OIDC-Provider wirklich löschen?'),
-    });
-}
+// The actions cell is brix's own trailing column, so the head lists the data columns only.
+// Long cells wrap instead of widening the table: brix cells default to `whitespace-nowrap`.
+const WRAPPING = new Set(['name', 'issuer', 'redirect_uri']);
+const headColumns: DataTableColumn[] = columns.map((column) => ({
+    key: column.key,
+    label: column.label,
+    sortable: column.sortable !== false,
+    ...(WRAPPING.has(column.key) ? { cellClass: 'whitespace-normal [overflow-wrap:anywhere]' } : {}),
+}));
 
-function toggleTrust(provider: ProviderRow) {
-    const next = !provider.trusts_email_claim;
-    router.patch(
-        route('admin.oidc.trust', provider.id),
-        { trusts_email_claim: next },
-        {
-            preserveScroll: true,
-            onBefore: () =>
-                next ||
-                confirm(
-                    'Provider als nicht vertrauenswürdig für E-Mail-Zusicherungen markieren? Bestehende Konten werden dann nicht mehr automatisch über die E-Mail-Adresse verknüpft.',
-                ),
-        },
-    );
-}
+const sort = computed<TableSort>(() => (table.sortKey.value === null ? null : { column: table.sortKey.value, direction: table.sortDirection.value }));
 
-/**
- * Rotating a secret used to mean deleting the provider and recreating it, which cascades
- * away every linked SSO identity — a penalty applied to exactly the secret most in need of
- * rotating. This asks for the new value and sends it to the single-purpose route.
- */
-function rotateSecret(provider: ProviderRow) {
-    const secret = prompt(`Neues Client-Secret für „${provider.name}“:`);
-
-    if (secret === null || secret.trim() === '') {
-        return;
+function pressSort(next: TableSort) {
+    if (next !== null) {
+        table.toggleSort(next.column);
     }
-
-    router.patch(
-        route('admin.oidc.secret', provider.id),
-        { client_secret: secret },
-        { preserveScroll: true },
-    );
 }
 
-const badgeClasses = (on: boolean) =>
-    cn(
-        'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium',
-        on ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'border-border bg-muted text-muted-foreground',
-    );
+// brix's select cannot hold an empty value, so "all" stands for the cleared filter.
+const ALL = 'all';
+const activeChoices = [{ value: ALL, label: INDEX_COPY.activeAll }, ...activeOptions];
+const activeFilter = computed({
+    get: () => table.filterValues.active.value || ALL,
+    set: (value: string) => table.setFilter('active', value === ALL ? '' : value),
+});
+
+const countLabel = computed(() => providerCountLabel(table.matchCount.value, table.totalCount.value));
+const emptyText = computed(() => (table.hasActiveFilters.value ? INDEX_COPY.filteredEmpty : INDEX_COPY.empty));
+
+// --- Trust (V85). The switch stays on the server's value; it asks, and the dialog sends. ---
+const trustOpen = ref(false);
+const trustTarget = ref<{ id: string; name: string; issuer: string; next: boolean } | null>(null);
+
+function askTrust(row: ProviderRow) {
+    trustTarget.value = { id: row.id, name: row.name, issuer: row.issuer, next: !row.trusts_email_claim };
+    trustOpen.value = true;
+}
+
+// --- Rotate (V86) and delete (V75). Each target stays set while its dialog closes, so its words stay. ---
+const rotateOpen = ref(false);
+const rotateTarget = ref<{ id: string; name: string } | null>(null);
+
+function askRotate(row: ProviderRow) {
+    rotateTarget.value = { id: row.id, name: row.name };
+    rotateOpen.value = true;
+}
+
+const deleteOpen = ref(false);
+const deleteTarget = ref<{ id: string; name: string; slug: string; issuer: string; identities: number } | null>(null);
+
+function askDelete(row: ProviderRow) {
+    deleteTarget.value = { id: row.id, name: row.name, slug: row.slug, issuer: row.issuer, identities: row.identities_count };
+    deleteOpen.value = true;
+}
 </script>
 
 <template>
-    <Head title="OIDC-Provider" />
+    <Head :title="INDEX_COPY.title" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
-            <div class="flex items-center justify-between">
-                <h1 class="text-xl font-semibold">OIDC-Provider</h1>
-                <Button as-child>
-                    <Link :href="route('admin.oidc.create')">
-                        <Plus class="size-4" />
-                        Provider hinzufügen
-                    </Link>
-                </Button>
+            <PageHeader :title="INDEX_COPY.title" :description="INDEX_COPY.lead">
+                <template #actions>
+                    <Button as-child>
+                        <Link :href="route('admin.oidc.create')">
+                            <Plus class="size-4" />
+                            {{ INDEX_COPY.add }}
+                        </Link>
+                    </Button>
+                </template>
+            </PageHeader>
+
+            <div class="flex flex-col gap-3">
+                <FilterBar :label="INDEX_COPY.filterLabel">
+                    <template #search>
+                        <SearchField
+                            :model-value="table.search.value"
+                            :placeholder="INDEX_COPY.searchPlaceholder"
+                            :aria-label="INDEX_COPY.searchLabel"
+                            @update:model-value="(value) => table.setSearch(value ?? '')"
+                        />
+                    </template>
+                    <SelectField v-model="activeFilter" :options="activeChoices" :aria-label="INDEX_COPY.activeFilter" class="w-32" />
+                    <template #actions>
+                        <Button v-if="table.hasActiveFilters.value" variant="ghost" size="sm" @click="table.reset()">{{ INDEX_COPY.reset }}</Button>
+                    </template>
+                    <template #count>
+                        <ResultCount :shown="table.matchCount.value" :total="table.totalCount.value" :label="countLabel" />
+                    </template>
+                </FilterBar>
+
+                <DataTable
+                    :columns="headColumns"
+                    :rows="table.visibleRows.value"
+                    :row-key="(provider: ProviderRow) => provider.id"
+                    :row-label="(provider: ProviderRow) => provider.name"
+                    :sort="sort"
+                    sort-cycle="asc-desc"
+                    :column-menu="false"
+                    :empty-text="emptyText"
+                    :aria-label="INDEX_COPY.title"
+                    @update:sort="pressSort"
+                >
+                    <template #cell:name="{ row }">
+                        <span class="font-medium">{{ row.name }}</span>
+                        <br />
+                        <span class="font-mono text-xs text-muted-foreground">{{ row.slug }}</span>
+                    </template>
+                    <template #cell:issuer="{ row }">
+                        <span class="font-mono text-xs">{{ row.issuer }}</span>
+                    </template>
+                    <template #cell:enabled="{ row }">
+                        <Badge :tone="row.enabled ? 'success' : 'neutral'">{{ row.enabled ? INDEX_COPY.active : INDEX_COPY.off }}</Badge>
+                    </template>
+                    <template #cell:allow_registration="{ row }">
+                        <Badge :tone="row.allow_registration ? 'warning' : 'neutral'">{{
+                            row.allow_registration ? INDEX_COPY.allowed : INDEX_COPY.blocked
+                        }}</Badge>
+                    </template>
+                    <template #cell:trusts_email_claim="{ row }">
+                        <span class="inline-flex items-center gap-2">
+                            <Switch :model-value="row.trusts_email_claim" :aria-label="trustSwitchLabel(row.name)" @update:model-value="askTrust(row)" />
+                            <Badge :tone="row.trusts_email_claim ? 'warning' : 'neutral'">{{
+                                row.trusts_email_claim ? INDEX_COPY.trusted : INDEX_COPY.notTrusted
+                            }}</Badge>
+                        </span>
+                    </template>
+                    <template #cell:redirect_uri="{ row }">
+                        <LabelScope :labels="COPY_LABELS_DE">
+                            <span class="inline-flex items-start gap-1">
+                                <span class="font-mono text-xs">{{ shortRedirectUri(row.redirect_uri) }}</span>
+                                <CopyButton :value="row.redirect_uri" :label="INDEX_COPY.copy" labelled />
+                            </span>
+                        </LabelScope>
+                    </template>
+                    <template #actions="{ row }">
+                        <Button as-child variant="ghost" size="icon" :aria-label="editLabel(row.name)">
+                            <Link :href="route('admin.oidc.edit', row.id)">
+                                <Pencil class="size-4" />
+                            </Link>
+                        </Button>
+                        <Button variant="ghost" size="icon" :aria-label="ROTATE_LABEL" :title="ROTATE_TITLE" @click="askRotate(row)">
+                            <KeyRound class="size-4" />
+                        </Button>
+                        <Button variant="ghost" size="icon" :aria-label="deleteLabel(row.name)" @click="askDelete(row)">
+                            <Trash2 class="size-4 text-destructive" />
+                        </Button>
+                    </template>
+                </DataTable>
             </div>
-
-            <DataTable :columns="columns" :state="table" empty-message="Noch keine OIDC-Provider angelegt.">
-                <template #filters>
-                    <SearchableSelect
-                        :model-value="table.filterValues.active.value"
-                        :options="activeOptions"
-                        placeholder="Aktiv"
-                        class="w-32"
-                        @update:model-value="(v) => table.setFilter('active', String(v))"
-                    />
-                </template>
-
-                <template #default="{ rows }">
-                    <tr
-                        v-for="provider in rows"
-                        :key="provider.id"
-                        class="border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border"
-                    >
-                        <td class="px-4 py-3">{{ provider.name }}</td>
-                        <td class="px-4 py-3 font-mono text-xs">{{ provider.slug }}</td>
-                        <td class="px-4 py-3 font-mono text-xs">{{ provider.issuer }}</td>
-                        <td class="px-4 py-3">
-                            <span :class="badgeClasses(provider.enabled)">{{ provider.enabled ? 'Ja' : 'Nein' }}</span>
-                        </td>
-                        <td class="px-4 py-3">
-                            <span :class="badgeClasses(provider.allow_registration)">
-                                {{ provider.allow_registration ? 'Erlaubt' : 'Gesperrt' }}
-                            </span>
-                        </td>
-                        <td class="px-4 py-3">
-                            <div class="flex items-center gap-1.5">
-                                <span :class="badgeClasses(provider.trusts_email_claim)">
-                                    {{ provider.trusts_email_claim ? 'Vertrauenswürdig' : 'Nicht vertrauenswürdig' }}
-                                </span>
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    class="size-7"
-                                    @click="toggleTrust(provider)"
-                                    :aria-label="
-                                        provider.trusts_email_claim
-                                            ? 'Als nicht vertrauenswürdig für E-Mail-Zusicherungen markieren'
-                                            : 'Als vertrauenswürdig für E-Mail-Zusicherungen markieren'
-                                    "
-                                >
-                                    <ShieldOff v-if="provider.trusts_email_claim" class="size-4" />
-                                    <ShieldCheck v-else class="size-4 text-emerald-600 dark:text-emerald-400" />
-                                </Button>
-                            </div>
-                        </td>
-                        <td class="px-4 py-3">
-                            <span
-                                v-if="provider.has_secret"
-                                class="inline-flex items-center rounded-md border border-copper/30 bg-copper/15 px-2 py-0.5 text-xs font-medium text-copper-hi"
-                            >
-                                Gesetzt
-                            </span>
-                            <span v-else class="text-muted-foreground">—</span>
-                        </td>
-                        <td class="px-4 py-3">
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                @click="rotateSecret(provider)"
-                                aria-label="Client-Secret rotieren"
-                                title="Client-Secret rotieren — bestehende SSO-Verknüpfungen bleiben erhalten"
-                            >
-                                <KeyRound class="size-4" />
-                            </Button>
-                            <Button variant="ghost" size="icon" @click="destroyProvider(provider.id)" aria-label="Provider löschen">
-                                <Trash2 class="size-4 text-destructive" />
-                            </Button>
-                        </td>
-                    </tr>
-                </template>
-            </DataTable>
         </div>
+
+        <TrustDialog v-model:open="trustOpen" :target="trustTarget" />
+        <RotateSecretDialog v-model:open="rotateOpen" :target="rotateTarget" />
+        <DeleteProviderDialog v-model:open="deleteOpen" :target="deleteTarget" />
     </AppLayout>
 </template>
