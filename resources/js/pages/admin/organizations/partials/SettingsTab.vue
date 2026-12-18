@@ -44,6 +44,9 @@ const props = defineProps<{
 
 // The types start from the effective set: every allowed type checked stays `null` on the server,
 // so a save that only touches the name does not turn inheritance into a list.
+// Where the boxes started; a save sends the types only when they moved away from here.
+const initialTypes = ref([...props.registryTypes.effective]);
+
 const form = useForm<SettingsFormData>({
     name: props.organization.name,
     slug: props.organization.slug,
@@ -101,9 +104,12 @@ const saveState = computed(() => {
 const dialogOpen = ref(false);
 
 function send() {
-    form.transform(settingsPayload).put(route('admin.organizations.update', props.organization.id), {
+    form.transform((data) => settingsPayload(data, initialTypes.value)).put(route('admin.organizations.update', props.organization.id), {
         preserveScroll: true,
-        onSuccess: () => form.defaults(),
+        onSuccess: () => {
+            form.defaults();
+            initialTypes.value = [...form.enabled_registry_types];
+        },
         onFinish: () => {
             dialogOpen.value = false;
         },
@@ -208,7 +214,13 @@ function discard() {
 
         <section class="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
             <h2 class="text-sm font-semibold">{{ SETTINGS_COPY.sections.registryTypes }}</h2>
-            <RegistryTypesField v-model="form.enabled_registry_types" :global="props.registryTypes.global" :errors="typeErrors" />
+            <RegistryTypesField
+                v-model="form.enabled_registry_types"
+                :global="props.registryTypes.global"
+                :initial="initialTypes"
+                :overridden="props.registryTypes.overridden"
+                :errors="typeErrors"
+            />
         </section>
 
         <SaveBar :state="saveState" :error="SETTINGS_INVALID" @discard="discard" />

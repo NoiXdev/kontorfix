@@ -15,6 +15,7 @@ import {
     registryTypesState,
     SETTINGS_INVALID,
     settingsPayload,
+    shownTypesState,
     SLUG_DIALOG,
     SLUG_UNCHANGED_HINT,
     slugChange,
@@ -232,38 +233,62 @@ describe('Kunde page copy and rules (task 7)', () => {
     });
 
     describe('settingsPayload', () => {
-        it('carries every field, keeps null and carries the types', () => {
-            const payload = settingsPayload({
-                name: 'Kadenz GmbH',
-                slug: 'kadenz',
-                notification_cadence: 'daily',
-                portal_enabled: true,
-                oci_auto_create_repositories: null,
-                enabled_registry_types: ['composer', 'npm'],
-            });
+        const form = {
+            name: 'Kadenz GmbH',
+            slug: 'kadenz',
+            notification_cadence: 'daily',
+            portal_enabled: true,
+            oci_auto_create_repositories: null as boolean | null,
+            enabled_registry_types: ['composer', 'npm'],
+        };
 
-            expect(payload).toEqual({
+        it('carries every field and keeps null', () => {
+            const payload = settingsPayload(form, ['composer', 'npm']);
+
+            expect(payload).toMatchObject({
                 name: 'Kadenz GmbH',
                 slug: 'kadenz',
                 notification_cadence: 'daily',
                 portal_enabled: true,
                 oci_auto_create_repositories: null,
-                enabled_registry_types: ['composer', 'npm'],
             });
             expect(payload.oci_auto_create_repositories).toBeNull();
         });
 
         it('keeps an explicit false', () => {
-            expect(
-                settingsPayload({
-                    name: 'a',
-                    slug: 'a',
-                    notification_cadence: 'off',
-                    portal_enabled: false,
-                    oci_auto_create_repositories: false,
-                    enabled_registry_types: [],
-                }).oci_auto_create_repositories,
-            ).toBe(false);
+            expect(settingsPayload({ ...form, oci_auto_create_repositories: false }, ['composer', 'npm']).oci_auto_create_repositories).toBe(false);
+        });
+
+        it('leaves untouched types out, whatever the order', () => {
+            expect('enabled_registry_types' in settingsPayload(form, ['composer', 'npm'])).toBe(false);
+            expect('enabled_registry_types' in settingsPayload({ ...form, enabled_registry_types: ['npm', 'composer'] }, ['composer', 'npm'])).toBe(
+                false,
+            );
+        });
+
+        it('carries changed types, including none', () => {
+            expect(settingsPayload({ ...form, enabled_registry_types: ['npm'] }, ['composer', 'npm']).enabled_registry_types).toEqual(['npm']);
+            expect(settingsPayload({ ...form, enabled_registry_types: [] }, ['composer', 'npm']).enabled_registry_types).toEqual([]);
+        });
+
+        it('leaves the types out again once toggled back to the start', () => {
+            const changed = settingsPayload({ ...form, enabled_registry_types: ['npm'] }, ['composer', 'npm']);
+            const back = settingsPayload({ ...form, enabled_registry_types: ['npm', 'composer'] }, ['composer', 'npm']);
+
+            expect('enabled_registry_types' in changed).toBe(true);
+            expect('enabled_registry_types' in back).toBe(false);
+        });
+    });
+
+    describe('shownTypesState', () => {
+        it('trusts the server while untouched', () => {
+            expect(shownTypesState('inherits', false, true)).toBe('restricted');
+            expect(shownTypesState('inherits', false, false)).toBe('inherits');
+            expect(shownTypesState('none', false, true)).toBe('none');
+        });
+
+        it('reads the boxes once touched', () => {
+            expect(shownTypesState('inherits', true, true)).toBe('inherits');
         });
     });
 

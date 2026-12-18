@@ -7,7 +7,7 @@ import LizenzEditor, { type LicencePreview } from '@/pages/admin/packages/partia
 import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/vue3';
 import { Badge, Tabs } from '@noix-dev/brix-vue';
-import { Trash2 } from 'lucide-vue-next';
+import { ShieldCheck, Trash2 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import { HEADER_COPY, ORG_TABS, TAB_LABELS, type OrgTab } from './organizations';
 import OrganizationHeader from './partials/OrganizationHeader.vue';
@@ -426,7 +426,9 @@ function removeLicence(row: LicenceRow) {
                                             <td class="px-4 py-3">
                                                 <span class="flex items-center gap-2">
                                                     {{ user.name }}
-                                                    <Badge v-if="user.is_super_admin" tone="info">Super-Admin</Badge>
+                                                    <Badge v-if="user.is_super_admin" tone="info"
+                                                        ><ShieldCheck class="size-3" aria-hidden="true" />Super-Admin</Badge
+                                                    >
                                                 </span>
                                             </td>
                                             <td class="px-4 py-3">{{ user.email ?? '—' }}</td>

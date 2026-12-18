@@ -2,7 +2,7 @@
 import { useRegistryTypes } from '@/composables/useRegistryTypes';
 import { Badge, Callout, Checkbox } from '@noix-dev/brix-vue';
 import { computed } from 'vue';
-import { REGISTRY_TYPES_COPY, registryTypesState } from '../organizations';
+import { REGISTRY_TYPES_COPY, registryTypesState, shownTypesState } from '../organizations';
 
 /**
  * The registry types a customer offers, inside the instance's ceiling (V77). The state is read live
@@ -12,6 +12,9 @@ import { REGISTRY_TYPES_COPY, registryTypesState } from '../organizations';
 const props = defineProps<{
     modelValue: string[];
     global: string[];
+    /** The boxes at load; while they are unchanged the server's `overridden` names the state. */
+    initial: string[];
+    overridden: boolean;
     errors: string[];
 }>();
 
@@ -21,7 +24,8 @@ const emit = defineEmits<{
 
 const { label } = useRegistryTypes();
 
-const state = computed(() => registryTypesState(props.modelValue, props.global));
+const touched = computed(() => props.modelValue.length !== props.initial.length || !props.modelValue.every((type) => props.initial.includes(type)));
+const state = computed(() => shownTypesState(registryTypesState(props.modelValue, props.global), touched.value, props.overridden));
 const checkedCount = computed(() => props.global.filter((type) => props.modelValue.includes(type)).length);
 
 function toggle(type: string, on: boolean) {

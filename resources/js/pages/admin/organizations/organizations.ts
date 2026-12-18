@@ -260,16 +260,38 @@ export interface SettingsFormData {
     enabled_registry_types: string[];
 }
 
-/** Every field travels on each save; `null` stays `null` (inherit). */
-export function settingsPayload(form: SettingsFormData): SettingsFormData {
-    return {
+/** The checked set equals another, whatever the order. */
+function sameTypes(a: readonly string[], b: readonly string[]): boolean {
+    return a.length === b.length && a.every((type) => b.includes(type));
+}
+
+/**
+ * Every field travels on each save; `null` stays `null` (inherit). `enabled_registry_types` goes only
+ * when the boxes differ from where they started: absent means untouched on the server, so a save of
+ * the name cannot rewrite a stored restriction the instance ceiling has since narrowed.
+ */
+export function settingsPayload(
+    form: SettingsFormData,
+    initialTypes: readonly string[],
+): Omit<SettingsFormData, 'enabled_registry_types'> & { enabled_registry_types?: string[] } {
+    const payload = {
         name: form.name,
         slug: form.slug,
         notification_cadence: form.notification_cadence,
         portal_enabled: form.portal_enabled,
         oci_auto_create_repositories: form.oci_auto_create_repositories,
-        enabled_registry_types: [...form.enabled_registry_types],
     };
+
+    return sameTypes(form.enabled_registry_types, initialTypes) ? payload : { ...payload, enabled_registry_types: [...form.enabled_registry_types] };
+}
+
+/**
+ * The state the badge names. While the boxes are untouched the server's `overridden` decides what
+ * „all checked“ means (a stored list that the ceiling has outgrown looks like everything is on);
+ * once touched, the live reading applies.
+ */
+export function shownTypesState(live: RegistryTypesState, touched: boolean, overridden: boolean): RegistryTypesState {
+    return !touched && overridden && live === 'inherits' ? 'restricted' : live;
 }
 
 export type RegistryTypesState = 'inherits' | 'restricted' | 'none' | 'empty-ceiling';
