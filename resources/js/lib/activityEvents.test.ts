@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { eventClass, eventLabel, extraDescription } from './activityEvents';
+import { eventClass, eventLabel, eventTone, extraDescription } from './activityEvents';
 
 describe('eventLabel', () => {
     it('translates the three events Spatie writes', () => {
@@ -72,5 +72,21 @@ describe('extraDescription', () => {
     it('returns null rather than an empty string for an empty description', () => {
         expect(extraDescription('updated', '')).toBeNull();
         expect(extraDescription('updated', null)).toBeNull();
+    });
+});
+
+describe('eventTone', () => {
+    it('maps the events to brix tones', () => {
+        expect(eventTone('created')).toBe('success');
+        expect(eventTone('updated')).toBe('info');
+        expect(eventTone('deleted')).toBe('danger');
+        expect(eventTone('retention_applied')).toBe('danger');
+        expect(eventTone('storage_swept')).toBe('neutral');
+    });
+
+    it('treats unmapped and missing events as neutral', () => {
+        expect(eventTone('restored')).toBe('neutral');
+        expect(eventTone(null)).toBe('neutral');
+        expect(eventTone(undefined)).toBe('neutral');
     });
 });

@@ -1,3 +1,5 @@
+import type { StateTone } from '@noix-dev/brix-vue';
+
 /**
  * Presentation of a Spatie activity `event`.
  *
@@ -50,6 +52,24 @@ export function eventClass(event: string | null | undefined): string {
     }
 
     return EVENT_CLASSES[event] ?? DEFAULT_EVENT_CLASS;
+}
+
+const EVENT_TONES: Record<string, StateTone> = {
+    created: 'success',
+    updated: 'info',
+    deleted: 'danger',
+    // Danger like `deleted`: a retention run deletes tags. The sweep stays neutral.
+    retention_applied: 'danger',
+    storage_swept: 'neutral',
+};
+
+/** brix tone for an activity event. Unmapped and missing events are neutral. */
+export function eventTone(event: string | null | undefined): StateTone {
+    if (!event) {
+        return 'neutral';
+    }
+
+    return EVENT_TONES[event] ?? 'neutral';
 }
 
 /**

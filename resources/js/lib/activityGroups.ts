@@ -19,6 +19,10 @@ export interface ActivityEntry {
     changes: Record<string, unknown>;
     created_at: string | null;
     created_at_exact: string | null;
+    /** Link to the subject's admin page, set only where the controller asked for links. */
+    subject_url?: string | null;
+    /** Id of the causer, for the "filter by this user" link. */
+    causer_id?: string | null;
 }
 
 export interface ActivityGroup {
