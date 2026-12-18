@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { chipText, deleteUserDialog, INDEX_COPY, roleRefusal, rowActions, userCountLabel } from './users';
+import {
+    assignableOrgs,
+    chipText,
+    createPayload,
+    deleteUserDialog,
+    INDEX_COPY,
+    MEMBERSHIPS_COPY,
+    roleRefusal,
+    rowActions,
+    userCountLabel,
+} from './users';
 
 describe('roleRefusal', () => {
     it('says the server sentence, then the role that stayed', () => {
@@ -74,5 +84,46 @@ describe('labels', () => {
         expect(INDEX_COPY.removeChipLabel('Nordlicht Logistik', 'Jana Becker')).toBe('Nordlicht Logistik bei Jana Becker entfernen');
         expect(INDEX_COPY.rowRoleLabel('Anna Schmitt')).toBe('Rolle von Anna Schmitt');
         expect(INDEX_COPY.menuLabel('Anna Schmitt')).toBe('Aktionen für Anna Schmitt');
+    });
+});
+
+describe('assignableOrgs', () => {
+    const orgs = [
+        { id: 'a', name: 'A' },
+        { id: 'b', name: 'B' },
+        { id: 'c', name: 'C' },
+    ];
+
+    it('leaves out the saved home organization and the current memberships', () => {
+        expect(assignableOrgs(orgs, 'a', [{ id: 'b' }])).toEqual([{ id: 'c', name: 'C' }]);
+    });
+
+    it('offers everything to a user without a home organization', () => {
+        expect(assignableOrgs(orgs, null, [])).toEqual(orgs);
+    });
+
+    it('still offers an organization the form has picked as home but not saved', () => {
+        // The saved home is "a"; the form may already say "c", which stays assignable until saved.
+        expect(assignableOrgs(orgs, 'a', []).map((o) => o.id)).toEqual(['b', 'c']);
+    });
+});
+
+describe('createPayload', () => {
+    const data = { name: 'Anna', email: 'a@x.de', organization_id: 'o', role: 'member', is_super_admin: false, password: 'secret' };
+
+    it('drops the password when the user is invited', () => {
+        expect(createPayload(data, 'invite')).toEqual({ name: 'Anna', email: 'a@x.de', organization_id: 'o', role: 'member', is_super_admin: false });
+        expect('password' in createPayload(data, 'invite')).toBe(false);
+    });
+
+    it('keeps the password when it is set directly', () => {
+        expect(createPayload(data, 'password')).toEqual(data);
+    });
+});
+
+describe('membershipRoleLabel', () => {
+    it('names the organization the role is in', () => {
+        expect(MEMBERSHIPS_COPY.membershipRoleLabel('Kadenz GmbH')).toBe('Rolle bei Kadenz GmbH');
+        expect(MEMBERSHIPS_COPY.removeMembershipLabel('Kadenz GmbH')).toBe('Kadenz GmbH entfernen');
     });
 });

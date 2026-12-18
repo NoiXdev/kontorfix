@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Button, PageHeader } from '@noix-dev/brix-vue';
 import { provide } from 'vue';
 import Form from './Form.vue';
+import MembershipsCard from './partials/MembershipsCard.vue';
 import { userFormKey, type UserFormData } from './userForm';
+import { FORM_COPY } from './users';
 
 interface OrganizationOption {
     id: string;
@@ -33,15 +35,10 @@ const props = defineProps<{
     organizations: OrganizationOption[];
 }>();
 
+// The crumb names the person (V82).
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Nutzer', href: '/admin/users' },
-    { title: 'Bearbeiten', href: route('admin.users.edit', props.user.id) },
-];
-
-const roleOptions = [
-    { value: 'admin', label: 'Admin' },
-    { value: 'maintainer', label: 'Maintainer' },
-    { value: 'member', label: 'Member' },
+    { title: FORM_COPY.crumbs.users, href: '/admin/users' },
+    { title: props.user.name, href: route('admin.users.edit', props.user.id) },
 ];
 
 const form = useForm<UserFormData>({
@@ -60,30 +57,25 @@ function submit() {
 </script>
 
 <template>
-    <Head title="Nutzer bearbeiten" />
+    <Head :title="FORM_COPY.editTitle" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
             <div class="mx-auto flex w-full max-w-2xl flex-col gap-4">
-                <h1 class="text-xl font-semibold">Nutzer bearbeiten</h1>
+                <PageHeader :title="FORM_COPY.editTitle" />
 
-                <form class="space-y-4" @submit.prevent="submit">
-                    <Form
-                        :organizations="props.organizations"
-                        :role-options="roleOptions"
-                        mode="edit"
-                        :user-id="props.user.id"
-                        :memberships="props.user.memberships"
-                        :home-organization-id="props.user.organization_id"
-                    />
+                <form class="flex flex-col gap-4" @submit.prevent="submit">
+                    <Form :organizations="props.organizations" mode="edit" />
 
                     <div class="flex justify-end gap-2">
-                        <Button as-child variant="outline">
-                            <Link :href="route('admin.users.index')">Abbrechen</Link>
+                        <Button as-child variant="ghost">
+                            <Link :href="route('admin.users.index')">{{ FORM_COPY.cancel }}</Link>
                         </Button>
-                        <Button type="submit" :disabled="form.processing">Speichern</Button>
+                        <Button type="submit" :loading="form.processing">{{ FORM_COPY.save }}</Button>
                     </div>
                 </form>
+
+                <MembershipsCard :user="props.user" :organizations="props.organizations" />
             </div>
         </div>
     </AppLayout>

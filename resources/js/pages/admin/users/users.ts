@@ -94,3 +94,66 @@ export function rowActions(
         { label: menu.delete, danger: true, handler: handlers.remove },
     ];
 }
+
+/** The words of the create and edit form (V74, V82). */
+export const EMAIL_CONFIRM_HINT = 'Vor einer Änderung fragt die Konsole Ihr Passwort ab.';
+
+export const FORM_COPY = {
+    createTitle: 'Nutzer anlegen',
+    editTitle: 'Nutzer bearbeiten',
+    crumbs: { users: 'Nutzer', create: 'Anlegen' },
+    name: 'Name',
+    namePlaceholder: 'Vor- und Nachname',
+    email: 'E-Mail',
+    emailPlaceholder: 'name@kunde.de',
+    emailHint: EMAIL_CONFIRM_HINT,
+    organizationCreate: 'Organisation',
+    organizationEdit: 'Heim-Organisation',
+    organizationPlaceholder: 'Bitte wählen',
+    role: 'Rolle',
+    roleHint: 'Rolle innerhalb der Heim-Organisation.',
+    superAdmin: 'Super-Admin',
+    superAdminHint: 'Voller Zugriff auf alle Organisationen und die Instanz-Verwaltung.',
+    access: 'Zugang',
+    invite: 'Einladung per E-Mail senden',
+    // Moved unchanged from the old form.
+    inviteHint: 'Der Nutzer bekommt eine E-Mail mit einem Link, um sein Passwort selbst zu setzen.',
+    setPassword: 'Passwort direkt setzen',
+    password: 'Passwort',
+    cancel: 'Abbrechen',
+    create: 'Anlegen',
+    save: 'Speichern',
+} as const;
+
+/** The memberships card under the edit form (V80, V81, V82): its changes apply at once. */
+export const MEMBERSHIPS_COPY = {
+    title: 'Weitere Organisationen',
+    lead: 'Zusätzlicher Zugriff mit eigener Rolle je Organisation. Änderungen hier gelten sofort, ohne „Speichern“.',
+    columns: { organization: 'Organisation', role: 'Rolle' },
+    organization: 'Organisation',
+    role: 'Rolle',
+    organizationPlaceholder: 'Organisation hinzufügen …',
+    add: 'Hinzufügen',
+    empty: 'Keine weiteren.',
+    membershipRoleLabel: (organization: string): string => `Rolle bei ${organization}`,
+    removeMembershipLabel: (organization: string): string => `${organization} entfernen`,
+} as const;
+
+/** The organizations a user can still be added to: not the saved home organization, not one already held. */
+export function assignableOrgs<T extends { id: string }>(orgs: T[], homeOrgId: string | null, memberships: { id: string }[]): T[] {
+    const taken = new Set<string | null>([homeOrgId, ...memberships.map((m) => m.id)]);
+
+    return orgs.filter((org) => !taken.has(org.id));
+}
+
+/** What „Anlegen“ posts: an invited user has no password. */
+export function createPayload<T extends { password?: string }>(data: T, accessMode: 'invite' | 'password'): T | Omit<T, 'password'> {
+    if (accessMode === 'invite') {
+        const rest = { ...data };
+        delete rest.password;
+
+        return rest;
+    }
+
+    return data;
+}

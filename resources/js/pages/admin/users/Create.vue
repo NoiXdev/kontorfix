@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Button, PageHeader } from '@noix-dev/brix-vue';
 import { provide, ref } from 'vue';
 import Form from './Form.vue';
 import { userFormKey, type UserFormData } from './userForm';
+import { createPayload, FORM_COPY } from './users';
 
 interface OrganizationOption {
     id: string;
@@ -17,14 +18,8 @@ const props = defineProps<{
 }>();
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Nutzer', href: '/admin/users' },
-    { title: 'Anlegen', href: route('admin.users.create') },
-];
-
-const roleOptions = [
-    { value: 'admin', label: 'Admin' },
-    { value: 'maintainer', label: 'Maintainer' },
-    { value: 'member', label: 'Member' },
+    { title: FORM_COPY.crumbs.users, href: '/admin/users' },
+    { title: FORM_COPY.crumbs.create, href: route('admin.users.create') },
 ];
 
 const form = useForm<UserFormData>({
@@ -41,33 +36,26 @@ provide(userFormKey, form);
 const accessMode = ref<'invite' | 'password'>('invite');
 
 function submit() {
-    form.transform((data) => {
-        if (accessMode.value === 'invite') {
-            const payload = { ...data };
-            delete (payload as Partial<typeof data>).password;
-            return payload;
-        }
-        return data;
-    }).post(route('admin.users.store'));
+    form.transform((data) => createPayload(data, accessMode.value)).post(route('admin.users.store'));
 }
 </script>
 
 <template>
-    <Head title="Nutzer anlegen" />
+    <Head :title="FORM_COPY.createTitle" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
             <div class="mx-auto flex w-full max-w-2xl flex-col gap-4">
-                <h1 class="text-xl font-semibold">Nutzer anlegen</h1>
+                <PageHeader :title="FORM_COPY.createTitle" />
 
-                <form class="space-y-4" @submit.prevent="submit">
-                    <Form :organizations="props.organizations" :role-options="roleOptions" mode="create" v-model:access-mode="accessMode" />
+                <form class="flex flex-col gap-4" @submit.prevent="submit">
+                    <Form :organizations="props.organizations" mode="create" v-model:access-mode="accessMode" />
 
                     <div class="flex justify-end gap-2">
-                        <Button as-child variant="outline">
-                            <Link :href="route('admin.users.index')">Abbrechen</Link>
+                        <Button as-child variant="ghost">
+                            <Link :href="route('admin.users.index')">{{ FORM_COPY.cancel }}</Link>
                         </Button>
-                        <Button type="submit" :disabled="form.processing">Anlegen</Button>
+                        <Button type="submit" :loading="form.processing">{{ FORM_COPY.create }}</Button>
                     </div>
                 </form>
             </div>
