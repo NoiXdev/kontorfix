@@ -1,111 +1,147 @@
 <script setup lang="ts">
-import { TransitionRoot } from '@headlessui/vue';
-import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
-
-import DeleteUser from '@/components/DeleteUser.vue';
-import HeadingSmall from '@/components/HeadingSmall.vue';
-import InputError from '@/components/InputError.vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
-import { type BreadcrumbItem, type SharedData, type User } from '@/types';
+import { settingsCrumbs } from '@/lib/settingsNav';
+import { saveBarClass } from '@/pages/admin/saveBar';
+import { type SharedData, type User } from '@/types';
+import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
+import { Badge, Button, Callout, Input, SaveBar, SettingsCard, SettingsRow } from '@noix-dev/brix-vue';
+import { computed, ref } from 'vue';
+import { DELETE_COPY, emailChanged, PROFILE_COPY as COPY, proofPayload } from './account';
+import PasswordProofDialog from './partials/PasswordProofDialog.vue';
 
-interface Props {
+defineProps<{
     mustVerifyEmail: boolean;
     status?: string;
     className?: string;
-}
-
-defineProps<Props>();
-
-const breadcrumbs: BreadcrumbItem[] = [
-    {
-        title: 'Profile settings',
-        href: '/settings/profile',
-    },
-];
+}>();
 
 const page = usePage<SharedData>();
-const user = page.props.auth.user as User;
+const user = computed(() => page.props.auth.user as User);
 
 const form = useForm({
-    name: user.name,
-    email: user.email,
+    name: user.value.name,
+    email: user.value.email,
 });
 
-const submit = () => {
+// The address of the last load or save: the gate callout measures against it.
+const initialEmail = ref(user.value.email);
+const gated = computed(() => emailChanged(initialEmail.value, form.email));
+
+const saveState = computed(() => {
+    if (form.processing) {
+        return 'saving';
+    }
+    if (Object.keys(form.errors).length > 0) {
+        return 'error';
+    }
+    if (form.isDirty) {
+        return 'dirty';
+    }
+    return form.recentlySuccessful ? 'saved' : 'clean';
+});
+
+function submit() {
     form.patch(route('profile.update'), {
         preserveScroll: true,
+        onSuccess: () => {
+            form.defaults();
+            initialEmail.value = form.email;
+        },
     });
-};
+}
+
+function discard() {
+    form.reset();
+    form.clearErrors();
+}
+
+// Account delete. The dialog stays open on an error; the password is emptied after every try.
+const deleteOpen = ref(false);
+const deleteForm = useForm({ password: '' });
+
+// The last-super-admin refusal arrives under `user`, a key the form's own fields do not name.
+const deleteErrors = computed(() => deleteForm.errors as Record<string, string | undefined>);
+
+function openDelete() {
+    deleteForm.clearErrors();
+    deleteOpen.value = true;
+}
+
+function setDeleteOpen(open: boolean) {
+    deleteOpen.value = open;
+    if (!open) {
+        deleteForm.reset();
+        deleteForm.clearErrors();
+    }
+}
+
+function destroy() {
+    deleteForm.transform((data) => proofPayload(data.password)).delete(route('profile.destroy'), {
+        preserveScroll: true,
+        onFinish: () => deleteForm.reset('password'),
+    });
+}
 </script>
 
 <template>
-    <AppLayout :breadcrumbs="breadcrumbs">
-        <Head title="Profile settings" />
+    <Head :title="COPY.title" />
 
+    <AppLayout :breadcrumbs="settingsCrumbs('/settings/profile')">
         <SettingsLayout>
-            <div class="flex flex-col space-y-6">
-                <HeadingSmall title="Profile information" description="Update your name and email address" />
+            <Callout v-if="status === 'verification-link-sent'" tone="info" :title="COPY.sent.title" role="status">{{ COPY.sent.body }}</Callout>
+            <Callout v-else-if="mustVerifyEmail && !user.email_verified_at" tone="warning" :title="COPY.unverified">
+                <template #actions>
+                    <Button as-child variant="outline" size="sm">
+                        <Link :href="route('verification.send')" method="post" as="button">{{ COPY.resend }}</Link>
+                    </Button>
+                </template>
+            </Callout>
 
-                <form @submit.prevent="submit" class="space-y-6">
-                    <div class="grid gap-2">
-                        <Label for="name">Name</Label>
-                        <Input id="name" class="mt-1 block w-full" v-model="form.name" required autocomplete="name" placeholder="Full name" />
-                        <InputError class="mt-2" :message="form.errors.name" />
-                    </div>
+            <form class="flex flex-col gap-4" @submit.prevent="submit">
+                <SettingsCard :title="COPY.card" :description="COPY.lead">
+                    <template #badge>
+                        <Badge v-if="form.isDirty" tone="info">{{ COPY.changed }}</Badge>
+                    </template>
+                    <SettingsRow :label="COPY.name" :error="form.errors.name">
+                        <template #default="{ attrs }">
+                            <Input v-bind="attrs" v-model="form.name" required autocomplete="name" />
+                        </template>
+                    </SettingsRow>
+                    <SettingsRow :label="COPY.email" :hint="COPY.emailHint" :error="form.errors.email">
+                        <template #default="{ attrs }">
+                            <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+                                <Input v-bind="attrs" v-model="form.email" type="email" required autocomplete="username" />
+                                <p class="text-xs text-muted-foreground">{{ COPY.emailNote }}</p>
+                            </div>
+                        </template>
+                    </SettingsRow>
+                </SettingsCard>
 
-                    <div class="grid gap-2">
-                        <Label for="email">Email address</Label>
-                        <Input
-                            id="email"
-                            type="email"
-                            class="mt-1 block w-full"
-                            v-model="form.email"
-                            required
-                            autocomplete="username"
-                            placeholder="Email address"
-                        />
-                        <InputError class="mt-2" :message="form.errors.email" />
-                    </div>
+                <Callout v-if="gated" tone="info" :title="COPY.gate.title">{{ COPY.gate.body }}</Callout>
 
-                    <div v-if="mustVerifyEmail && !user.email_verified_at">
-                        <p class="mt-2 text-sm text-neutral-800">
-                            Your email address is unverified.
-                            <Link
-                                :href="route('verification.send')"
-                                method="post"
-                                as="button"
-                                class="rounded-md text-sm text-neutral-600 underline hover:text-neutral-900 focus:ring-2 focus:ring-offset-2 focus:outline-hidden"
-                            >
-                                Click here to re-send the verification email.
-                            </Link>
-                        </p>
+                <SaveBar :state="saveState" :class="saveBarClass(saveState)" :error="COPY.invalid" @discard="discard" />
+            </form>
 
-                        <div v-if="status === 'verification-link-sent'" class="mt-2 text-sm font-medium text-green-600">
-                            A new verification link has been sent to your email address.
-                        </div>
-                    </div>
+            <SettingsCard class="border-destructive" :title="DELETE_COPY.card" :description="DELETE_COPY.lead">
+                <SettingsRow :label="DELETE_COPY.row" :hint="DELETE_COPY.rowHint" align="end">
+                    <Button type="button" variant="destructive" @click="openDelete">{{ DELETE_COPY.open }}</Button>
+                </SettingsRow>
+            </SettingsCard>
 
-                    <div class="flex items-center gap-4">
-                        <Button :disabled="form.processing">Save</Button>
-
-                        <TransitionRoot
-                            :show="form.recentlySuccessful"
-                            enter="transition ease-in-out"
-                            enter-from="opacity-0"
-                            leave="transition ease-in-out"
-                            leave-to="opacity-0"
-                        >
-                            <p class="text-sm text-neutral-600">Saved.</p>
-                        </TransitionRoot>
-                    </div>
-                </form>
-            </div>
-
-            <DeleteUser />
+            <PasswordProofDialog
+                v-model:password="deleteForm.password"
+                :open="deleteOpen"
+                :title="DELETE_COPY.title"
+                :description="DELETE_COPY.description"
+                :confirm-label="DELETE_COPY.confirm"
+                :busy="deleteForm.processing"
+                :error="deleteForm.errors.password"
+                :refusal="deleteErrors.user"
+                :refusal-title="DELETE_COPY.refused"
+                @update:open="setDeleteOpen"
+                @submit="destroy"
+            />
         </SettingsLayout>
     </AppLayout>
 </template>
