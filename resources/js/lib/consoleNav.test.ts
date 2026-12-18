@@ -36,7 +36,7 @@ describe('consoleNav', () => {
         expect(labelsIn(nav, 'Übersicht')).toEqual(['Dashboard', 'Status']);
         expect(labelsIn(nav, 'Zugriff')).toEqual(['Tokens', 'Git-Tokens', 'Mirror-Quellen', 'Webhooks', 'Benachrichtigungen']);
         expect(navCurrent(nav, '/admin/notification-recipients/create')).toBe('/admin/notification-recipients');
-        expect(childLabels(nav, 'System', 'System')).toEqual(['Allgemein', 'E-Mail', 'Storage']);
+        expect(childLabels(nav, 'System', 'System')).toEqual(['Allgemein', 'E-Mail', 'Speicher']);
     });
 
     it('gives every row a destination, since a group row links nowhere in brix', () => {

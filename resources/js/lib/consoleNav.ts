@@ -95,7 +95,7 @@ export function consoleNav(can: Can, portalHome: string): NavNode[] {
                 {
                     label: 'System',
                     icon: SettingsIcon,
-                    // E-Mail and Storage live in here as a sub-menu: both are instance-wide
+                    // E-Mail and Speicher live in here as a sub-menu: both are instance-wide
                     // settings pages one step below "System" in the console's own hierarchy,
                     // and flattening them alongside it crowded the section for what is, day
                     // to day, rarely touched configuration.
@@ -104,7 +104,7 @@ export function consoleNav(can: Can, portalHome: string): NavNode[] {
                     children: [
                         { label: 'Allgemein', to: '/admin/system', icon: SettingsIcon },
                         { label: 'E-Mail', to: '/admin/mail', icon: MailIcon },
-                        { label: 'Storage', to: '/admin/storage', icon: Database },
+                        { label: 'Speicher', to: '/admin/storage', icon: Database },
                     ],
                 },
                 { label: 'Speicherbereinigung', to: '/admin/oci/sweeper', icon: Recycle },
