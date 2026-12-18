@@ -28,7 +28,7 @@ if (typeof window !== 'undefined') {
 
         const props = event.detail.page.props as { portal?: object | null; flash?: { success?: string | null } };
 
-        show(deliverVisit(delivered, { portal: props.portal, flash: props.flash }, hostAudience));
+        show(deliverVisit(delivered, { portal: props.portal, url: event.detail.page.url, flash: props.flash }, hostAudience));
     });
 }
 </script>
@@ -40,7 +40,7 @@ import { ToastHost } from '@noix-dev/brix-vue';
 import { onBeforeUnmount, onMounted, toRaw } from 'vue';
 
 // The shells' toasts: brix's host, plus the first paint's flash. The console shell mounts it on
-// every page, the customer shell only where `portal` is non-null.
+// every page, the customer shell only where `portal` is non-null or on a settings page.
 const props = defineProps<{ audience: ToastAudience }>();
 const page = usePage<SharedData>();
 
@@ -72,7 +72,11 @@ onMounted(() => {
 
     const flash = page.props.flash;
 
-    show(deliverVisit(delivered, { portal: page.props.portal, flash: flash === undefined ? undefined : toRaw(flash) }, props.audience));
+    show(deliverVisit(
+            delivered,
+            { portal: page.props.portal, url: page.url, flash: flash === undefined ? undefined : toRaw(flash) },
+            props.audience,
+        ));
 });
 </script>
 

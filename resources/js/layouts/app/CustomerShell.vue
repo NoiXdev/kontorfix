@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import CustomerHeader from '@/components/kontorfix/CustomerHeader.vue';
 import ShellToasts from '@/components/kontorfix/ShellToasts.vue';
+import { isSettingsPath } from '@/lib/shellToasts';
 import type { BreadcrumbItemType, SharedData } from '@/types';
 import { usePage } from '@inertiajs/vue3';
 import { FrameCentred } from '@noix-dev/brix-vue';
@@ -14,6 +15,8 @@ withDefaults(defineProps<{ breadcrumbs?: BreadcrumbItemType[] }>(), {
 
 const page = usePage<SharedData>();
 const portal = computed(() => page.props.portal ?? null);
+// The settings pages have no portal but still toast their flash.
+const toasts = computed(() => portal.value !== null || isSettingsPath(page.url));
 </script>
 
 <template>
@@ -32,6 +35,6 @@ const portal = computed(() => page.props.portal ?? null);
         <main>
             <slot />
         </main>
-        <ShellToasts v-if="portal" audience="portal" />
+        <ShellToasts v-if="toasts" audience="portal" />
     </FrameCentred>
 </template>

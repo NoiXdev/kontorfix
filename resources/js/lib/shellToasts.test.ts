@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deliverFlash, deliverVisit, mayDeliverFirstLoad } from './shellToasts';
+import { deliverFlash, deliverVisit, isSettingsPath, mayDeliverFirstLoad } from './shellToasts';
 
 describe('deliverFlash', () => {
     it('toasts a flash it has not delivered yet', () => {
@@ -67,6 +67,32 @@ describe('deliverVisit', () => {
         const first = deliverVisit(null, { flash }, 'console');
 
         expect(deliverVisit(first.delivered, { flash }, 'console').message).toBeNull();
+    });
+});
+
+describe('settings pages for the portal audience', () => {
+    it('delivers on a settings page without a portal', () => {
+        const flash = { success: 'Profil gespeichert.' };
+
+        expect(deliverVisit(null, { portal: null, url: '/settings/profile?x=1', flash }, 'portal').message).toBe('Profil gespeichert.');
+    });
+
+    it('delivers nothing on other pages without a portal', () => {
+        const flash = { success: 'Gespeichert.' };
+
+        expect(deliverVisit(null, { portal: null, url: '/dashboard', flash }, 'portal').message).toBeNull();
+        expect(deliverVisit(null, { portal: null, url: '/settingsfoo', flash }, 'portal').message).toBeNull();
+    });
+
+    it('recognises the settings path by its path part only', () => {
+        expect(isSettingsPath('/settings')).toBe(true);
+        expect(isSettingsPath('/settings/')).toBe(true);
+        expect(isSettingsPath('/settings?a=1')).toBe(true);
+        expect(isSettingsPath('/settings#top')).toBe(true);
+        expect(isSettingsPath('/settings/tokens')).toBe(true);
+        expect(isSettingsPath('/settingsfoo')).toBe(false);
+        expect(isSettingsPath('/x?next=/settings/profile')).toBe(false);
+        expect(isSettingsPath('')).toBe(false);
     });
 });
 

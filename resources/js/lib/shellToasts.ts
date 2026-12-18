@@ -38,18 +38,32 @@ export function deliverFlash(delivered: object | null, flash: FlashLike | null |
     return { delivered: flash, message: typeof text === 'string' && text !== '' ? text : null };
 }
 
-/** Which shell hosts the toasts: the console shows them on every page, the portal only on a portal page. */
+/** Which shell hosts the toasts: the console shows them on every page, the portal only on a portal or settings page. */
 export type ToastAudience = 'console' | 'portal';
 
 /** The page props a visit response carries, as far as the toast needs them. */
 export interface ShellPageLike {
     portal?: object | null;
+    /** The visit's URL (path, query, fragment), to tell a settings page from another one. */
+    url?: string;
     flash?: FlashLike | null;
 }
 
-/** A visit response: the console toasts on every page, the portal only where a portal is addressed. */
+/** Whether the URL's path part (before `?` and `#`) is `/settings` or lies below it. */
+export function isSettingsPath(url: string): boolean {
+    const path = url.split(/[?#]/, 1)[0];
+
+    return path === '/settings' || path.startsWith('/settings/');
+}
+
+/**
+ * A visit response: the console toasts on every page, the portal only where a portal is addressed
+ * or on a settings page, which the customer shell hosts without one.
+ */
 export function deliverVisit(delivered: object | null, props: ShellPageLike, audience: ToastAudience): FlashDelivery {
-    if (audience === 'portal' && (props.portal === null || props.portal === undefined)) {
+    const noPortal = props.portal === null || props.portal === undefined;
+
+    if (audience === 'portal' && noPortal && !isSettingsPath(props.url ?? '')) {
         return { delivered, message: null };
     }
 
