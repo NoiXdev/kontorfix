@@ -83,3 +83,9 @@ describe('passkeyMeta', () => {
         });
     });
 });
+
+describe('PASSKEY_COPY.removeDialog', () => {
+    it('has a failure sentence for the remove dialog', () => {
+        expect(PASSKEY_COPY.removeDialog.failed).toBe('Der Passkey konnte nicht entfernt werden.');
+    });
+});

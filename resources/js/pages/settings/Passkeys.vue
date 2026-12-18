@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useConfirmVisit } from '@/composables/useConfirmVisit';
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { passkeysSupported, registerPasskey } from '@/lib/passkeys';
@@ -51,29 +52,31 @@ async function addPasskey() {
 // `removing` keeps the last name while the close animation runs; `removeOpen` is what opens the dialog.
 const removing = ref<PasskeyRow | null>(null);
 const removeOpen = ref(false);
-const removeBusy = ref(false);
+const {
+    busy: removeBusy,
+    error: removeError,
+    guardOpen,
+    submit,
+} = useConfirmVisit({
+    failed: COPY.removeDialog.failed,
+    onSuccess: () => (removeOpen.value = false),
+});
 
 function confirmRemove() {
     const target = removing.value;
     if (!target) return;
 
-    router.delete(route('passkey.destroy', target.id), {
-        preserveScroll: true,
-        onStart: () => (removeBusy.value = true),
-        onFinish: () => {
-            removeBusy.value = false;
-            removeOpen.value = false;
-        },
-    });
+    submit((callbacks) => router.delete(route('passkey.destroy', target.id), callbacks));
 }
 
 function openRemove(p: PasskeyRow) {
     removing.value = p;
+    removeError.value = null;
     removeOpen.value = true;
 }
 
 function setOpen(open: boolean) {
-    if (!open) removeOpen.value = false;
+    guardOpen(open, (value) => (removeOpen.value = value));
 }
 </script>
 
@@ -131,6 +134,7 @@ function setOpen(open: boolean) {
                 :confirm-label="COPY.removeDialog.confirm"
                 :cancel-label="COPY.removeDialog.cancel"
                 :busy="removeBusy"
+                :error="removeError"
                 @update:open="setOpen"
                 @confirm="confirmRemove"
             />

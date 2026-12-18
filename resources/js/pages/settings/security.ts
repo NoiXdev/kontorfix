@@ -106,6 +106,7 @@ export const PASSKEY_COPY = {
         description: 'Mit diesem Passkey können Sie sich danach nicht mehr anmelden.',
         confirm: 'Entfernen',
         cancel: 'Abbrechen',
+        failed: 'Der Passkey konnte nicht entfernt werden.',
     },
 };
 
