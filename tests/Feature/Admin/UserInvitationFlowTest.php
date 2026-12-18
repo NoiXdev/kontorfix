@@ -4,6 +4,7 @@ use App\Enums\UserRole;
 use App\Models\Organization;
 use App\Models\User;
 use App\Notifications\UserInvitation;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 
@@ -57,4 +58,28 @@ it('clears the open invitation when the password is set', function () {
     ])->assertSessionHasNoErrors();
 
     expect($user->fresh()->invitation_sent_at)->toBeNull();
+});
+
+it('clears the open invitation when the user signs in with their password', function () {
+    $user = User::factory()->for(Organization::factory())->create([
+        'email' => 'aktiv@kunde.test', 'invitation_sent_at' => now()->subDay(),
+    ]);
+
+    $this->post('/login', ['email' => 'aktiv@kunde.test', 'password' => 'password'])->assertRedirect();
+
+    $this->assertAuthenticatedAs($user);
+    expect($user->fresh()->invitation_sent_at)->toBeNull();
+});
+
+it('does not write the user when a sign-in finds no open invitation', function () {
+    $user = User::factory()->for(Organization::factory())->create(['invitation_sent_at' => null]);
+
+    $saves = 0;
+    User::saving(function () use (&$saves) {
+        $saves++;
+    });
+
+    event(new Login('web', $user, false));
+
+    expect($saves)->toBe(0);
 });

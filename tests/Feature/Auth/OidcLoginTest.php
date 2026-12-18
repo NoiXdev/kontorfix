@@ -112,3 +112,15 @@ it('does not require the totp step even if the user has 2fa', function () {
     $this->get('/auth/oidc/authentik/callback?code=c&state=state-1')->assertRedirect(route('dashboard', absolute: false));
     $this->assertAuthenticatedAs($user);
 });
+
+it('clears an open invitation when the user signs in via SSO', function () {
+    $user = User::factory()->create(['email' => 'sso@idp.test', 'invitation_sent_at' => now()->subDay()]);
+    $this->provider->identities()->create(['user_id' => $user->id, 'subject' => 'sub-1']);
+    fakeIdp($this->provider);
+    primeSession($this, $this->provider);
+
+    $this->get('/auth/oidc/authentik/callback?code=c&state=state-1')->assertRedirect(route('dashboard', absolute: false));
+
+    $this->assertAuthenticatedAs($user);
+    expect($user->fresh()->invitation_sent_at)->toBeNull();
+});

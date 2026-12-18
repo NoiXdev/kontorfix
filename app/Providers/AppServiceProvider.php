@@ -22,6 +22,7 @@ use App\Services\Upstream\SystemHostResolver;
 use Dedoc\Scramble\Scramble;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Lockout;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\CommandStarting;
@@ -119,8 +120,9 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(Failed::class, [LogAuthenticationEvent::class, 'onFailed']);
         Event::listen(Lockout::class, [LogAuthenticationEvent::class, 'onLockout']);
 
-        // Setting a password ends an open invitation (users.invitation_sent_at).
+        // Setting a password or signing in ends an open invitation (users.invitation_sent_at).
         Event::listen(PasswordReset::class, [ClearOpenInvitation::class, 'handle']);
+        Event::listen(Login::class, [ClearOpenInvitation::class, 'handle']);
 
         // The Pusher protocol authorizes private channels inside the websocket server,
         // against the app secret — routes/channels.php never sees a raw wss:// client.
