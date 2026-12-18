@@ -303,6 +303,8 @@ Route::middleware(['auth', 'super'])->prefix('admin')->name('admin.')->group(fun
     // robot is a standalone, long-lived bearer token with the robot's full reach.
     Route::post('robots/{user}/keys', [Admin\RobotController::class, 'issueKey'])
         ->middleware('password.confirm')->name('robots.keys.store');
+    // No password gate: revoking narrows access, like `settings/api-keys` destroy.
+    Route::delete('robots/{user}/keys/{apiKey}', [Admin\RobotController::class, 'revokeKey'])->name('robots.keys.destroy');
     Route::delete('robots/{user}', [Admin\RobotController::class, 'destroy'])->name('robots.destroy');
 });
 

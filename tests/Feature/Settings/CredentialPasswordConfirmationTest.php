@@ -97,3 +97,23 @@ it('lets a user with a freshly confirmed password mint a registry token', functi
 
     expect(RegistryToken::where('user_id', $this->user->id)->count())->toBe(1);
 });
+
+it('returns to the open key dialog after the password check', function () {
+    $super = User::factory()->create([
+        'organization_id' => $this->organization->id,
+        'role' => UserRole::Admin,
+        'is_super_admin' => true,
+        'password' => 'secret-pass-123',
+    ]);
+    $robot = User::factory()->robot()->create(['organization_id' => $this->organization->id]);
+
+    $this->actingAs($super)
+        ->withHeader('Referer', url("/admin/robots?key={$robot->id}"))
+        ->post("/admin/robots/{$robot->id}/keys", ['name' => 'k', 'permission' => 'read'])
+        ->assertRedirect(route('password.confirm'));
+
+    expect(ApiKey::count())->toBe(0);
+
+    $this->post('/confirm-password', ['password' => 'secret-pass-123'])
+        ->assertRedirect(url("/admin/robots?key={$robot->id}"));
+});

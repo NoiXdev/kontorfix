@@ -101,6 +101,7 @@ export interface SharedData {
         success?: string | null;
         plainTextToken?: string | null;
         plainApiKey?: string | null;
+        apiKeyIssued?: { owner: string; expires_at: string | null } | null;
         incomingWebhookSecret?: string | null;
         incomingWebhookUrl?: string | null;
     };

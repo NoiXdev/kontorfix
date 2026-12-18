@@ -77,6 +77,7 @@ class HandleInertiaRequests extends Middleware
                 'success' => fn () => $request->session()->get('success'),
                 'plainTextToken' => fn () => $request->session()->get('plainTextToken'),
                 'plainApiKey' => fn () => $request->session()->get('plainApiKey'),
+                'apiKeyIssued' => fn () => $request->session()->get('apiKeyIssued'),
                 'incomingWebhookSecret' => fn () => $request->session()->get('incomingWebhookSecret'),
                 'incomingWebhookUrl' => fn () => $request->session()->get('incomingWebhookUrl'),
             ],
