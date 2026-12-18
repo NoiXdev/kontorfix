@@ -30,7 +30,6 @@ export const INDEX_COPY = {
     blocked: 'Gesperrt',
     trusted: 'Vertraut',
     notTrusted: 'Nein',
-    copy: 'Kopieren',
     empty: 'Noch keine OIDC-Provider angelegt.',
     // Plan copy: the mockup shows no filtered-empty state; same sentence as the other lists.
     filteredEmpty: 'Keine Treffer für diese Filter.',
@@ -40,8 +39,9 @@ export const editLabel = (name: string): string => `${name} bearbeiten`;
 export const deleteLabel = (name: string): string => `Provider ${name} löschen`;
 export const trustSwitchLabel = (name: string): string => `E-Mail-Vertrauen für ${name}`;
 
-export const ROTATE_LABEL = 'Client-Secret rotieren';
-export const ROTATE_TITLE = 'Client-Secret rotieren — bestehende SSO-Verknüpfungen bleiben erhalten';
+export const rotateLabel = (name: string): string => `Client-Secret von ${name} rotieren`;
+export const rotateTitle = (name: string): string => `${rotateLabel(name)} — bestehende SSO-Verknüpfungen bleiben erhalten`;
+export const copyRedirectLabel = (name: string): string => `Redirect-URI von ${name} kopieren`;
 
 /** The count above the table: all of them, or how many of them match the filters. */
 export function providerCountLabel(shown: number, total: number): string {
@@ -104,6 +104,8 @@ export const ROTATE_COPY = {
     note: 'Bestehende SSO-Verknüpfungen bleiben erhalten. Tragen Sie das Secret zuerst beim Provider ein.',
     cancel: 'Abbrechen',
     submit: 'Rotieren',
+    // Plan copy: the mockup shows only the empty-secret refusal.
+    failed: 'Das Client-Secret konnte nicht rotiert werden.',
 } as const;
 
 /** The host of an issuer URL; a value that is not an address stays as it is. */
@@ -129,10 +131,14 @@ function identitiesSentence(n: number): string {
 
 /** The delete question (V75): names the links that go with the provider and the milder choice. */
 export function deleteProviderDialog(target: { name: string; slug: string; issuer: string; identities: number }): DialogWords {
+    // With no link there is nothing to keep, so the milder choice is not offered.
+    const pause =
+        target.identities === 0 ? '' : ' Soll der Provider nur pausieren, schalten Sie unter Bearbeiten „Aktiv“ aus. Die Verknüpfungen bleiben dann erhalten.';
+
     return {
         title: 'OIDC-Provider wirklich löschen?',
         subject: target.name,
-        description: `${target.slug} · ${issuerHost(target.issuer)}. ${identitiesSentence(target.identities)} Soll der Provider nur pausieren, schalten Sie unter Bearbeiten „Aktiv“ aus. Die Verknüpfungen bleiben dann erhalten.`,
+        description: `${target.slug} · ${issuerHost(target.issuer)}. ${identitiesSentence(target.identities)}${pause}`,
         confirmLabel: 'Löschen',
         cancelLabel: 'Abbrechen',
     };

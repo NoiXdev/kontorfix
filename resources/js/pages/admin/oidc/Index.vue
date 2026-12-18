@@ -21,7 +21,7 @@ import {
 } from '@noix-dev/brix-vue';
 import { KeyRound, Pencil, Plus, Trash2 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
-import { deleteLabel, editLabel, INDEX_COPY, providerCountLabel, ROTATE_LABEL, ROTATE_TITLE, shortRedirectUri, trustSwitchLabel } from './oidc';
+import { copyRedirectLabel, deleteLabel, editLabel, INDEX_COPY, providerCountLabel, rotateLabel, rotateTitle, shortRedirectUri, trustSwitchLabel } from './oidc';
 import DeleteProviderDialog from './partials/DeleteProviderDialog.vue';
 import RotateSecretDialog from './partials/RotateSecretDialog.vue';
 import TrustDialog from './partials/TrustDialog.vue';
@@ -217,7 +217,7 @@ function askDelete(row: ProviderRow) {
                         <LabelScope :labels="COPY_LABELS_DE">
                             <span class="inline-flex items-start gap-1">
                                 <span class="font-mono text-xs">{{ shortRedirectUri(row.redirect_uri) }}</span>
-                                <CopyButton :value="row.redirect_uri" :label="INDEX_COPY.copy" labelled />
+                                <CopyButton :value="row.redirect_uri" :label="copyRedirectLabel(row.name)" size="xs" />
                             </span>
                         </LabelScope>
                     </template>
@@ -227,7 +227,7 @@ function askDelete(row: ProviderRow) {
                                 <Pencil class="size-4" />
                             </Link>
                         </Button>
-                        <Button variant="ghost" size="icon" :aria-label="ROTATE_LABEL" :title="ROTATE_TITLE" @click="askRotate(row)">
+                        <Button variant="ghost" size="icon" :aria-label="rotateLabel(row.name)" :title="rotateTitle(row.name)" @click="askRotate(row)">
                             <KeyRound class="size-4" />
                         </Button>
                         <Button variant="ghost" size="icon" :aria-label="deleteLabel(row.name)" @click="askDelete(row)">

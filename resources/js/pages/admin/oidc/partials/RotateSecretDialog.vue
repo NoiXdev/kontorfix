@@ -65,7 +65,7 @@ function submit() {
                 processing.value = true;
             },
             onError: (errors) => {
-                error.value = errors.client_secret ?? ROTATE_COPY.empty;
+                error.value = errors.client_secret ?? ROTATE_COPY.failed;
             },
             onSuccess: () => {
                 secret.value = '';

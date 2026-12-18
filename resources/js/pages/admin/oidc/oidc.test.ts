@@ -7,8 +7,9 @@ import {
     INDEX_COPY,
     providerCountLabel,
     ROTATE_COPY,
-    ROTATE_LABEL,
-    ROTATE_TITLE,
+    rotateLabel,
+    rotateTitle,
+    copyRedirectLabel,
     shortRedirectUri,
     TRUST_FAILED,
     trustDialog,
@@ -45,8 +46,9 @@ describe('names', () => {
         expect(editLabel('Entra')).toBe('Entra bearbeiten');
         expect(deleteLabel('Entra')).toBe('Provider Entra löschen');
         expect(trustSwitchLabel('Entra')).toBe('E-Mail-Vertrauen für Entra');
-        expect(ROTATE_LABEL).toBe('Client-Secret rotieren');
-        expect(ROTATE_TITLE).toBe('Client-Secret rotieren — bestehende SSO-Verknüpfungen bleiben erhalten');
+        expect(rotateLabel('Entra')).toBe('Client-Secret von Entra rotieren');
+        expect(rotateTitle('Entra')).toBe('Client-Secret von Entra rotieren — bestehende SSO-Verknüpfungen bleiben erhalten');
+        expect(copyRedirectLabel('Entra')).toBe('Redirect-URI von Entra kopieren');
         expect(INDEX_COPY.title).toBe('OIDC-Provider');
     });
 });
@@ -85,6 +87,7 @@ describe('trustDialog', () => {
 
 describe('rotation copy', () => {
     it('has the dialog words', () => {
+        expect(ROTATE_COPY.failed).toBe('Das Client-Secret konnte nicht rotiert werden.');
         expect(ROTATE_COPY.title).toBe('Client-Secret rotieren');
         expect(ROTATE_COPY.empty).toBe('Bitte geben Sie das neue Client-Secret ein.');
         expect(ROTATE_COPY.note).toBe('Bestehende SSO-Verknüpfungen bleiben erhalten. Tragen Sie das Secret zuerst beim Provider ein.');
@@ -99,7 +102,7 @@ describe('deleteProviderDialog', () => {
         expect(deleteProviderDialog({ ...base, identities: 0 })).toEqual({
             title: 'OIDC-Provider wirklich löschen?',
             subject: 'Entra ID Betrieb',
-            description: `entra · login.microsoftonline.com. Kein Konto ist mit diesem Provider verknüpft.${pause}`,
+            description: `entra · login.microsoftonline.com. Kein Konto ist mit diesem Provider verknüpft.`,
             confirmLabel: 'Löschen',
             cancelLabel: 'Abbrechen',
         });
