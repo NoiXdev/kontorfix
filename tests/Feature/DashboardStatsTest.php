@@ -91,9 +91,9 @@ it('hides it from a super-admin scoped to one customer', function () {
     $this->actingAs($super)->get('/dashboard')
         ->assertInertia(fn ($p) => $p
             ->where('stats.failedJobs', null)
-            ->where('scope.all', false)
-            ->where('scope.count', 1)
-            ->where('scope.names', ['Solo GmbH']));
+            ->where('scopeSummary.all', false)
+            ->where('scopeSummary.count', 1)
+            ->where('scopeSummary.names', ['Solo GmbH']));
 });
 
 it('shows it to a super-admin on all organizations, zero included', function () {
@@ -128,18 +128,19 @@ it('names the scope', function () {
 
     $this->actingAs($super)->get('/dashboard')
         ->assertInertia(fn ($p) => $p
-            ->where('scope.all', true)
-            ->where('scope.count', $expected)
-            ->where('scope.names', []));
+            ->where('scopeSummary.all', true)
+            ->where('scopeSummary.count', $expected)
+            ->where('scopeSummary.names', [])
+            ->where('scope.canSelectAll', true));
 
     $org = Organization::factory()->create(['name' => 'Kadenz GmbH']);
     $admin = User::factory()->for($org)->create(['role' => UserRole::Admin]);
 
     $this->actingAs($admin)->get('/dashboard')
         ->assertInertia(fn ($p) => $p
-            ->where('scope.all', false)
-            ->where('scope.count', 1)
-            ->where('scope.names', ['Kadenz GmbH']));
+            ->where('scopeSummary.all', false)
+            ->where('scopeSummary.count', 1)
+            ->where('scopeSummary.names', ['Kadenz GmbH']));
 });
 
 it('gives recent rows an id and exact time', function () {

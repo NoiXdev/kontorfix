@@ -85,7 +85,7 @@ class DashboardController extends Controller
             : Organization::query()->whereIn('id', $orgIds)->orderBy('name')->pluck('name')->all();
 
         return Inertia::render('Dashboard', [
-            'scope' => [
+            'scopeSummary' => [
                 'all' => $spansAll,
                 'count' => $spansAll ? Organization::count() : count($scopeNames),
                 'names' => $scopeNames,

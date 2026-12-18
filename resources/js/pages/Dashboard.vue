@@ -55,7 +55,7 @@ interface RecentPackage extends PackageRow {
 }
 
 const props = defineProps<{
-    scope: DashboardScope;
+    scopeSummary: DashboardScope;
     stats: Stats;
     recent: RecentPackage[];
     failedPackages: FailedPackage[];
@@ -110,7 +110,7 @@ onBeforeUnmount(() => reload.cancel());
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-4 p-4">
-            <PageHeader :title="copy.title" :description="scopeLine(scope)" />
+            <PageHeader :title="copy.title" :description="scopeLine(scopeSummary)" />
 
             <div class="grid gap-4 sm:grid-cols-2" :class="jobsTile ? 'lg:grid-cols-4' : 'lg:grid-cols-3'">
                 <StatTile :label="copy.tiles.packages" :value="stats.packages" :detail="typeBreakdown(stats.byType)" to="/admin/packages" />
