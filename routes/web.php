@@ -271,15 +271,16 @@ Route::middleware(['auth', 'super'])->prefix('admin')->name('admin.')->group(fun
 
     Route::get('storage', [Admin\StorageController::class, 'show'])->name('storage.show');
     Route::put('storage', [Admin\StorageController::class, 'update'])->name('storage.update');
-    // Both probes dial a host the caller names, so they are throttled per account like
-    // `oidc.discover` above: far over what filling in the form costs.
+    // Both probes dial a host the caller names, so they are throttled per account: far over
+    // what filling in the form costs. Each has its own key; a plain `throttle:N,M` shares one
+    // per-user bucket with every other plain throttle route, `oidc.discover` included.
     Route::post('storage/test', [Admin\StorageController::class, 'test'])
-        ->middleware('throttle:10,1')->name('storage.test');
+        ->middleware('throttle:10,1,admin-storage-test')->name('storage.test');
 
     Route::get('mail', [Admin\MailController::class, 'show'])->name('mail.show');
     Route::put('mail', [Admin\MailController::class, 'update'])->name('mail.update');
     Route::post('mail/test', [Admin\MailController::class, 'test'])
-        ->middleware('throttle:5,1')->name('mail.test');
+        ->middleware('throttle:5,1,admin-mail-test')->name('mail.test');
 
     Route::resource('organizations', Admin\OrganizationController::class)->only(['index', 'show', 'store', 'update', 'destroy'])->parameters(['organizations' => 'organization']);
     // Per-organization registry-type availability (restrict within the instance ceiling).
