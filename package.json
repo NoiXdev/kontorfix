@@ -39,7 +39,6 @@
     "dependencies": {
         "@fontsource-variable/bricolage-grotesque": "^5.2.10",
         "@fontsource/jetbrains-mono": "^5.2.8",
-        "@headlessui/vue": "^1.7.23",
         "@inertiajs/vue3": "^3.6.1",
         "@noix-dev/brix-core": "^1.3.0",
         "@noix-dev/brix-tokens": "^1.3.0",
