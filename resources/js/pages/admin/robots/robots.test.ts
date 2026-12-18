@@ -187,6 +187,8 @@ describe('INDEX_COPY and KEYS_COPY', () => {
     it('names the robot in the row controls', () => {
         expect(INDEX_COPY.keysToggleLabel('release-bot')).toBe('API-Keys von release-bot');
         expect(INDEX_COPY.deleteLabel('release-bot')).toBe('Robot release-bot löschen');
+        // Label in name: the visible „Key ausstellen“ comes first, the sr-only suffix names the row.
+        expect(INDEX_COPY.issueKey + INDEX_COPY.issueKeyFor('release-bot')).toBe('Key ausstellen für release-bot');
         expect(KEYS_COPY.revokeKeyLabel('deploy-key')).toBe('Key deploy-key widerrufen');
     });
 

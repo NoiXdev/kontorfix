@@ -296,7 +296,7 @@ function askDelete(robot: RobotRow) {
                     <template #actions="{ row }">
                         <Button variant="ghost" size="sm" @click="keyParam = row.id">
                             <KeyRound class="size-4" />
-                            {{ INDEX_COPY.issueKey }}
+                            {{ INDEX_COPY.issueKey }}<span class="sr-only">{{ INDEX_COPY.issueKeyFor(row.name) }}</span>
                         </Button>
                         <Button variant="ghost" size="icon" :aria-label="INDEX_COPY.deleteLabel(row.name)" @click="askDelete(row)">
                             <Trash2 class="size-4 text-destructive" />

@@ -52,6 +52,8 @@ export const INDEX_COPY = {
     activeKeys: (n: number): string => `${n} aktiv`,
     noKeys: 'keine',
     issueKey: 'Key ausstellen',
+    /** The issue button's sr-only suffix after the visible text, so each row's button names its robot. */
+    issueKeyFor: (name: string): string => ` für ${name}`,
     empty: 'Noch keine Robots angelegt.',
     // Plan copy: the mockup shows no filtered-empty state; same sentence as the other lists.
     filteredEmpty: 'Keine Treffer für diese Filter.',
