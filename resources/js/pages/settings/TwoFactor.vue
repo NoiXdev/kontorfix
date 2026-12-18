@@ -113,6 +113,7 @@ function disable(which: 'disable' | 'cancel') {
                         </LabelScope>
                     </SettingsRow>
                     <SettingsRow :label="COPY.secret.label" :hint="COPY.secret.hint">
+                        <!-- W1: the data-slot overrides below target brix's internal copy-field-box/copy-field-value slots; request a CopyField wrap prop in group 9. -->
                         <CopyField
                             :value="setup.secret"
                             :display="groupSecret(setup.secret)"
