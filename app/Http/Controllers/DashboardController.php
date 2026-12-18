@@ -8,6 +8,7 @@ use App\Http\Controllers\Concerns\ScopesToAdministeredOrgs;
 use App\Http\Controllers\Portal\PackageController as PortalPackageController;
 use App\Models\Domain;
 use App\Models\Group;
+use App\Models\Organization;
 use App\Models\Package;
 use App\Models\PackageVersion;
 use App\Models\RegistryToken;
@@ -49,10 +50,12 @@ class DashboardController extends Controller
             ->pluck('c', 'sync_status')
             ->all();
 
-        // The failed-jobs queue is instance-wide infrastructure, not per-organization —
-        // only the super-admin sees it.
-        $failedJobs = 0;
+        // The failed-jobs queue is instance-wide infrastructure, not per-organization. Only the
+        // instance view (a super-admin on all organizations) gets a figure; null = not this
+        // viewer's to see, which is different from 0 = nothing failed.
+        $failedJobs = null;
         if ($scope->spansAllOrganizations()) {
+            $failedJobs = 0;
             try {
                 $failedJobs = DB::table('failed_jobs')->count();
             } catch (\Throwable) {
@@ -60,7 +63,32 @@ class DashboardController extends Controller
             }
         }
 
+        /** @var array<string,int> $countsByType */
+        $countsByType = Package::query()
+            ->whereKey($packageIds)
+            ->selectRaw('type, count(*) as c')
+            ->groupBy('type')
+            ->pluck('c', 'type')
+            ->all();
+        $byType = [];
+        foreach (PackageType::cases() as $type) {
+            $count = (int) ($countsByType[$type->value] ?? 0);
+            if ($count > 0) {
+                $byType[$type->value] = $count;
+            }
+        }
+
+        $spansAll = $scope->spansAllOrganizations();
+        $scopeNames = $spansAll
+            ? []
+            : Organization::query()->whereIn('id', $orgIds)->orderBy('name')->pluck('name')->all();
+
         return Inertia::render('Dashboard', [
+            'scope' => [
+                'all' => $spansAll,
+                'count' => $spansAll ? Organization::count() : count($scopeNames),
+                'names' => $scopeNames,
+            ],
             'stats' => [
                 'packages' => $packageIds->count(),
                 'composer' => Package::whereKey($packageIds)->where('type', PackageType::Composer)->count(),
@@ -70,6 +98,7 @@ class DashboardController extends Controller
                 'tokens' => RegistryToken::notRevoked()->whereIn('organization_id', $orgIds)->count(),
                 'domains' => Domain::whereIn('group_id', $groupIds)->count(),
                 'upstreams' => Upstream::whereIn('group_id', $groupIds)->count(),
+                'byType' => $byType,
                 'failedJobs' => $failedJobs,
                 'sync' => [
                     'synced' => (int) ($byStatus[SyncStatus::Synced->value] ?? 0),
@@ -83,12 +112,14 @@ class DashboardController extends Controller
                 ->whereNotNull('synced_at')
                 ->latest('synced_at')
                 ->limit(6)
-                ->get(['name', 'type', 'sync_status', 'synced_at'])
+                ->get(['id', 'name', 'type', 'sync_status', 'synced_at'])
                 ->map(fn (Package $p) => [
+                    'id' => $p->id,
                     'name' => $p->name,
                     'type' => $p->type->value,
                     'status' => $p->sync_status->value,
                     'synced_at' => $p->synced_at?->diffForHumans(),
+                    'synced_at_exact' => $p->synced_at?->toIso8601String(),
                 ]),
             // The failed-packages widget: the most recently broken syncs in scope, with
             // the error so the cause is visible without opening each package.
@@ -104,6 +135,7 @@ class DashboardController extends Controller
                     'type' => $p->type->value,
                     'error' => $p->sync_error,
                     'synced_at' => $p->synced_at?->diffForHumans(),
+                    'synced_at_exact' => $p->synced_at?->toIso8601String(),
                 ]),
         ]);
     }
