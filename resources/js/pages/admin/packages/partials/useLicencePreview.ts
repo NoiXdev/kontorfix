@@ -1,5 +1,5 @@
 import { postPreviewJson } from '@/composables/previewTransport';
-import { onScopeDispose, ref, type Ref } from 'vue';
+import { getCurrentScope, onScopeDispose, ref, type Ref } from 'vue';
 import type { LicencePreview } from './lizenzEditor';
 
 /**
@@ -39,11 +39,9 @@ export function useLicencePreview(): {
             });
     }
 
-    // Outside a component (tests) there is no scope to end.
-    try {
+    // Outside a component (tests) there is no scope to end; onScopeDispose would only warn there.
+    if (getCurrentScope()) {
         onScopeDispose(() => controller?.abort());
-    } catch {
-        /* no active scope */
     }
 
     return { preview, request, cancel };
