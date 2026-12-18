@@ -55,10 +55,10 @@ describe('showJobsTile', () => {
 describe('syncSegments', () => {
     it('lists the four states in order', () => {
         expect(syncSegments({ synced: 10, syncing: 2, pending: 3, failed: 1 })).toEqual([
-            { id: 'synced', label: 'Synchronisiert', value: 10 },
-            { id: 'syncing', label: 'Läuft', value: 2 },
-            { id: 'pending', label: 'Ausstehend', value: 3 },
-            { id: 'failed', label: 'Fehlgeschlagen', value: 1 },
+            { id: 'synced', label: 'Synchronisiert', value: 10, role: '--color-success' },
+            { id: 'syncing', label: 'Läuft', value: 2, role: '--color-info' },
+            { id: 'pending', label: 'Ausstehend', value: 3, role: '--color-muted-foreground' },
+            { id: 'failed', label: 'Fehlgeschlagen', value: 1, role: '--color-destructive' },
         ]);
     });
 });

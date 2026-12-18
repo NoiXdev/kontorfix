@@ -76,12 +76,13 @@ export function showJobsTile(failedJobs: number | null): boolean {
     return failedJobs !== null;
 }
 
+/** Roles are brix's `--color-*` aliases, so the bar follows the sync tones, not the series palette. */
 export function syncSegments(sync: SyncCounts): BarSegment[] {
     return [
-        { id: 'synced', label: DASHBOARD_COPY.synced, value: sync.synced },
-        { id: 'syncing', label: DASHBOARD_COPY.syncing, value: sync.syncing },
-        { id: 'pending', label: DASHBOARD_COPY.pending, value: sync.pending },
-        { id: 'failed', label: DASHBOARD_COPY.failed, value: sync.failed },
+        { id: 'synced', label: DASHBOARD_COPY.synced, value: sync.synced, role: '--color-success' },
+        { id: 'syncing', label: DASHBOARD_COPY.syncing, value: sync.syncing, role: '--color-info' },
+        { id: 'pending', label: DASHBOARD_COPY.pending, value: sync.pending, role: '--color-muted-foreground' },
+        { id: 'failed', label: DASHBOARD_COPY.failed, value: sync.failed, role: '--color-destructive' },
     ];
 }
 
