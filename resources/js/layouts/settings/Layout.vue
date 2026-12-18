@@ -24,8 +24,11 @@ const tabs = computed(() => settingsTabs(page.url));
                         <Tooltip v-if="item.gated" as="description">
                             <template #trigger>
                                 <NavItem :to="item.href" :current="current === item.href">
-                                    {{ item.label }}
-                                    <Lock class="ml-auto size-3.5 shrink-0" aria-hidden="true" />
+                                    <!-- NavItem wraps its slot in a flex-1 truncate span, so label and lock share a flex row of their own. -->
+                                    <span class="flex items-center gap-2">
+                                        <span class="min-w-0 truncate">{{ item.label }}</span>
+                                        <Lock class="ms-auto size-3.5 shrink-0" aria-hidden="true" />
+                                    </span>
                                 </NavItem>
                             </template>
                             <template #content>{{ SETTINGS_COPY.gatedHint }}</template>
