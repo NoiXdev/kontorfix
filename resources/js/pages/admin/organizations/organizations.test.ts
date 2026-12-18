@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+    HOME_USERS_LEAD,
+    MEMBERS_COPY,
     autoCreateHint,
     autoCreateToChoice,
     canDelete,
@@ -373,5 +375,28 @@ describe('licence, registry and token copy', () => {
         expect(TOKENS_COPY.columns).toEqual({ name: 'Name', ability: 'Berechtigung', registry: 'Registry' });
         expect(TOKENS_COPY.empty).toBe('Keine Tokens.');
         expect(TOKENS_COPY.openList).toBe('In der Token-Liste öffnen');
+    });
+});
+
+describe('members copy', () => {
+    it('keeps the mockup words', () => {
+        expect(HOME_USERS_LEAD).toEqual({
+            before: 'Menschen, deren Heim-Organisation dieser Kunde ist. Neue legen Sie unter ',
+            link: 'Nutzer',
+            after: ' an.',
+        });
+        expect(MEMBERS_COPY.homeTitle).toBe('Nutzer');
+        expect(MEMBERS_COPY.columns).toEqual({ name: 'Name', email: 'E-Mail', role: 'Rolle' });
+        expect(MEMBERS_COPY.superAdmin).toBe('Super-Admin');
+        expect(MEMBERS_COPY.homeEmpty).toBe('Keine Nutzer.');
+        expect(MEMBERS_COPY.title).toBe('Weitere Mitglieder');
+        expect(MEMBERS_COPY.lead).toBe('Nutzer anderer Organisationen, die zusätzlich Zugriff auf die Registries dieses Kunden haben.');
+        expect(MEMBERS_COPY.user).toBe('Nutzer');
+        expect(MEMBERS_COPY.role).toBe('Rolle');
+        expect(MEMBERS_COPY.userPlaceholder).toBe('Nutzer suchen…');
+        expect(MEMBERS_COPY.add).toBe('Hinzufügen');
+        expect(MEMBERS_COPY.empty).toBe('Keine weiteren Mitglieder.');
+        expect(MEMBERS_COPY.memberRoleLabel('Lena Vogt')).toBe('Rolle von Lena Vogt');
+        expect(MEMBERS_COPY.detachLabel('Lena Vogt')).toBe('Zugriff von Lena Vogt entziehen');
     });
 });

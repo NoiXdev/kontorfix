@@ -389,6 +389,31 @@ export const TOKENS_COPY = {
     openList: 'In der Token-Liste öffnen',
 } as const;
 
+// --- The Mitglieder tab (V74, V78, V80, V81) ---
+
+/** The lead under „Nutzer“: `link` is drawn as a link to the users list. */
+export const HOME_USERS_LEAD = {
+    before: 'Menschen, deren Heim-Organisation dieser Kunde ist. Neue legen Sie unter ',
+    link: 'Nutzer',
+    after: ' an.',
+} as const;
+
+export const MEMBERS_COPY = {
+    homeTitle: 'Nutzer',
+    columns: { name: 'Name', email: 'E-Mail', role: 'Rolle' },
+    superAdmin: 'Super-Admin',
+    homeEmpty: 'Keine Nutzer.',
+    title: 'Weitere Mitglieder',
+    lead: 'Nutzer anderer Organisationen, die zusätzlich Zugriff auf die Registries dieses Kunden haben.',
+    user: 'Nutzer',
+    role: 'Rolle',
+    userPlaceholder: 'Nutzer suchen…',
+    add: 'Hinzufügen',
+    empty: 'Keine weiteren Mitglieder.',
+    memberRoleLabel: (name: string): string => `Rolle von ${name}`,
+    detachLabel: (name: string): string => `Zugriff von ${name} entziehen`,
+} as const;
+
 // --- Rows the customer page's Lizenzen, Registries and Tokens tabs draw ---
 
 /**

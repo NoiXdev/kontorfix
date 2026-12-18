@@ -1,13 +1,10 @@
 <script setup lang="ts">
-import { Button } from '@/components/ui/button';
-import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useUrlTab } from '@/composables/useUrlTab';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
-import { Head, router } from '@inertiajs/vue3';
-import { Badge, Tabs } from '@noix-dev/brix-vue';
-import { ShieldCheck, Trash2 } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { Head } from '@inertiajs/vue3';
+import { Tabs } from '@noix-dev/brix-vue';
+import { computed } from 'vue';
 import {
     HEADER_COPY,
     ORG_TABS,
@@ -19,6 +16,7 @@ import {
     type TokenRow,
 } from './organizations';
 import LicencesTab from './partials/LicencesTab.vue';
+import MembersTab from './partials/MembersTab.vue';
 import OrganizationHeader from './partials/OrganizationHeader.vue';
 import RegistriesTab from './partials/RegistriesTab.vue';
 import SettingsTab from './partials/SettingsTab.vue';
@@ -95,36 +93,6 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Kunden', href: '/admin/organizations' },
     { title: props.organization.name, href: route('admin.organizations.show', props.organization.id) },
 ];
-
-const roleOptions = [
-    { value: 'admin', label: 'Admin' },
-    { value: 'maintainer', label: 'Maintainer' },
-    { value: 'member', label: 'Member' },
-];
-
-const addUserId = ref('');
-const addRole = ref('member');
-
-function attachMember() {
-    if (!addUserId.value) {
-        return;
-    }
-    router.post(
-        route('admin.organizations.members.store', props.organization.id),
-        { user_id: addUserId.value, role: addRole.value },
-        {
-            preserveScroll: true,
-            onSuccess: () => {
-                addUserId.value = '';
-                addRole.value = 'member';
-            },
-        },
-    );
-}
-
-function detachMember(userId: string) {
-    router.delete(route('admin.organizations.members.destroy', [props.organization.id, userId]), { preserveScroll: true });
-}
 </script>
 
 <template>
@@ -172,86 +140,13 @@ function detachMember(userId: string) {
                 </template>
 
                 <template #mitglieder>
-                    <div class="flex flex-col gap-6 pt-4">
-                        <section class="flex flex-col gap-3">
-                            <h2 class="text-lg font-medium">Nutzer</h2>
-                            <div class="overflow-x-auto rounded-xl border border-border">
-                                <table class="w-full text-left text-sm">
-                                    <thead class="border-b border-border bg-muted">
-                                        <tr>
-                                            <th class="px-4 py-3 font-medium">Name</th>
-                                            <th class="px-4 py-3 font-medium">E-Mail</th>
-                                            <th class="px-4 py-3 font-medium">Rolle</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr v-for="user in props.users" :key="user.id" class="border-b border-border last:border-0">
-                                            <td class="px-4 py-3">
-                                                <span class="flex items-center gap-2">
-                                                    {{ user.name }}
-                                                    <Badge v-if="user.is_super_admin" tone="info"
-                                                        ><ShieldCheck class="size-3" aria-hidden="true" />Super-Admin</Badge
-                                                    >
-                                                </span>
-                                            </td>
-                                            <td class="px-4 py-3">{{ user.email ?? '—' }}</td>
-                                            <td class="px-4 py-3">{{ user.role }}</td>
-                                        </tr>
-                                        <tr v-if="props.users.length === 0">
-                                            <td colspan="3" class="px-4 py-8 text-center text-muted-foreground">Keine Nutzer.</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </section>
-
-                        <section class="flex flex-col gap-3">
-                            <div>
-                                <h2 class="text-lg font-medium">Weitere Mitglieder</h2>
-                                <p class="text-sm text-muted-foreground">
-                                    Nutzer anderer Organisationen, die zusätzlich Zugriff auf die Registries dieser Organisation haben.
-                                </p>
-                            </div>
-
-                            <form class="flex flex-wrap items-end gap-2" @submit.prevent="attachMember">
-                                <SearchableSelect
-                                    v-model="addUserId"
-                                    class="min-w-64"
-                                    placeholder="Nutzer hinzufügen …"
-                                    :options="props.assignableUsers.map((u) => ({ value: u.id, label: u.email ? `${u.name} (${u.email})` : u.name }))"
-                                />
-                                <SearchableSelect v-model="addRole" class="w-40" :options="roleOptions" />
-                                <Button type="submit" variant="outline" :disabled="!addUserId">Hinzufügen</Button>
-                            </form>
-
-                            <div class="overflow-x-auto rounded-xl border border-border">
-                                <table class="w-full text-left text-sm">
-                                    <thead class="border-b border-border bg-muted">
-                                        <tr>
-                                            <th class="px-4 py-3 font-medium">Name</th>
-                                            <th class="px-4 py-3 font-medium">E-Mail</th>
-                                            <th class="px-4 py-3 font-medium">Rolle</th>
-                                            <th class="px-4 py-3 font-medium">Aktionen</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr v-for="member in props.members" :key="member.id" class="border-b border-border last:border-0">
-                                            <td class="px-4 py-3">{{ member.name }}</td>
-                                            <td class="px-4 py-3">{{ member.email ?? '—' }}</td>
-                                            <td class="px-4 py-3">{{ member.role ?? 'member' }}</td>
-                                            <td class="px-4 py-3">
-                                                <Button variant="ghost" size="icon" aria-label="Zugriff entziehen" @click="detachMember(member.id)">
-                                                    <Trash2 class="size-4 text-destructive" />
-                                                </Button>
-                                            </td>
-                                        </tr>
-                                        <tr v-if="props.members.length === 0">
-                                            <td colspan="4" class="px-4 py-8 text-center text-muted-foreground">Keine weiteren Mitglieder.</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </section>
+                    <div class="pt-4">
+                        <MembersTab
+                            :organization="{ id: props.organization.id, name: props.organization.name }"
+                            :users="props.users"
+                            :members="props.members"
+                            :assignable-users="props.assignableUsers"
+                        />
                     </div>
                 </template>
 
