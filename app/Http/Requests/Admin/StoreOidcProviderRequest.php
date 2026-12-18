@@ -8,9 +8,25 @@ use Illuminate\Validation\Rule;
 
 class StoreOidcProviderRequest extends FormRequest
 {
+    /** The column's own default (`oidc_providers.scopes`), used when the field is left blank. */
+    public const DEFAULT_SCOPES = 'openid email profile';
+
     public function authorize(): bool
     {
         return true;
+    }
+
+    /**
+     * A blank Scopes field means the default. The column is NOT NULL, and ConvertEmptyStringsToNull
+     * would otherwise hand it a null. The update request inherits this.
+     */
+    protected function prepareForValidation(): void
+    {
+        $scopes = $this->input('scopes');
+
+        if ($scopes === null || (is_string($scopes) && trim($scopes) === '')) {
+            $this->merge(['scopes' => self::DEFAULT_SCOPES]);
+        }
     }
 
     /**

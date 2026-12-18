@@ -57,6 +57,15 @@ it('keeps the stored secret when the field is blank', function () {
         ->and($fresh->default_organization_id)->toBe($org->id);
 });
 
+it('stores the default scopes when the field is cleared', function () {
+    $this->provider->update(['scopes' => 'openid email']);
+
+    $this->actingAs($this->admin)->put("/admin/oidc/{$this->provider->id}", oidcUpdatePayload($this->provider, ['scopes' => '']))
+        ->assertRedirect()->assertSessionHasNoErrors();
+
+    expect($this->provider->fresh()->scopes)->toBe('openid email profile');
+});
+
 it('replaces the secret when a new one is sent and keeps the identities', function () {
     OidcIdentity::factory()->count(2)->create(['oidc_provider_id' => $this->provider->id]);
 

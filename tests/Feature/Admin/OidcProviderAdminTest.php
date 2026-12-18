@@ -34,6 +34,16 @@ it('creates a provider', function () {
     expect(OidcProvider::where('slug', 'keycloak')->exists())->toBeTrue();
 });
 
+it('stores the default scopes when the field is blank', function () {
+    $this->actingAs($this->admin)->post('/admin/oidc', [
+        'name' => 'Keycloak', 'slug' => 'keycloak', 'client_id' => 'cid', 'client_secret' => 'sec',
+        'issuer' => 'https://idp.test', 'authorization_endpoint' => 'https://idp.test/a',
+        'token_endpoint' => 'https://idp.test/t', 'jwks_uri' => 'https://idp.test/j',
+        'scopes' => '',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    expect(OidcProvider::where('slug', 'keycloak')->value('scopes'))->toBe('openid email profile');
+});
+
 it('fills endpoints from discovery', function () {
     Http::fake(['https://idp.test/.well-known/openid-configuration' => Http::response([
         'issuer' => 'https://idp.test', 'authorization_endpoint' => 'https://idp.test/authorize',
