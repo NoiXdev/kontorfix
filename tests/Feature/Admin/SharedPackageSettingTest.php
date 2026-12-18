@@ -112,3 +112,14 @@ it('says in the permissive label that it adds maintainers', function () {
         // something this value grants would state the opposite of what it does.
         ->not->toContain('Admin');
 });
+
+it('names the refused general setting by its page label', function () {
+    $response = $this->actingAs(superAdmin())
+        ->putJson(route('admin.system.update'), [
+            'registration_enabled' => false,
+            'oci_blob_grace_hours' => 0,
+        ])
+        ->assertUnprocessable();
+
+    expect($response->json('errors.oci_blob_grace_hours.0'))->toContain('Schonfrist');
+});

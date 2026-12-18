@@ -68,6 +68,15 @@ class SystemController extends Controller
             // a zero grace period is a sweep with no cutoff, which deletes a layer out from
             // under any push in flight.
             'oci_blob_grace_hours' => ['sometimes', 'integer', 'min:1'],
+        ], [], [
+            // The labels the page shows, so a refusal names the field the way its row does.
+            'registration_enabled' => 'Selbst-Registrierung',
+            'enabled_registry_types' => 'Registry-Typen',
+            'enabled_registry_types.*' => 'Registry-Typen',
+            'shared_package_role' => 'Berechtigung zum Freigeben',
+            'oci_auto_create_repositories' => 'Repositories beim Push anlegen',
+            'retention_policy_id' => 'Instanz-Vorgabe',
+            'oci_blob_grace_hours' => 'Schonfrist (Stunden)',
         ]);
 
         $update = ['registration_enabled' => $data['registration_enabled']];
