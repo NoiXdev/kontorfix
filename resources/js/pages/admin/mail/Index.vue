@@ -1,245 +1,240 @@
 <script setup lang="ts">
-import InputError from '@/components/InputError.vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { SearchableSelect } from '@/components/ui/searchable-select';
+import { useSettingsProbe } from '@/composables/useSettingsProbe';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, useForm } from '@inertiajs/vue3';
-import { Send } from 'lucide-vue-next';
-import { ref } from 'vue';
+import { Badge, Button, Callout, Input, PageHeader, SaveBar, SegmentedChoice, SelectField, SettingsCard, SettingsRow } from '@noix-dev/brix-vue';
+import { computed, ref, watch } from 'vue';
+import { MAIL_COPY as COPY, mailPayload, toMailForm, type Encryption, type MailForm, type Mailer, type MailSettings } from './mail';
 
-type Mailer = 'log' | 'smtp' | 'postal';
-
-interface MailSettings {
-    mailer: Mailer;
-    from_address: string | null;
-    from_name: string | null;
-    smtp_host: string | null;
-    smtp_port: number | null;
-    smtp_username: string | null;
-    smtp_encryption: string | null;
-    postal_domain: string | null;
-    has_smtp_password: boolean;
-    has_postal_key: boolean;
-}
-
+/**
+ * „E-Mail“ (V108–V110): the driver and the sender, then the SMTP or Postal card of the chosen
+ * driver, in one form with one SaveBar. While the stored driver delivers nothing a warning stands
+ * above the cards. The Testmail card sits outside the form: it sends the entered, unsaved values.
+ * Every save sends every field; an empty secret keeps the stored one.
+ */
 const props = defineProps<{
     settings: MailSettings;
+    // Whether the stored transport puts mail in front of a recipient (false for `log`).
+    delivers: boolean;
 }>();
 
-const breadcrumbs: BreadcrumbItem[] = [{ title: 'E-Mail', href: '/admin/mail' }];
+const breadcrumbs: BreadcrumbItem[] = [{ title: COPY.title, href: route('admin.mail.show') }];
 
-const form = useForm({
-    mailer: props.settings.mailer,
-    from_address: props.settings.from_address ?? '',
-    from_name: props.settings.from_name ?? '',
-    smtp_host: props.settings.smtp_host ?? '',
-    // `string | number`, not just `number`: `Input.vue`'s `v-model` always emits a string
-    // once the user edits the field (a native `<input>`'s `v-model` never yields a number,
-    // even for `type="number"` — only `.valueAsNumber` is numeric). The `number` default
-    // reflects the actual initial value; the wider type reflects what this field actually
-    // holds after an edit. Laravel's `integer`/`numeric` validation accepts either form the
-    // same way, so this changes nothing about what gets submitted or accepted.
-    smtp_port: (props.settings.smtp_port ?? 587) as string | number,
-    smtp_username: props.settings.smtp_username ?? '',
-    smtp_password: '',
-    smtp_encryption: props.settings.smtp_encryption ?? 'tls',
-    postal_domain: props.settings.postal_domain ?? '',
-    postal_key: '',
+// No remember key: a typed secret must not land in the history state.
+const form = useForm<MailForm>(toMailForm(props.settings));
+
+// The form-field errors the last test set: kept apart so they neither read as a failed save in
+// the SaveBar nor outlive the result they came with.
+const probeErrorKeys = ref<(keyof MailForm)[]>([]);
+
+const saveState = computed(() => {
+    if (form.processing) {
+        return 'saving';
+    }
+    if (Object.keys(form.errors).some((key) => !probeErrorKeys.value.includes(key as keyof MailForm))) {
+        return 'error';
+    }
+    if (form.isDirty) {
+        return 'dirty';
+    }
+    return form.recentlySuccessful ? 'saved' : 'clean';
 });
 
-const testRecipient = ref(props.settings.from_address ?? '');
-const testing = ref(false);
-const testResult = ref<{ ok: boolean; message: string } | null>(null);
-
 function submit() {
-    form.put(route('admin.mail.update'), {
+    probeErrorKeys.value = [];
+    form.transform(mailPayload).put(route('admin.mail.update'), {
         preserveScroll: true,
         onSuccess: () => {
             form.smtp_password = '';
             form.postal_key = '';
+            form.defaults();
         },
     });
 }
 
-/** Reads the XSRF-TOKEN cookie set by Laravel for the CSRF header. */
-function xsrfToken(): string {
-    const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+function discard() {
+    form.reset();
+    form.clearErrors();
+    probeErrorKeys.value = [];
+}
 
-    return match ? decodeURIComponent(match[1]) : '';
+const recipient = ref(props.settings.from_address ?? '');
+const { running, outcome, run, clear } = useSettingsProbe(COPY.failed);
+const recipientError = computed(() => outcome.value?.fieldErrors.recipient);
+
+function dropProbeErrors() {
+    if (probeErrorKeys.value.length > 0) {
+        form.clearErrors(...probeErrorKeys.value);
+        probeErrorKeys.value = [];
+    }
 }
 
 async function sendTest() {
-    testResult.value = null;
-    testing.value = true;
+    dropProbeErrors();
+    await run(route('admin.mail.test'), { ...mailPayload(form.data()), recipient: recipient.value });
 
-    try {
-        const response = await fetch(route('admin.mail.test'), {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Accept: 'application/json',
-                'X-XSRF-TOKEN': xsrfToken(),
-            },
-            credentials: 'same-origin',
-            // Probes the currently entered values — an empty secret means
-            // "keep the stored one" on the server side.
-            body: JSON.stringify({
-                mailer: form.mailer,
-                from_address: form.from_address,
-                from_name: form.from_name,
-                smtp_host: form.smtp_host,
-                smtp_port: form.smtp_port,
-                smtp_username: form.smtp_username,
-                smtp_password: form.smtp_password,
-                smtp_encryption: form.smtp_encryption,
-                postal_domain: form.postal_domain,
-                postal_key: form.postal_key,
-                recipient: testRecipient.value,
-            }),
-        });
-
-        const data = await response.json();
-
-        testResult.value = {
-            ok: response.ok && data?.ok === true,
-            message: data?.message ?? 'Testmail fehlgeschlagen.',
-        };
-    } catch {
-        testResult.value = { ok: false, message: 'Testmail fehlgeschlagen.' };
-    } finally {
-        testing.value = false;
+    const fieldErrors = outcome.value?.fieldErrors ?? {};
+    const keys = (Object.keys(fieldErrors) as (keyof MailForm | 'recipient')[]).filter((key): key is keyof MailForm => key in form.data());
+    if (keys.length > 0) {
+        form.setError(Object.fromEntries(keys.map((key) => [key, fieldErrors[key]])) as Partial<Record<keyof MailForm, string>>);
+        probeErrorKeys.value = keys;
     }
 }
+
+// A result speaks for the values it was sent with: any edit takes it, and its field errors, away.
+watch(
+    [() => form.data(), recipient],
+    () => {
+        clear();
+        dropProbeErrors();
+    },
+    { deep: true },
+);
 </script>
 
 <template>
-    <Head title="E-Mail" />
+    <Head :title="COPY.title" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="flex flex-1 flex-col gap-4 p-4">
-            <div class="flex items-center justify-between">
-                <h1 class="text-xl font-semibold">E-Mail-Versand</h1>
-            </div>
+        <div class="flex max-w-4xl flex-1 flex-col gap-6 p-4">
+            <PageHeader :title="COPY.title" />
 
-            <form class="max-w-2xl space-y-4 rounded-xl border border-sidebar-border/70 p-6 dark:border-sidebar-border" @submit.prevent="submit">
-                <div class="grid gap-2">
-                    <Label for="mailer">Treiber</Label>
-                    <SearchableSelect
-                        id="mailer"
-                        v-model="form.mailer"
-                        :options="[
-                            { value: 'log', label: 'Log (kein Versand, nur Logfile)' },
-                            { value: 'smtp', label: 'SMTP' },
-                            { value: 'postal', label: 'Postal' },
-                        ]"
-                    />
-                    <InputError :message="form.errors.mailer" />
-                </div>
+            <Callout v-if="!props.delivers" tone="warning" :title="COPY.banner.title">{{ COPY.banner.body }}</Callout>
 
-                <div class="grid gap-2">
-                    <Label for="from_address">Absender-Adresse</Label>
-                    <Input id="from_address" v-model="form.from_address" type="email" placeholder="noreply@example.com" autocomplete="off" />
-                    <InputError :message="form.errors.from_address" />
-                </div>
+            <form class="flex flex-col gap-4" @submit.prevent="submit">
+                <SettingsCard :title="COPY.sections.sending">
+                    <SettingsRow :label="COPY.driver" :error="form.errors.mailer">
+                        <template #default="{ attrs }">
+                            <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+                                <SegmentedChoice
+                                    :aria-labelledby="attrs['aria-labelledby']"
+                                    :aria-describedby="attrs['aria-describedby']"
+                                    :group-label="COPY.driver"
+                                    :model-value="form.mailer"
+                                    :options="COPY.drivers"
+                                    @update:model-value="form.mailer = $event as Mailer"
+                                />
+                                <p v-if="form.mailer === 'log'" class="text-xs text-muted-foreground">{{ COPY.logHint }}</p>
+                            </div>
+                        </template>
+                    </SettingsRow>
+                    <SettingsRow :label="COPY.fromAddress" :error="form.errors.from_address">
+                        <template #default="{ attrs }">
+                            <Input
+                                v-bind="attrs"
+                                v-model="form.from_address"
+                                type="email"
+                                :placeholder="COPY.fromAddressPlaceholder"
+                                autocomplete="off"
+                            />
+                        </template>
+                    </SettingsRow>
+                    <SettingsRow :label="COPY.fromName" :error="form.errors.from_name">
+                        <template #default="{ attrs }">
+                            <Input v-bind="attrs" v-model="form.from_name" :placeholder="COPY.fromNamePlaceholder" autocomplete="off" />
+                        </template>
+                    </SettingsRow>
+                </SettingsCard>
 
-                <div class="grid gap-2">
-                    <Label for="from_name">Absender-Name</Label>
-                    <Input id="from_name" v-model="form.from_name" placeholder="Kontorfix" autocomplete="off" />
-                    <InputError :message="form.errors.from_name" />
-                </div>
+                <SettingsCard v-if="form.mailer === 'smtp'" :title="COPY.sections.smtp">
+                    <SettingsRow :label="COPY.host" :error="form.errors.smtp_host">
+                        <template #default="{ attrs }">
+                            <Input v-bind="attrs" v-model="form.smtp_host" :placeholder="COPY.hostPlaceholder" autocomplete="off" />
+                        </template>
+                    </SettingsRow>
+                    <SettingsRow :label="COPY.port" :error="form.errors.smtp_port">
+                        <template #default="{ attrs }">
+                            <Input v-bind="attrs" v-model.number="form.smtp_port" type="number" autocomplete="off" class="max-w-32" />
+                        </template>
+                    </SettingsRow>
+                    <SettingsRow :label="COPY.encryption" :error="form.errors.smtp_encryption">
+                        <template #default="{ attrs }">
+                            <SelectField
+                                v-bind="attrs"
+                                :model-value="form.smtp_encryption"
+                                :options="COPY.encryptions"
+                                @update:model-value="form.smtp_encryption = $event as Encryption"
+                            />
+                        </template>
+                    </SettingsRow>
+                    <SettingsRow :label="COPY.username" :error="form.errors.smtp_username">
+                        <template #default="{ attrs }">
+                            <Input v-bind="attrs" v-model="form.smtp_username" autocomplete="off" />
+                        </template>
+                    </SettingsRow>
+                    <SettingsRow :label="COPY.password" :error="form.errors.smtp_password">
+                        <template #label-aside>
+                            <Badge v-if="props.settings.has_smtp_password" tone="success">{{ COPY.secretSet }}</Badge>
+                        </template>
+                        <template #default="{ attrs }">
+                            <Input
+                                v-bind="attrs"
+                                v-model="form.smtp_password"
+                                type="password"
+                                autocomplete="off"
+                                :placeholder="COPY.secretPlaceholder"
+                            />
+                        </template>
+                    </SettingsRow>
+                </SettingsCard>
 
-                <template v-if="form.mailer === 'smtp'">
-                    <div class="grid gap-2">
-                        <Label for="smtp_host">Host</Label>
-                        <Input id="smtp_host" v-model="form.smtp_host" placeholder="smtp.example.com" autocomplete="off" />
-                        <InputError :message="form.errors.smtp_host" />
-                    </div>
+                <SettingsCard v-if="form.mailer === 'postal'" :title="COPY.sections.postal">
+                    <SettingsRow :label="COPY.postalDomain" :error="form.errors.postal_domain">
+                        <template #default="{ attrs }">
+                            <Input v-bind="attrs" v-model="form.postal_domain" :placeholder="COPY.postalDomainPlaceholder" autocomplete="off" />
+                        </template>
+                    </SettingsRow>
+                    <SettingsRow :label="COPY.postalKey" :hint="COPY.postalNote" :error="form.errors.postal_key">
+                        <template #label-aside>
+                            <Badge v-if="props.settings.has_postal_key" tone="success">{{ COPY.secretSet }}</Badge>
+                        </template>
+                        <template #default="{ attrs }">
+                            <Input
+                                v-bind="attrs"
+                                v-model="form.postal_key"
+                                type="password"
+                                autocomplete="off"
+                                :placeholder="COPY.secretPlaceholder"
+                            />
+                        </template>
+                    </SettingsRow>
+                </SettingsCard>
 
-                    <div class="grid gap-2">
-                        <Label for="smtp_port">Port</Label>
-                        <Input id="smtp_port" v-model="form.smtp_port" type="number" autocomplete="off" />
-                        <InputError :message="form.errors.smtp_port" />
-                    </div>
-
-                    <div class="grid gap-2">
-                        <Label for="smtp_encryption">Verschlüsselung</Label>
-                        <SearchableSelect
-                            id="smtp_encryption"
-                            v-model="form.smtp_encryption"
-                            :options="[
-                                { value: 'tls', label: 'STARTTLS (Port 587)' },
-                                { value: 'ssl', label: 'Implizites TLS (Port 465)' },
-                                { value: '', label: 'Keine (unverschlüsselt)' },
-                            ]"
-                        />
-                        <InputError :message="form.errors.smtp_encryption" />
-                    </div>
-
-                    <div class="grid gap-2">
-                        <Label for="smtp_username">Benutzername</Label>
-                        <Input id="smtp_username" v-model="form.smtp_username" autocomplete="off" />
-                        <InputError :message="form.errors.smtp_username" />
-                    </div>
-
-                    <div class="grid gap-2">
-                        <div class="flex items-center justify-between">
-                            <Label for="smtp_password">Passwort</Label>
-                            <span
-                                v-if="props.settings.has_smtp_password"
-                                class="inline-flex items-center rounded-md border border-copper/30 bg-copper/15 px-2 py-0.5 text-xs font-medium text-copper-hi"
-                            >
-                                Gesetzt
-                            </span>
-                        </div>
-                        <Input id="smtp_password" v-model="form.smtp_password" type="password" autocomplete="off" placeholder="unverändert lassen" />
-                        <InputError :message="form.errors.smtp_password" />
-                    </div>
-                </template>
-
-                <template v-if="form.mailer === 'postal'">
-                    <div class="grid gap-2">
-                        <Label for="postal_domain">Postal-Server-URL</Label>
-                        <Input id="postal_domain" v-model="form.postal_domain" placeholder="https://postal.example.com" autocomplete="off" />
-                        <InputError :message="form.errors.postal_domain" />
-                    </div>
-
-                    <div class="grid gap-2">
-                        <div class="flex items-center justify-between">
-                            <Label for="postal_key">API-Credential</Label>
-                            <span
-                                v-if="props.settings.has_postal_key"
-                                class="inline-flex items-center rounded-md border border-copper/30 bg-copper/15 px-2 py-0.5 text-xs font-medium text-copper-hi"
-                            >
-                                Gesetzt
-                            </span>
-                        </div>
-                        <Input id="postal_key" v-model="form.postal_key" type="password" autocomplete="off" placeholder="unverändert lassen" />
-                        <InputError :message="form.errors.postal_key" />
-                    </div>
-
-                    <p class="text-sm text-muted-foreground">Die Absender-Domain muss im Postal-Server für dieses API-Credential freigegeben sein.</p>
-                </template>
-
-                <div class="grid gap-2 border-t border-sidebar-border/70 pt-4 dark:border-sidebar-border">
-                    <Label for="test_recipient">Testmail an</Label>
-                    <Input id="test_recipient" v-model="testRecipient" type="email" placeholder="admin@example.com" autocomplete="off" />
-                </div>
-
-                <div class="flex items-center gap-2 pt-2">
-                    <Button type="submit" :disabled="form.processing">Speichern</Button>
-                    <Button type="button" variant="outline" :disabled="testing || !testRecipient" @click="sendTest">
-                        <Send class="size-4" />
-                        Testmail senden
-                    </Button>
-                </div>
-
-                <p v-if="testResult" :class="['text-sm', testResult.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive']">
-                    {{ testResult.message }}
-                </p>
+                <SaveBar :state="saveState" :error="COPY.invalid" @discard="discard" />
             </form>
+
+            <SettingsCard :title="COPY.sections.test" :description="COPY.testLead">
+                <SettingsRow :label="COPY.recipient" :error="recipientError">
+                    <template #default="{ attrs }">
+                        <div class="flex min-w-0 flex-1 flex-col gap-3">
+                            <div class="flex min-w-0 flex-wrap gap-2">
+                                <Input
+                                    v-bind="attrs"
+                                    v-model="recipient"
+                                    type="email"
+                                    :placeholder="COPY.recipientPlaceholder"
+                                    autocomplete="off"
+                                    class="min-w-48 flex-1"
+                                />
+                                <Button type="button" variant="outline" :loading="running" :disabled="!recipient" @click="sendTest">
+                                    {{ running ? COPY.sending : COPY.send }}
+                                </Button>
+                            </div>
+                            <Callout
+                                v-if="outcome"
+                                :tone="outcome.tone"
+                                :title="outcome.title"
+                                :role="outcome.tone === 'danger' ? 'alert' : 'status'"
+                                class="min-w-0 [overflow-wrap:break-word]"
+                            >
+                                <template v-if="outcome.message">{{ outcome.message }}</template>
+                                <template v-else-if="outcome.tone === 'success' && form.isDirty">{{ COPY.unsaved }}</template>
+                            </Callout>
+                        </div>
+                    </template>
+                </SettingsRow>
+            </SettingsCard>
         </div>
     </AppLayout>
 </template>
