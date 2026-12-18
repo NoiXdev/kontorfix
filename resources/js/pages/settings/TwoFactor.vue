@@ -1,145 +1,186 @@
 <script setup lang="ts">
-import InputError from '@/components/InputError.vue';
+import LabelScope from '@/components/kontorfix/LabelScope.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { settingsCrumbs } from '@/lib/settingsNav';
+import { Head, useForm, usePage } from '@inertiajs/vue3';
+import { Badge, Button, Callout, CopyButton, CopyField, FormField, PinField, SettingsBlock, SettingsCard, SettingsRow } from '@noix-dev/brix-vue';
+import { QrCode } from '@noix-dev/brix-vue/qr-code';
+import { computed, nextTick, ref, useTemplateRef } from 'vue';
+import { proofPayload } from './account';
+import PasswordProofDialog from './partials/PasswordProofDialog.vue';
+import { groupSecret, RECOVERY_FILE_NAME, recoveryCodesText, TWO_FACTOR_COPY as COPY, twoFactorState, type TwoFactorSetup } from './security';
 
-import HeadingSmall from '@/components/HeadingSmall.vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { type BreadcrumbItem } from '@/types';
-
-defineProps<{
+const props = defineProps<{
     enabled: boolean;
     confirmed: boolean;
-    setup: {
-        otpauthUrl: string;
-        secret: string;
-        recoveryCodes: string[];
-    } | null;
+    setup: TwoFactorSetup | null;
 }>();
 
-const breadcrumbItems: BreadcrumbItem[] = [
-    {
-        title: 'Zwei-Faktor',
-        href: '/settings/two-factor',
-    },
-];
+const state = computed(() => twoFactorState(props));
+const badgeTone = { off: 'neutral', setup: 'warning', active: 'success' } as const;
 
-const enable = () => {
-    router.post(route('two-factor.enable'), {}, { preserveScroll: true });
-};
+// `errors.two_factor` is a key the form's own fields do not name.
+const pageErrors = computed(() => usePage().props.errors as Record<string, string | undefined>);
 
-const confirmForm = useForm({
-    code: '',
-});
+const enableForm = useForm({});
 
-const confirm = () => {
+function enable() {
+    enableForm.post(route('two-factor.enable'), { preserveScroll: true });
+}
+
+const confirmForm = useForm({ code: '' });
+const pin = useTemplateRef<{ focus: () => void }>('pin');
+
+function confirm() {
     confirmForm.post(route('two-factor.confirm'), {
         preserveScroll: true,
+        onError: () => {
+            confirmForm.reset('code');
+            void nextTick(() => pin.value?.focus());
+        },
     });
-};
+}
 
-const disableForm = useForm({
-    password: '',
-});
+function saveCodes(codes: string[]) {
+    const url = URL.createObjectURL(new Blob([recoveryCodesText(codes)], { type: 'text/plain' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = RECOVERY_FILE_NAME;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+}
 
-const disable = () => {
-    disableForm.delete(route('two-factor.disable'), {
+// Both dialogs end in the same request: `DELETE two-factor.disable` with the password as typed.
+const dialog = ref<'disable' | 'cancel' | null>(null);
+const proofForm = useForm({ password: '' });
+
+function openDialog(which: 'disable' | 'cancel') {
+    proofForm.reset();
+    proofForm.clearErrors();
+    dialog.value = which;
+}
+
+function setOpen(which: 'disable' | 'cancel', open: boolean) {
+    if (open) return;
+    if (dialog.value === which) dialog.value = null;
+    proofForm.reset();
+    proofForm.clearErrors();
+}
+
+function disable(which: 'disable' | 'cancel') {
+    proofForm.transform((data) => proofPayload(data.password)).delete(route('two-factor.disable'), {
         preserveScroll: true,
-        onSuccess: () => disableForm.reset(),
+        onSuccess: () => {
+            if (dialog.value === which) dialog.value = null;
+        },
+        onFinish: () => proofForm.reset('password'),
     });
-};
+}
 </script>
 
 <template>
-    <AppLayout :breadcrumbs="breadcrumbItems">
-        <Head title="Zwei-Faktor" />
+    <Head :title="COPY.title" />
 
+    <AppLayout :breadcrumbs="settingsCrumbs('/settings/two-factor')">
         <SettingsLayout>
-            <div class="space-y-6">
-                <HeadingSmall title="Zwei-Faktor-Authentifizierung" description="Sichern Sie Ihr Konto mit einem zusätzlichen Bestätigungscode." />
+            <SettingsCard :title="COPY.card" :description="COPY.lead">
+                <template #badge>
+                    <Badge :tone="badgeTone[state]">{{ COPY.badge[state] }}</Badge>
+                </template>
 
-                <!-- State: not enabled -->
-                <div v-if="!enabled" class="space-y-6">
-                    <p class="text-sm text-muted-foreground">
-                        Die Zwei-Faktor-Authentifizierung ist derzeit deaktiviert. Aktivieren Sie sie, um bei jeder Anmeldung zusätzlich einen
-                        zeitbasierten Code aus Ihrer Authenticator-App eingeben zu müssen.
-                    </p>
-
-                    <Button @click="enable">Zwei-Faktor aktivieren</Button>
-                </div>
-
-                <!-- State: enabled, but not yet confirmed (setup in progress) -->
-                <div v-else-if="enabled && !confirmed && setup" class="space-y-6">
-                    <p class="text-sm text-muted-foreground">
-                        Scannen Sie den folgenden QR-Code mit Ihrer Authenticator-App und geben Sie anschließend den generierten Code ein, um die
-                        Einrichtung abzuschließen.
-                    </p>
-
-                    <div class="grid gap-2">
-                        <Label>Einrichtungsschlüssel (manuelle Eingabe)</Label>
-                        <code class="inline-block w-fit rounded bg-muted px-2 py-1 font-mono text-sm tracking-wider">{{ setup.secret }}</code>
-                    </div>
-
-                    <div class="grid gap-2">
-                        <Label>Wiederherstellungscodes</Label>
-                        <p class="text-sm text-muted-foreground">
-                            Bewahren Sie diese Wiederherstellungscodes sicher auf — sie werden nur jetzt angezeigt.
-                        </p>
-                        <ul class="grid gap-1 rounded border bg-muted p-3 font-mono text-sm">
-                            <li v-for="recoveryCode in setup.recoveryCodes" :key="recoveryCode">{{ recoveryCode }}</li>
-                        </ul>
-                    </div>
-
-                    <form @submit.prevent="confirm" class="space-y-6">
-                        <div class="grid gap-2">
-                            <Label for="code">Bestätigungscode</Label>
-                            <Input
-                                id="code"
-                                v-model="confirmForm.code"
-                                type="text"
-                                inputmode="numeric"
-                                autocomplete="one-time-code"
-                                class="mt-1 block w-full"
-                                placeholder="123456"
-                            />
-                            <InputError :message="confirmForm.errors.code" />
+                <template v-if="state === 'off'">
+                    <SettingsBlock class="flex flex-col gap-3">
+                        <Callout tone="info" :title="COPY.off.title">{{ COPY.off.body }}</Callout>
+                        <Callout v-if="pageErrors.two_factor" tone="danger" role="alert">{{ pageErrors.two_factor }}</Callout>
+                        <div>
+                            <Button type="button" :disabled="enableForm.processing" :loading="enableForm.processing" @click="enable">
+                                {{ enableForm.processing ? COPY.enabling : COPY.enable }}
+                            </Button>
                         </div>
+                    </SettingsBlock>
+                </template>
 
-                        <Button :disabled="confirmForm.processing">Bestätigen</Button>
-                    </form>
-                </div>
-
-                <!-- State: confirmed (active) -->
-                <div v-else-if="confirmed" class="space-y-6">
-                    <p class="text-sm font-medium text-green-600">Die Zwei-Faktor-Authentifizierung ist aktiv.</p>
-
-                    <p class="text-sm text-muted-foreground">Geben Sie Ihr Passwort ein, um die Zwei-Faktor-Authentifizierung zu deaktivieren.</p>
-
-                    <form @submit.prevent="disable" class="space-y-6">
-                        <div class="grid gap-2">
-                            <Label for="password">Passwort</Label>
-                            <Input
-                                id="password"
-                                v-model="disableForm.password"
-                                type="password"
-                                autocomplete="current-password"
-                                class="mt-1 block w-full"
-                                placeholder="Passwort"
-                            />
-                            <InputError :message="disableForm.errors.password" />
-                            <p class="text-xs text-muted-foreground">
-                                Kein Passwort für dieses Konto? Feld leer lassen und abschicken — die Bestätigung läuft dann über einen Passkey oder
-                                einen zugeschickten Link zum Setzen eines Passworts.
-                            </p>
+                <template v-else-if="state === 'setup' && setup">
+                    <SettingsBlock>
+                        <Callout tone="info">{{ COPY.scan }}</Callout>
+                    </SettingsBlock>
+                    <SettingsRow :label="COPY.qr.label" :hint="COPY.qr.hint">
+                        <LabelScope :labels="{ qrCodeFailed: COPY.qr.failed }">
+                            <QrCode :value="setup.otpauthUrl" :label="COPY.qr.aria" :size="200" />
+                        </LabelScope>
+                    </SettingsRow>
+                    <SettingsRow :label="COPY.secret.label" :hint="COPY.secret.hint">
+                        <CopyField :value="setup.secret" :display="groupSecret(setup.secret)" :label="COPY.secret.label" />
+                    </SettingsRow>
+                    <SettingsRow :label="COPY.codes.label" :hint="COPY.codes.hint">
+                        <div class="flex min-w-0 flex-1 flex-col gap-3">
+                            <ul class="grid grid-cols-2 gap-x-6 gap-y-1 rounded-lg bg-muted p-3 font-mono text-sm">
+                                <li v-for="recoveryCode in setup.recoveryCodes" :key="recoveryCode">{{ recoveryCode }}</li>
+                            </ul>
+                            <div class="flex flex-wrap gap-2">
+                                <CopyButton :value="recoveryCodesText(setup.recoveryCodes)" :label="COPY.codes.copyAll" labelled />
+                                <Button type="button" variant="secondary" size="sm" @click="saveCodes(setup.recoveryCodes)">{{ COPY.codes.save }}</Button>
+                            </div>
                         </div>
-
-                        <Button variant="destructive" :disabled="disableForm.processing">Zwei-Faktor deaktivieren</Button>
+                    </SettingsRow>
+                    <form id="two-factor-confirm" @submit.prevent="confirm">
+                        <SettingsBlock>
+                            <FormField v-slot="{ attrs }" :label="COPY.code.label" :hint="COPY.code.hint" :error="confirmForm.errors.code">
+                                <PinField
+                                    v-bind="attrs"
+                                    ref="pin"
+                                    v-model="confirmForm.code"
+                                    :length="6"
+                                    :masked="false"
+                                    variant="boxes"
+                                    autocomplete="one-time-code"
+                                    name="code"
+                                />
+                            </FormField>
+                        </SettingsBlock>
                     </form>
-                </div>
-            </div>
+                </template>
+
+                <template v-else>
+                    <SettingsBlock class="flex flex-col items-start gap-3">
+                        <p class="text-sm">{{ COPY.active }}</p>
+                        <Button type="button" variant="destructive" @click="openDialog('disable')">{{ COPY.disable }}</Button>
+                    </SettingsBlock>
+                </template>
+                <template v-if="state === 'setup'" #footer>
+                    <div class="flex items-center justify-between gap-3 border-t border-border px-[18px] py-3">
+                        <Button type="button" variant="ghost" @click="openDialog('cancel')">{{ COPY.cancelDialog.open }}</Button>
+                        <Button type="submit" form="two-factor-confirm" :loading="confirmForm.processing">{{ COPY.confirm }}</Button>
+                    </div>
+                </template>
+            </SettingsCard>
+
+            <PasswordProofDialog
+                v-model:password="proofForm.password"
+                :open="dialog === 'disable'"
+                :title="COPY.disableDialog.title"
+                :description="COPY.disableDialog.description"
+                :confirm-label="COPY.disableDialog.confirm"
+                :busy="proofForm.processing"
+                :error="proofForm.errors.password"
+                @update:open="setOpen('disable', $event)"
+                @submit="disable('disable')"
+            />
+            <PasswordProofDialog
+                v-model:password="proofForm.password"
+                :open="dialog === 'cancel'"
+                :title="COPY.cancelDialog.title"
+                :description="COPY.cancelDialog.description"
+                :confirm-label="COPY.cancelDialog.confirm"
+                :cancel-label="COPY.cancelDialog.back"
+                :busy="proofForm.processing"
+                :error="proofForm.errors.password"
+                @update:open="setOpen('cancel', $event)"
+                @submit="disable('cancel')"
+            />
         </SettingsLayout>
     </AppLayout>
 </template>
