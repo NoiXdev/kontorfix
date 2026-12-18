@@ -34,19 +34,12 @@ const uid = useId();
 const fieldId = `${uid}-password`;
 const formId = `${uid}-form`;
 
-// brix `Input` exposes no focus(), so the field is found by its id.
+// Brix places the focus on open (`initial-focus="first-field"`). After a failed submit the field
+// keeps its place in the open dialog, so it is refocused by its id: brix `Input` exposes no focus().
 function focusField() {
     void nextTick(() => document.getElementById(fieldId)?.focus());
 }
 
-watch(
-    () => props.open,
-    (open) => {
-        if (open) {
-            focusField();
-        }
-    },
-);
 watch(
     () => [props.error, props.refusal],
     () => {
@@ -58,7 +51,7 @@ watch(
 </script>
 
 <template>
-    <Dialog :open="props.open" :title="props.title" :description="props.description" size="md" @update:open="emit('update:open', $event)">
+    <Dialog :open="props.open" :title="props.title" :description="props.description" size="md" initial-focus="first-field" @update:open="emit('update:open', $event)">
         <form :id="formId" class="flex flex-col gap-4" @submit.prevent="emit('submit')">
             <Callout v-if="props.refusal" tone="danger" :title="props.refusalTitle" role="alert">{{ props.refusal }}</Callout>
             <FormField :id="fieldId" :label="PROOF_COPY.label" :error="props.error" :hint="PROOF_COPY.hint">
