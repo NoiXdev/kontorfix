@@ -200,3 +200,11 @@ describe('ACTIVITY_COPY', () => {
         );
     });
 });
+
+describe('changeRows booleans', () => {
+    it('reads an operator flag as Nein and Ja', () => {
+        const rows = changeRows({ attributes: { is_operator: true }, old: { is_operator: false } });
+
+        expect(rows).toEqual([{ field: 'is_operator', before: { kind: 'text', text: 'Nein' }, after: { kind: 'text', text: 'Ja' } }]);
+    });
+});
