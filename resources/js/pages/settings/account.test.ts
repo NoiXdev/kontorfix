@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emailChanged, proofPayload } from './account';
+import { emailChanged, passwordErrorPlan, proofPayload } from './account';
 
 describe('emailChanged', () => {
     it('ignores case and surrounding spaces, like ConfirmPasswordOnEmailChange', () => {
@@ -18,5 +18,30 @@ describe('proofPayload', () => {
 
     it('keeps the password as typed, spaces included', () => {
         expect(proofPayload(' x ')).toEqual({ password: ' x ' });
+    });
+});
+
+describe('passwordErrorPlan', () => {
+    it('resets the new password pair and focuses the new password on a password error', () => {
+        expect(passwordErrorPlan({ password: 'x' })).toEqual({ reset: ['password', 'password_confirmation'], focus: 'password' });
+    });
+
+    it('treats a confirmation error like a password error', () => {
+        expect(passwordErrorPlan({ password_confirmation: 'x' })).toEqual({ reset: ['password', 'password_confirmation'], focus: 'password' });
+    });
+
+    it('resets and focuses the current password on its own error', () => {
+        expect(passwordErrorPlan({ current_password: 'x' })).toEqual({ reset: ['current_password'], focus: 'current_password' });
+    });
+
+    it('resets all three and focuses the current password when both fail', () => {
+        expect(passwordErrorPlan({ current_password: 'x', password: 'y' })).toEqual({
+            reset: ['current_password', 'password', 'password_confirmation'],
+            focus: 'current_password',
+        });
+    });
+
+    it('does nothing without errors', () => {
+        expect(passwordErrorPlan({})).toEqual({ reset: [], focus: null });
     });
 });

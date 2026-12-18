@@ -58,3 +58,43 @@ export const DELETE_COPY = {
     confirm: 'Konto löschen',
     refused: 'Nicht gelöscht',
 };
+
+export type PasswordField = 'current_password' | 'password' | 'password_confirmation';
+
+/**
+ * Which password fields to empty after a failed save, and which to focus. A wrong current
+ * password and a rejected new password each empty their own fields; with both, the current
+ * password is the first to fix.
+ */
+export function passwordErrorPlan(errors: Partial<Record<string, string>>): { reset: PasswordField[]; focus: PasswordField | null } {
+    const current = Boolean(errors.current_password);
+    const next = Boolean(errors.password || errors.password_confirmation);
+    const reset: PasswordField[] = [];
+
+    if (current) {
+        reset.push('current_password');
+    }
+    if (next) {
+        reset.push('password', 'password_confirmation');
+    }
+
+    return { reset, focus: current ? 'current_password' : next ? 'password' : null };
+}
+
+export const PASSWORD_COPY = {
+    title: 'Passwort',
+    card: 'Passwort ändern',
+    lead: 'Verwenden Sie ein langes, zufälliges Passwort.',
+    current: 'Aktuelles Passwort',
+    next: 'Neues Passwort',
+    nextHint: 'Mindestens 8 Zeichen.',
+    confirm: 'Passwort bestätigen',
+    sessions: 'Andere Sitzungen werden abgemeldet. Zugriffstokens, API-Keys und Passkeys bleiben gültig.',
+    save: 'Passwort speichern',
+};
+
+export const APPEARANCE_COPY = {
+    title: 'Erscheinungsbild',
+    card: 'Erscheinungsbild',
+    lead: 'Gilt für diesen Browser. Wirkt sofort, ohne Speichern.',
+};
