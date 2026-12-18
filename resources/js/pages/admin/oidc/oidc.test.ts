@@ -19,7 +19,9 @@ import {
     ROTATE_COPY,
     rotateLabel,
     rotateTitle,
-    SECRET_KEEP,
+    SECRET_KEEP_HINT,
+    SECRET_KEEP_PLACEHOLDER,
+    secretHint,
     SECRET_ROTATE_HINT,
     shortRedirectUri,
     TRUST_FAILED,
@@ -141,9 +143,19 @@ describe('deleteProviderDialog', () => {
     });
 });
 
+describe('secretHint', () => {
+    it('says how to keep and how to rotate a stored secret, and nothing without one', () => {
+        expect(secretHint(true)).toBe(
+            'Leer lassen, um das gespeicherte Secret zu behalten. Für einen Wechsel gibt es auch „Client-Secret rotieren“ in der Liste.',
+        );
+        expect(secretHint(false)).toBeUndefined();
+    });
+});
+
 describe('form copy', () => {
     it('keeps the secret hints, the full trust warning and the section titles', () => {
-        expect(SECRET_KEEP).toBe('leer lassen = gespeichertes Secret behalten');
+        expect(SECRET_KEEP_HINT).toBe('Leer lassen, um das gespeicherte Secret zu behalten.');
+        expect(SECRET_KEEP_PLACEHOLDER).toBe('unverändert');
         expect(SECRET_ROTATE_HINT).toBe('Für einen Wechsel gibt es auch „Client-Secret rotieren“ in der Liste.');
         expect(TRUST_WARNING).toBe(
             'Erlaubt diesem Provider, ein bestehendes Konto allein anhand einer als verifiziert zugesicherten E-Mail-Adresse zu beanspruchen und automatisch damit zu verknüpfen. Nur für Provider aktivieren, denen bei der E-Mail-Verifizierung vertraut wird — ein weniger vertrauenswürdiger Provider könnte sonst eine fremde Adresse behaupten und sich so als dieses Konto anmelden.',

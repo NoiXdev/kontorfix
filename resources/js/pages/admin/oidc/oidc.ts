@@ -196,8 +196,18 @@ export const FORM_COPY = {
     save: 'Speichern',
 } as const;
 
-export const SECRET_KEEP = 'leer lassen = gespeichertes Secret behalten';
+/**
+ * Plan copy: the mockup's „leer lassen = gespeichertes Secret behalten“ was a placeholder, cut off in
+ * the half-width field, so the sentence moves into the hint and the placeholder stays short.
+ */
+export const SECRET_KEEP_HINT = 'Leer lassen, um das gespeicherte Secret zu behalten.';
+export const SECRET_KEEP_PLACEHOLDER = 'unverändert';
 export const SECRET_ROTATE_HINT = 'Für einen Wechsel gibt es auch „Client-Secret rotieren“ in der Liste.';
+
+/** The secret field's hint: only while a stored secret is kept by a blank field. */
+export function secretHint(keepsSecret: boolean): string | undefined {
+    return keepsSecret ? `${SECRET_KEEP_HINT} ${SECRET_ROTATE_HINT}` : undefined;
+}
 
 /** Today's full sentence (inventory §9 item 13); the mockup cuts it short, the contract keeps it. */
 export const TRUST_WARNING =

@@ -24,8 +24,8 @@ import {
     FORM_COPY,
     mergeDiscovery,
     NO_ISSUER,
-    SECRET_KEEP,
-    SECRET_ROTATE_HINT,
+    SECRET_KEEP_PLACEHOLDER,
+    secretHint,
     TRUST_WARNING,
     type DiscoveredEndpoints,
     type DiscoveryConflict,
@@ -163,14 +163,14 @@ function choose(replace: boolean) {
                 <FormField
                     v-slot="{ attrs }"
                     :label="fields.client_secret"
-                    :hint="keepsSecret ? SECRET_ROTATE_HINT : undefined"
+                    :hint="secretHint(keepsSecret)"
                     :error="form.errors.client_secret"
                 >
                     <Input
                         v-bind="attrs"
                         v-model="form.client_secret"
                         type="password"
-                        :placeholder="keepsSecret ? SECRET_KEEP : undefined"
+                        :placeholder="keepsSecret ? SECRET_KEEP_PLACEHOLDER : undefined"
                         autocomplete="new-password"
                         class="font-mono"
                     />
