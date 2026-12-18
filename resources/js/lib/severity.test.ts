@@ -24,7 +24,7 @@ describe('severity', () => {
     });
 
     it('draws each severity as a brix badge tone or hue', () => {
-        expect(severityBadge('critical')).toEqual({ tone: 'danger' });
+        expect(severityBadge('critical')).toEqual({ tone: 'danger', dot: true });
         expect(severityBadge('high')).toEqual({ hue: 'red' });
         expect(severityBadge('medium')).toEqual({ tone: 'warning' });
         expect(severityBadge('low')).toEqual({ hue: 'blue' });

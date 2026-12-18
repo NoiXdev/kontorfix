@@ -28,7 +28,7 @@ export function severityLabel(value: string | null | undefined): string {
  *
  * A state where brix has one, a hue where it has none:
  *
- * - `critical` is the `danger` tone;
+ * - `critical` is the `danger` tone with its dot, so it reads apart from `high`'s red hue in light and dark;
  * - `high` is the `red` hue: a step below critical, still red, but without the danger role;
  * - `medium` is the `warning` tone;
  * - `low` is the `blue` hue. Not the `info` tone: kontorfix binds no info role, so `info` would
@@ -38,12 +38,12 @@ export function severityLabel(value: string | null | undefined): string {
  * Never the `orange` hue: kontorfix binds the second brand ramp to verdigris, so an "orange"
  * badge is green-blue there.
  */
-export type SeverityBadge = { tone: StateTone; hue?: undefined } | { tone?: undefined; hue: Tone };
+export type SeverityBadge = { tone: StateTone; dot?: boolean; hue?: undefined } | { tone?: undefined; dot?: undefined; hue: Tone };
 
 export function severityBadge(value: string | null | undefined): SeverityBadge {
     switch (value) {
         case 'critical':
-            return { tone: 'danger' };
+            return { tone: 'danger', dot: true };
         case 'high':
             return { hue: 'red' };
         case 'medium':
