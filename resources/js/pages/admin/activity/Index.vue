@@ -106,7 +106,8 @@ function goToPage(page: number): void {
                     @update:model-value="onDirection"
                 />
 
-                <template #active>
+                <!-- Only while a filter is on: a folded brix FilterBar never mounts ActiveFilters, so an always-present slot makes it draw Reset with nothing to reset. -->
+                <template v-if="activeFilters.length > 0" #active>
                     <ActiveFilters :filters="activeFilters" @remove="setLog('')" />
                 </template>
 
