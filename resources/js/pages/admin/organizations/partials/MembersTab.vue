@@ -5,7 +5,7 @@ import { ROLE_CHANGE_FAILED, userOptionLabel } from '@/pages/admin/users/members
 import { Link, router } from '@inertiajs/vue3';
 import { Badge, Button, DataTable, FormField, SearchSelect, SelectField, type DataTableColumn } from '@noix-dev/brix-vue';
 import { ShieldCheck, Trash2 } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { HOME_USERS_LEAD, MEMBERS_COPY } from '../organizations';
 import DetachMemberDialog from './DetachMemberDialog.vue';
 
@@ -48,6 +48,15 @@ const userId = ref<string | null>(null);
 const role = ref('member');
 const adding = ref(false);
 const errors = ref<Record<string, string>>({});
+
+// A new pick clears that field's error: the error described the old pick.
+watch(userId, () => {
+    delete errors.value.user_id;
+});
+watch(role, () => {
+    delete errors.value.role;
+});
+
 const userOptions = computed(() => props.assignableUsers.map((u) => ({ value: u.id, label: userOptionLabel(u) })));
 
 function attach() {

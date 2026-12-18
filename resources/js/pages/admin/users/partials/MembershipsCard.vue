@@ -16,7 +16,7 @@ import {
     type DataTableColumn,
 } from '@noix-dev/brix-vue';
 import { Trash2 } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { ROLE_CHANGE_FAILED } from '../memberships';
 import { assignableOrgs, MEMBERSHIPS_COPY } from '../users';
 import RemoveMembershipDialog from './RemoveMembershipDialog.vue';
@@ -63,6 +63,15 @@ const organizationId = ref<string | null>(null);
 const role = ref('member');
 const adding = ref(false);
 const errors = ref<Record<string, string>>({});
+
+// A new pick clears that field's error: the error described the old pick.
+watch(organizationId, () => {
+    delete errors.value.organization_id;
+});
+watch(role, () => {
+    delete errors.value.role;
+});
+
 const options = computed(() =>
     assignableOrgs(props.organizations, props.user.organization_id, props.user.memberships).map((o) => ({ value: o.id, label: o.name })),
 );
