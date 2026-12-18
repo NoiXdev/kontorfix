@@ -40,7 +40,8 @@ function submit() {
 </script>
 
 <template>
-    <Dialog :open="props.open" :title="CREATE_COPY.title" size="md" @update:open="(value: boolean) => emit('update:open', value)">
+    <!-- Not dismissable while the POST runs: closing resets the form, and a 422 would land on an empty, closed form. -->
+    <Dialog :open="props.open" :title="CREATE_COPY.title" size="md" @update:open="(value: boolean) => !form.processing && emit('update:open', value)">
         <form id="create-organization-form" class="flex flex-col gap-4" @submit.prevent="submit">
             <FormField v-slot="{ attrs }" :label="CREATE_COPY.name" :error="form.errors.name">
                 <Input v-bind="attrs" v-model="form.name" :placeholder="CREATE_COPY.namePlaceholder" autocomplete="off" />
@@ -51,7 +52,7 @@ function submit() {
         </form>
 
         <template #footer>
-            <Button variant="ghost" type="button" @click="emit('update:open', false)">{{ CREATE_COPY.cancel }}</Button>
+            <Button variant="ghost" type="button" :disabled="form.processing" @click="emit('update:open', false)">{{ CREATE_COPY.cancel }}</Button>
             <Button type="submit" form="create-organization-form" :loading="form.processing">{{ CREATE_COPY.create }}</Button>
         </template>
     </Dialog>
