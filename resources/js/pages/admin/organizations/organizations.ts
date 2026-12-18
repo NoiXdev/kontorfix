@@ -1,8 +1,9 @@
 /**
  * The words of the Kunden list, its create dialog and its delete dialog (V74, V75, V89), and of the
- * customer page's header, tabs and Einstellungen tab (V73, V76, V77, V78). No brix import here: the
+ * customer page's header, tabs, Einstellungen, Lizenzen, Registries and Tokens tabs (V73, V75-V79). No brix import here: the
  * page hands these to brix components, and the sentences stay testable on their own.
  */
+import { formatDay } from '@/lib/dates';
 import { OCI_AUTO_CREATE_LABEL } from '@/pages/admin/ociAutoCreate';
 
 export const INDEX_COPY = {
@@ -322,3 +323,109 @@ export const REGISTRY_TYPES_COPY = {
     emptyCeiling: 'Instanzweit sind aktuell keine Registry-Typen aktiviert.',
     hint: 'Nur innerhalb der instanzweit erlaubten Typen. Abgewählte Typen liefern für die Registries dieses Kunden kein Protokoll aus.',
 } as const;
+
+// --- Lizenzen tab (V75, V79) ---
+
+export const LICENCES_COPY = {
+    title: 'Lizenzierte Pakete',
+    add: 'Paket lizenzieren',
+    lead: 'Eine Lizenz wird über die kundenweite Quelle ausgeliefert und ist zugleich die Obergrenze für jede Registry dieses Kunden. Läuft sie ab, liefert auch keine Registry dieses Paket mehr. Eine Lizenz zu entfernen hebt dagegen nur die Obergrenze auf.',
+    columns: { package: 'Paket', window: 'Versionsfenster', until: 'Verfügbar bis' },
+    expired: 'abgelaufen',
+    unlimited: 'unbegrenzt',
+    empty: 'Keine lizenzierten Pakete.',
+    picker: 'Paket',
+} as const;
+
+/** Why „Paket lizenzieren“ is off. */
+export const NOTHING_LICENSABLE = 'Keine weiteren teilbaren Pakete.';
+
+export const editLicenceLabel = (pkg: string): string => `Lizenz für ${pkg} bearbeiten`;
+export const removeLicenceLabel = (pkg: string): string => `Lizenz für ${pkg} entfernen`;
+
+/** `min bis max`, an open end as an en dash. */
+export function versionWindow(min: string | null, max: string | null): string {
+    return `${min ?? '–'} bis ${max ?? '–'}`;
+}
+
+/** The licence editor's title (V79): the edit title names its package. */
+export function licenceDialogTitle(mode: 'create' | 'edit', pkg: string): string {
+    return mode === 'create' ? 'Paket lizenzieren' : `Lizenz bearbeiten: ${pkg}`;
+}
+
+/** The remove question (V75): the package is the subject, the licence's facts open the description. */
+export function removeLicenceDialog(target: { pkg: string; organization: string; min: string | null; max: string | null; until: string | null }): {
+    title: string;
+    subject: string;
+    description: string;
+    confirmLabel: string;
+    cancelLabel: string;
+} {
+    const until = target.until ? `bis ${formatDay(target.until)}` : 'unbegrenzt';
+
+    return {
+        title: 'Lizenz wirklich entfernen?',
+        subject: target.pkg,
+        description: `${target.organization} · ${versionWindow(target.min, target.max)} · ${until}. Anders als ein Ablaufdatum entfernt dies nur die kundenweite Obergrenze. Bestehende Registry-Freigaben dieses Kunden bleiben unverändert bestehen.`,
+        confirmLabel: 'Entfernen',
+        cancelLabel: 'Abbrechen',
+    };
+}
+
+/** The dialog's answer when a removal fails without a sentence from the server (plan copy). */
+export const REMOVE_LICENCE_FAILED = 'Die Lizenz konnte nicht entfernt werden.';
+
+// --- Registries and Tokens tabs (V78) ---
+
+export const REGISTRIES_COPY = {
+    columns: { name: 'Name', url: 'URL', packages: 'Pakete', domains: 'Domains' },
+    empty: 'Keine Registries.',
+    copyLabel: (name: string): string => `Adresse von ${name} kopieren`,
+} as const;
+
+export const TOKENS_COPY = {
+    columns: { name: 'Name', ability: 'Berechtigung', registry: 'Registry' },
+    empty: 'Keine Tokens.',
+    openList: 'In der Token-Liste öffnen',
+} as const;
+
+// --- Rows the customer page's Lizenzen, Registries and Tokens tabs draw ---
+
+/**
+ * One org-wide licence this customer holds, as `OrganizationController::show()` sends it. `expired`
+ * is computed server-side, the same way the package page computes it, so the two never compare
+ * `available_until` against „now“ differently.
+ */
+export interface LicenceRow {
+    package_id: string;
+    package_name: string;
+    package_type: string;
+    version_min: string | null;
+    version_max: string | null;
+    available_until: string | null;
+    expired: boolean;
+}
+
+/** A package the „Paket lizenzieren“ picker may offer: shared, non-Docker, not yet licensed. */
+export interface LicensablePackage {
+    id: string;
+    name: string;
+    type: string;
+}
+
+export interface RegistryRow {
+    id: string;
+    name: string;
+    slug: string;
+    // Supplied by App\Services\Registry\RegistryUrl: the /r/{org}/{registry} address.
+    url_path: string;
+    packages_count: number;
+    domains: string[];
+}
+
+export interface TokenRow {
+    id: string;
+    name: string;
+    ability: string;
+    group: string | null;
+}

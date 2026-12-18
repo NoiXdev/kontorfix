@@ -9,10 +9,18 @@ import {
     DELETE_LOCKED,
     DELETE_ORGANIZATION_FAILED,
     deleteOrganizationDialog,
+    editLicenceLabel,
     INDEX_COPY,
+    licenceDialogTitle,
+    LICENCES_COPY,
+    NOTHING_LICENSABLE,
     ORG_TABS,
+    REGISTRIES_COPY,
     registryImpact,
     registryTypesState,
+    REMOVE_LICENCE_FAILED,
+    removeLicenceDialog,
+    removeLicenceLabel,
     SETTINGS_INVALID,
     settingsPayload,
     shownTypesState,
@@ -22,7 +30,9 @@ import {
     splitPaths,
     substitute,
     TAB_LABELS,
+    TOKENS_COPY,
     TYPE_LABELS,
+    versionWindow,
 } from './organizations';
 
 describe('canDelete', () => {
@@ -311,5 +321,57 @@ describe('Kunde page copy and rules (task 7)', () => {
         );
         expect(SETTINGS_INVALID).toBe('Bitte prüfen Sie die markierten Felder.');
         expect(SLUG_DIALOG.title).toBe('Slug ändern?');
+    });
+});
+
+describe('versionWindow', () => {
+    it('names both ends, one end or neither', () => {
+        expect(versionWindow('2.0.0', '2.9.99')).toBe('2.0.0 bis 2.9.99');
+        expect(versionWindow('1.4.0', null)).toBe('1.4.0 bis –');
+        expect(versionWindow(null, '3.0.0')).toBe('– bis 3.0.0');
+        expect(versionWindow(null, null)).toBe('– bis –');
+    });
+});
+
+describe('licenceDialogTitle', () => {
+    it('names the package only when editing', () => {
+        expect(licenceDialogTitle('create', '')).toBe('Paket lizenzieren');
+        expect(licenceDialogTitle('edit', 'acme/ui-kit')).toBe('Lizenz bearbeiten: acme/ui-kit');
+    });
+});
+
+describe('removeLicenceDialog', () => {
+    it('names the package, the customer, the window and the date', () => {
+        expect(removeLicenceDialog({ pkg: 'acme/ui-kit', organization: 'Kadenz GmbH', min: '2.0.0', max: '2.9.99', until: '2027-03-31' })).toEqual({
+            title: 'Lizenz wirklich entfernen?',
+            subject: 'acme/ui-kit',
+            description:
+                'Kadenz GmbH · 2.0.0 bis 2.9.99 · bis 31.03.2027. Anders als ein Ablaufdatum entfernt dies nur die kundenweite Obergrenze. Bestehende Registry-Freigaben dieses Kunden bleiben unverändert bestehen.',
+            confirmLabel: 'Entfernen',
+            cancelLabel: 'Abbrechen',
+        });
+    });
+
+    it('says unbegrenzt for an open-ended licence', () => {
+        const words = removeLicenceDialog({ pkg: 'acme/pdf-tools', organization: 'Kadenz GmbH', min: null, max: null, until: null });
+
+        expect(words.description.startsWith('Kadenz GmbH · – bis – · unbegrenzt. Anders als')).toBe(true);
+    });
+});
+
+describe('licence, registry and token copy', () => {
+    it('keeps the named buttons, empty states and columns', () => {
+        expect(editLicenceLabel('acme/ui-kit')).toBe('Lizenz für acme/ui-kit bearbeiten');
+        expect(removeLicenceLabel('acme/ui-kit')).toBe('Lizenz für acme/ui-kit entfernen');
+        expect(NOTHING_LICENSABLE).toBe('Keine weiteren teilbaren Pakete.');
+        expect(REMOVE_LICENCE_FAILED).toBe('Die Lizenz konnte nicht entfernt werden.');
+        expect(LICENCES_COPY.empty).toBe('Keine lizenzierten Pakete.');
+        expect(LICENCES_COPY.columns).toEqual({ package: 'Paket', window: 'Versionsfenster', until: 'Verfügbar bis' });
+        expect(REGISTRIES_COPY.columns).toEqual({ name: 'Name', url: 'URL', packages: 'Pakete', domains: 'Domains' });
+        expect(REGISTRIES_COPY.copyLabel('Kadenz Intern')).toBe('Adresse von Kadenz Intern kopieren');
+        expect(REGISTRIES_COPY.empty).toBe('Keine Registries.');
+        expect(TOKENS_COPY.columns).toEqual({ name: 'Name', ability: 'Berechtigung', registry: 'Registry' });
+        expect(TOKENS_COPY.empty).toBe('Keine Tokens.');
+        expect(TOKENS_COPY.openList).toBe('In der Token-Liste öffnen');
     });
 });
