@@ -29,6 +29,24 @@ it('shares the seconds left on the confirmation', function () {
         ->assertInertia(fn (Assert $page) => $page->where('auth.confirmSecondsLeft', 0));
 });
 
+it('reads the frozen clock, not the system one', function () {
+    $this->travelTo('2026-12-19 12:00:00');
+
+    $this->actingAs($this->user)
+        ->withSession(['auth.password_confirmed_at' => now()->timestamp - 100])
+        ->get(route('password.confirm'))
+        ->assertInertia(fn (Assert $page) => $page->where('auth.confirmSecondsLeft', 800));
+});
+
+it('caps a confirmation stamped in the future at the timeout', function () {
+    $this->travelTo('2026-12-19 12:00:00');
+
+    $this->actingAs($this->user)
+        ->withSession(['auth.password_confirmed_at' => now()->timestamp + 3600])
+        ->get(route('password.confirm'))
+        ->assertInertia(fn (Assert $page) => $page->where('auth.confirmSecondsLeft', (int) config('auth.password_timeout')));
+});
+
 it('returns to the given page after confirming', function () {
     $this->actingAs($this->user)
         ->get(route('password.confirm', ['return' => '/settings/api-keys?sort=name']))

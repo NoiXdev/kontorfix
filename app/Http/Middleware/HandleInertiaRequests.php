@@ -11,6 +11,7 @@ use App\Services\Portal\PortalContext;
 use App\Services\Scope\OrgScope;
 use App\Support\ExpiryDate;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Date;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -71,7 +72,7 @@ class HandleInertiaRequests extends Middleware
                 // Seconds until `password.confirm` asks again; 0 when logged out or never
                 // confirmed. Lets a page confirm before opening a gated form.
                 'confirmSecondsLeft' => $user instanceof User && $request->hasSession()
-                    ? max(0, (int) $request->session()->get('auth.password_confirmed_at', 0) + (int) config('auth.password_timeout') - time())
+                    ? $this->confirmSecondsLeft((int) $request->session()->get('auth.password_confirmed_at', 0))
                     : 0,
             ],
             // The sidebar organization scope switch. Null when not applicable (logged out
@@ -199,5 +200,18 @@ class HandleInertiaRequests extends Middleware
             // "Lesen" alone, which is all it may mint there.
             'may_publish_tokens' => $isMember && $user->administers($organization->id),
         ];
+    }
+
+    /**
+     * Seconds left on a password confirmation stamped at `$confirmedAt`, read from the same
+     * timeout `password.confirm` (RequirePasswordHoldingSuccess) uses. The clock is Laravel's, so
+     * a frozen test clock counts, and a stamp in the future never reads as more than a full
+     * timeout.
+     */
+    private function confirmSecondsLeft(int $confirmedAt): int
+    {
+        $timeout = (int) config('auth.password_timeout');
+
+        return max(0, min($timeout, $confirmedAt + $timeout - Date::now()->unix()));
     }
 }
