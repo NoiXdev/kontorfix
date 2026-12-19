@@ -7,7 +7,7 @@ import { useUrlParam } from '@/composables/useUrlParam';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { formatDateTime } from '@/lib/dates';
 import { ROLE_OPTIONS, roleLabel } from '@/lib/roles';
-import { createRevealHandoff, revealHandoffKey } from '@/pages/admin/webhooks/revealHandoff';
+import { createRevealHandoff, revealHandoffKey } from '@/composables/revealHandoff';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, usePage } from '@inertiajs/vue3';
 import {

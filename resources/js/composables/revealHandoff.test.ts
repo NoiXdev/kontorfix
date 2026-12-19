@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createRevealHandoff } from './revealHandoff';
+import { createRevealHandoff, revealHandoffKey } from './revealHandoff';
 
 describe('createRevealHandoff', () => {
     it('shows a secret at once when no dialog holds it', () => {
@@ -41,5 +41,11 @@ describe('createRevealHandoff', () => {
         handoff.request();
 
         expect(show).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('revealHandoffKey', () => {
+    it('is named for the shared composable, not for one page', () => {
+        expect(revealHandoffKey.description).toBe('reveal-handoff');
     });
 });

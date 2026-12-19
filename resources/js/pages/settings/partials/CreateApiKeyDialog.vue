@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useFormFailure } from '@/composables/useFormFailure';
-import { createRevealHandoff, revealHandoffKey } from '@/pages/admin/webhooks/revealHandoff';
+import { createRevealHandoff, revealHandoffKey } from '@/composables/revealHandoff';
 import { useForm } from '@inertiajs/vue3';
 import { Button, Callout, Dialog, FormField, Input, SegmentedChoice } from '@noix-dev/brix-vue';
 import { DatePicker } from '@noix-dev/brix-vue/date-picker';

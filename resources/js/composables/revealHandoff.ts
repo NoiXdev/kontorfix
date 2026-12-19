@@ -42,4 +42,4 @@ export function createRevealHandoff(show: () => void): RevealHandoff {
     };
 }
 
-export const revealHandoffKey: InjectionKey<RevealHandoff> = Symbol('webhook-reveal-handoff');
+export const revealHandoffKey: InjectionKey<RevealHandoff> = Symbol('reveal-handoff');

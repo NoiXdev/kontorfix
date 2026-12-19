@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { createRevealHandoff, revealHandoffKey } from '@/pages/admin/webhooks/revealHandoff';
+import { createRevealHandoff, revealHandoffKey } from '@/composables/revealHandoff';
 import { type SharedData } from '@/types';
 import { useForm, usePage } from '@inertiajs/vue3';
 import { Button, Dialog, FormField, Input, SegmentedChoice } from '@noix-dev/brix-vue';

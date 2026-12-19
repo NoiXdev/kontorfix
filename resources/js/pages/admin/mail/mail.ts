@@ -6,6 +6,8 @@
  * the log banner, the driver hint, the card titles and the test card's words are new.
  */
 
+import { ADMIN_SETTINGS_COPY } from '@/lib/adminSettingsCopy';
+
 /**
  * The select's value for „Automatisch (STARTTLS, wenn angeboten)“. The column is nullable, but the
  * select drops an option whose value is `''`, so the form holds this and the payload sends `''`
@@ -92,7 +94,7 @@ export function mailPayload(form: MailForm) {
 
 export const MAIL_COPY = {
     title: 'E-Mail',
-    invalid: 'Bitte prüfen Sie die markierten Felder.',
+    invalid: ADMIN_SETTINGS_COPY.invalid,
 
     banner: {
         title: 'Es werden keine E-Mails versendet',
@@ -131,8 +133,8 @@ export const MAIL_COPY = {
     postalKey: 'API-Credential',
     postalNote: 'Die Absender-Domain muss im Postal-Server für dieses API-Credential freigegeben sein.',
 
-    secretSet: 'Gesetzt',
-    secretPlaceholder: 'unverändert lassen',
+    secretSet: ADMIN_SETTINGS_COPY.secretSet,
+    secretPlaceholder: ADMIN_SETTINGS_COPY.secretPlaceholder,
 
     testLead: 'Geht mit den eingegebenen Werten raus, auch wenn sie noch nicht gespeichert sind.',
     recipient: 'Testmail an',

@@ -65,3 +65,25 @@ it('leaves push-time repository creation alone for a payload that never mentions
 
     expect(SystemSetting::current()->oci_auto_create_repositories)->toBeTrue();
 });
+
+it('names the refused general setting by its page label', function () {
+    $response = $this->actingAs(systemAdmin())
+        ->putJson(route('admin.system.update'), [
+            'registration_enabled' => false,
+            'oci_blob_grace_hours' => 0,
+        ])
+        ->assertUnprocessable();
+
+    expect($response->json('errors.oci_blob_grace_hours.0'))->toContain('Schonfrist');
+});
+
+it('names the registry types by their row label', function () {
+    $response = $this->actingAs(systemAdmin())
+        ->putJson(route('admin.system.update'), [
+            'registration_enabled' => false,
+            'enabled_registry_types' => ['nope'],
+        ])
+        ->assertUnprocessable();
+
+    expect($response->json('errors')['enabled_registry_types.0'][0])->toContain('Erlaubte Typen');
+});

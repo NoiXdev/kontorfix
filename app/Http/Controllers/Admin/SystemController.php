@@ -70,9 +70,11 @@ class SystemController extends Controller
             'oci_blob_grace_hours' => ['sometimes', 'integer', 'min:1'],
         ], [], [
             // The labels the page shows, so a refusal names the field the way its row does.
-            'registration_enabled' => 'Selbst-Registrierung',
-            'enabled_registry_types' => 'Registry-Typen',
-            'enabled_registry_types.*' => 'Registry-Typen',
+            // Kept in step with `resources/js/pages/admin/system/system.ts` (`SYSTEM_COPY`) and
+            // `resources/js/pages/admin/ociAutoCreate.ts`: change a label in one place, change it in all.
+            'registration_enabled' => 'Selbst-Registrierung erlauben',
+            'enabled_registry_types' => 'Erlaubte Typen',
+            'enabled_registry_types.*' => 'Erlaubte Typen',
             'shared_package_role' => 'Berechtigung zum Freigeben',
             'oci_auto_create_repositories' => 'Repositories beim Push anlegen',
             'retention_policy_id' => 'Instanz-Vorgabe',

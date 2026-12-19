@@ -5,7 +5,12 @@
  * The copy of the five cards moved here unchanged from the page; the page names (V103), the change
  * marker, the registry-type words, the further-settings links and the dialog are new. A sentence left
  * inside a `.vue` file is one nothing verifies, which is why it lives here.
+ *
+ * `SystemController@update` quotes the row labels (`registration`, `typesLabel`, and those of
+ * `ociAutoCreate.ts`) in its validation attributes. Change a label here, change it there.
  */
+
+import { ADMIN_SETTINGS_COPY } from '@/lib/adminSettingsCopy';
 
 /**
  * The select's value for „Keine Vorgabe — alles behalten“. The column is nullable, but the select
@@ -147,8 +152,8 @@ export const SYSTEM_COPY = {
     title: 'Allgemein',
     heading: 'Allgemeine Einstellungen',
     lead: 'Gelten für die ganze Instanz und jede Organisation.',
-    changed: 'Geändert',
-    invalid: 'Bitte prüfen Sie die markierten Felder.',
+    changed: ADMIN_SETTINGS_COPY.changed,
+    invalid: ADMIN_SETTINGS_COPY.invalid,
 
     access: {
         title: 'Zugang',

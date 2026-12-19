@@ -11,6 +11,9 @@
  * `OciException::nameUnknownAutoCreateDisabled()`'s refusal message, which names the switch
  * to look for. Three copies of one label drift; one of them then sends the operator hunting
  * for a checkbox whose caption no longer matches.
+ *
+ * The same holds for the labels in `system.ts`: `SystemController@update` names its refused
+ * fields with them in its attribute array, so change one there too.
  */
 
 /**

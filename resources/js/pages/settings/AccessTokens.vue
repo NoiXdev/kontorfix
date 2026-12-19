@@ -7,7 +7,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { settingsCrumbs } from '@/lib/settingsNav';
 import { abilityLabel } from '@/pages/portal/portalTokens';
-import { createRevealHandoff, revealHandoffKey } from '@/pages/admin/webhooks/revealHandoff';
+import { createRevealHandoff, revealHandoffKey } from '@/composables/revealHandoff';
 import { type SharedData } from '@/types';
 import { Head, usePage } from '@inertiajs/vue3';
 import {

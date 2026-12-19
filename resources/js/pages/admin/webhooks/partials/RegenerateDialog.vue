@@ -3,7 +3,7 @@ import { useConfirmVisit } from '@/composables/useConfirmVisit';
 import { router } from '@inertiajs/vue3';
 import { ConfirmDialog } from '@noix-dev/brix-vue';
 import { inject, onBeforeUnmount, ref, watch } from 'vue';
-import { revealHandoffKey } from '../revealHandoff';
+import { revealHandoffKey } from '@/composables/revealHandoff';
 import { REGENERATE_FAILED, regenerateDialog } from '../webhooks';
 
 /**

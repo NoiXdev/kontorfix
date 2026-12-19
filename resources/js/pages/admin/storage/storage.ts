@@ -7,6 +7,8 @@
  * the driver choice and hints, the test card's words and the dialog are new.
  */
 
+import { ADMIN_SETTINGS_COPY } from '@/lib/adminSettingsCopy';
+
 export type Driver = 'local' | 's3';
 
 /** The `settings` prop of `admin/storage/Index`, from `StorageController@show`. The secret is never sent. */
@@ -89,8 +91,8 @@ export function storageTarget(form: StorageForm): string {
 export const STORAGE_COPY = {
     title: 'Speicher',
     card: 'Ablage der Paket-Artefakte',
-    changed: 'Geändert',
-    invalid: 'Bitte prüfen Sie die markierten Felder.',
+    changed: ADMIN_SETTINGS_COPY.changed,
+    invalid: ADMIN_SETTINGS_COPY.invalid,
 
     driver: 'Treiber',
     drivers: [
@@ -116,8 +118,8 @@ export const STORAGE_COPY = {
     urlPlaceholder: 'https://cdn.example.com',
     pathStyle: 'Path-Style-Endpoint verwenden',
 
-    secretSet: 'Gesetzt',
-    secretPlaceholder: 'unverändert lassen',
+    secretSet: ADMIN_SETTINGS_COPY.secretSet,
+    secretPlaceholder: ADMIN_SETTINGS_COPY.secretPlaceholder,
 
     test: 'Verbindungstest',
     testLead: 'Schreibt, liest und löscht eine Probedatei mit den eingegebenen Werten, auch ungespeichert.',

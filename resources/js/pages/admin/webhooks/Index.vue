@@ -10,7 +10,7 @@ import AuditTab from './partials/AuditTab.vue';
 import IncomingTab from './partials/IncomingTab.vue';
 import OutgoingTab from './partials/OutgoingTab.vue';
 import WebhookReveal from './partials/WebhookReveal.vue';
-import { createRevealHandoff, revealHandoffKey } from './revealHandoff';
+import { createRevealHandoff, revealHandoffKey } from '@/composables/revealHandoff';
 import {
     deliveryAnchor,
     PAGE_COPY,

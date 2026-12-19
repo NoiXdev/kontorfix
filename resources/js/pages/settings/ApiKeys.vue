@@ -6,7 +6,7 @@ import { FILTER_ALL, useTableState, type ColumnDef } from '@/composables/useTabl
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { settingsCrumbs } from '@/lib/settingsNav';
-import { createRevealHandoff, revealHandoffKey } from '@/pages/admin/webhooks/revealHandoff';
+import { createRevealHandoff, revealHandoffKey } from '@/composables/revealHandoff';
 import { type SharedData } from '@/types';
 import { Head, usePage } from '@inertiajs/vue3';
 import {
