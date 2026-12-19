@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { burstOutcome, entryInstant, groupBursts, localDay, localMinute, timeOfDay, type ActivityEntry } from './activityGroups';
+import { burstOutcome, entryInstant, groupBursts, localDay, timeOfDay, type ActivityEntry } from './activityGroups';
 import { entryAt } from './activityPresentation';
 
 const at = (id: number, exact: string): ActivityEntry => ({
@@ -294,10 +294,8 @@ describe('browser-zone day and minute (D11)', () => {
     const zone = 'Europe/Berlin';
 
     it('renders a UTC instant in the given zone', () => {
-        expect(localMinute(new Date('2026-12-19T22:30:00Z'), zone)).toBe('2026-12-19T23:30');
         expect(localDay(new Date('2026-12-19T22:30:00Z'), zone)).toBe('2026-12-19');
-        // h23: the first hour after midnight is 00, not 24.
-        expect(localMinute(new Date('2026-12-19T23:05:00Z'), zone)).toBe('2026-12-20T00:05');
+        expect(localDay(new Date('2026-12-19T23:05:00Z'), zone)).toBe('2026-12-20');
     });
 
     it('puts an entry at 23:30 browser-local under its browser-local day', () => {
@@ -322,7 +320,6 @@ describe('browser-zone day and minute (D11)', () => {
                 iso(6, '2026-12-19T23:00:10Z'),
             ],
             true,
-            zone,
         );
 
         expect(rows.map((r) => r.type)).toEqual(['burst', 'burst']);
@@ -332,8 +329,8 @@ describe('browser-zone day and minute (D11)', () => {
         ]);
     });
 
-    it('buckets bursts by the browser-local minute, not the wall time the server wrote', () => {
-        // The same browser-local minute, though the server's wall times name two different ones.
+    it('buckets bursts by the minute of the instant, not the wall time the server wrote', () => {
+        // One minute of the instant, though the server's wall times name three different ones.
         const rows = groupBursts(
             [
                 { ...iso(1, '2026-12-19T09:00:10Z'), created_at_exact: '2026-12-19 09:00:10' },
@@ -341,10 +338,32 @@ describe('browser-zone day and minute (D11)', () => {
                 { ...iso(3, '2026-12-19T09:00:30Z'), created_at_exact: '2026-12-19 09:02:30' },
             ],
             true,
-            zone,
         );
 
         expect(rows.map((r) => r.type)).toEqual(['burst']);
+    });
+
+    it('never folds the hour a clock change repeats into one burst', () => {
+        // 00:30:10Z and 01:30:20Z are both 02:30 on the Berlin wall on 25 October 2026.
+        const wall = new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'short', timeZone: zone });
+        expect(wall.format(new Date('2026-10-25T00:30:10Z'))).toBe(wall.format(new Date('2026-10-25T01:30:20Z')));
+
+        const rows = groupBursts(
+            [
+                iso(1, '2026-10-25T00:30:10Z'),
+                iso(2, '2026-10-25T00:30:10Z'),
+                iso(3, '2026-10-25T00:30:10Z'),
+                iso(4, '2026-10-25T01:30:20Z'),
+                iso(5, '2026-10-25T01:30:20Z'),
+                iso(6, '2026-10-25T01:30:20Z'),
+            ],
+            true,
+        );
+
+        expect(rows.map((r) => (r.type === 'burst' ? r.entries.map((e) => e.id) : []))).toEqual([
+            [1, 2, 3],
+            [4, 5, 6],
+        ]);
     });
 
     it('still groups a legacy entry that carries only the wall time (Review Focus 4)', () => {
@@ -354,7 +373,7 @@ describe('browser-zone day and minute (D11)', () => {
         expect(entryInstant(legacy(1))).toEqual(new Date('2026-12-19T10:00:00'));
         expect(localDay(entryInstant(legacy(1))!)).toBe('2026-12-19');
 
-        const rows = groupBursts([legacy(1), legacy(2), legacy(3)], true, zone);
+        const rows = groupBursts([legacy(1), legacy(2), legacy(3)], true);
 
         expect(rows).toHaveLength(1);
         expect(rows[0].type === 'burst' && rows[0].entries).toHaveLength(3);
@@ -364,6 +383,6 @@ describe('browser-zone day and minute (D11)', () => {
         const bare = (id: number) => ({ ...at(id, ''), created_at_exact: null });
 
         expect(entryInstant(bare(1))).toBeNull();
-        expect(groupBursts([bare(1), bare(2), bare(3)], true, zone).map((r) => r.type)).toEqual(['single', 'single', 'single']);
+        expect(groupBursts([bare(1), bare(2), bare(3)], true).map((r) => r.type)).toEqual(['single', 'single', 'single']);
     });
 });

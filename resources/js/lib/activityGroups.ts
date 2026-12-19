@@ -1,6 +1,6 @@
 /**
  * Folds activity log entries into bursts for the timeline view, and reads the browser-local
- * day and minute an entry belongs to. brix's timeline draws the day headings from `at`.
+ * day an entry belongs to. brix's timeline draws the day headings from `at`.
  *
  * Extracted from the component so the boundary cases can be tested: there is no frontend
  * runner for components, and the in-app browser cannot load this application, so logic left
@@ -63,9 +63,6 @@ function partsIn(date: Date, timeZone: string | undefined): Record<string, strin
             year: 'numeric',
             month: '2-digit',
             day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-            hourCycle: 'h23',
             timeZone,
         });
         partFormatters.set(cacheKey, formatter);
@@ -76,18 +73,14 @@ function partsIn(date: Date, timeZone: string | undefined): Record<string, strin
     return Object.fromEntries(formatter.formatToParts(date).map((part) => [part.type, part.value]));
 }
 
-/** The calendar day of `date` in `timeZone` (the browser's when undefined), as `YYYY-MM-DD`. */
+/**
+ * The calendar day of `date` in `timeZone` (the browser's when undefined), as `YYYY-MM-DD`.
+ * It serves the D11 day test: brix draws the headings itself, from the same instant.
+ */
 export function localDay(date: Date, timeZone?: string): string {
     const p = partsIn(date, timeZone);
 
     return `${p.year}-${p.month}-${p.day}`;
-}
-
-/** The minute of `date` in `timeZone` (the browser's when undefined), as `YYYY-MM-DDTHH:mm`. */
-export function localMinute(date: Date, timeZone?: string): string {
-    const p = partsIn(date, timeZone);
-
-    return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 }
 
 /**
@@ -143,17 +136,19 @@ const MIN_BURST_SIZE = 3;
  * subject: that omission is what turns twelve "package updated" rows about twelve different
  * packages into one "12 Pakete aktualisiert" row instead of leaving them all separate.
  *
- * The minute is the one in `timeZone` (the browser's when undefined), the zone the times and
- * day headings are shown in (D11), so a burst never spans a midnight the reader sees.
+ * The minute is the epoch minute of the entry's instant, not a wall-clock minute: in the hour
+ * a clock change repeats, two instants an hour apart share a wall time but never an epoch
+ * minute. Every real zone offset is whole minutes, so an epoch minute never spans the
+ * midnight the reader sees either (D11).
  */
-function burstKey(entry: ActivityEntry, timeZone: string | undefined): string | null {
+function burstKey(entry: ActivityEntry): string | null {
     const instant = entryInstant(entry);
 
     if (instant === null) {
         return null;
     }
 
-    const minute = localMinute(instant, timeZone);
+    const minute = String(Math.floor(instant.getTime() / 60000));
 
     return [minute, entry.log_name ?? '', entry.event ?? '', entry.subject_type ?? '', entry.causer ?? ''].join('|');
 }
@@ -215,10 +210,8 @@ function collapseBySubject(entries: ActivityEntry[]): ActivityEntry[] {
  *
  * The order of `entries` is preserved: a burst's own `entries` are in the order the caller
  * gave them. Order is the caller's decision, never something to re-sort here.
- *
- * `timeZone` is for tests; the page leaves it undefined, which is the browser's zone.
  */
-export function groupBursts(entries: ActivityEntry[], chronological: boolean, timeZone?: string): ActivityRow[] {
+export function groupBursts(entries: ActivityEntry[], chronological: boolean): ActivityRow[] {
     if (!chronological) {
         return entries.map((entry) => ({ type: 'single', entry }));
     }
@@ -242,7 +235,7 @@ export function groupBursts(entries: ActivityEntry[], chronological: boolean, ti
     };
 
     for (const entry of entries) {
-        const key = burstKey(entry, timeZone);
+        const key = burstKey(entry);
 
         if (key !== null && key === runKey) {
             run.push(entry);
