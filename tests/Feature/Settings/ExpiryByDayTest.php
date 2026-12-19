@@ -112,3 +112,28 @@ it('passes minExpiresOn and serverToday', function () {
     }
     expect(ExpiryDate::minDay())->toBe('2026-12-20');
 });
+
+// A malformed expiry is a validation error, never a 500.
+dataset('malformed expiry', [
+    'text' => 'foo',
+    'impossible month' => '2027-13-01T00:00',
+    'array' => [['x']],
+]);
+
+it('answers a malformed expiry with a validation error on every create route', function (mixed $bad) {
+    $me = User::factory()->create(['organization_id' => Organization::factory()->create()->id]);
+
+    $this->actingAs($me)->post('/settings/tokens', ['name' => 'm', 'ability' => 'read', 'expires_at' => $bad])
+        ->assertSessionHasErrors('expires_at');
+
+    [, $plain] = ApiKey::issue($me, 'parent', ApiKeyPermission::Write);
+    $this->withToken($plain)->postJson('/api/v1/me/api-keys', [
+        'name' => 'm', 'permission' => 'read', 'expires_at' => $bad,
+    ])->assertStatus(422)->assertJsonValidationErrors('expires_at');
+
+    [, $adminKey] = ApiKey::issue(superAdmin(), 'admin', ApiKeyPermission::Write);
+    $this->withToken($adminKey)->postJson('/api/v1/registry-tokens', [
+        'name' => 'm', 'organization_id' => Organization::factory()->create()->id,
+        'ability' => 'read', 'expires_at' => $bad,
+    ])->assertStatus(422)->assertJsonValidationErrors('expires_at');
+})->with('malformed expiry');

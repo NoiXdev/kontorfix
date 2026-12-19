@@ -50,13 +50,19 @@ class StoreApiKeyRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:190'],
             'permission' => ['required', Rule::enum(ApiKeyPermission::class)],
-            'expires_at' => ['nullable', 'date', new ExpiresInFuture],
+            'expires_at' => ['bail', 'nullable', 'date', new ExpiresInFuture],
         ];
     }
 
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
+            // A malformed expiry is already refused by the rules; the clamps compare days
+            // and cannot read it.
+            if ($validator->errors()->has('expires_at')) {
+                return;
+            }
+
             $this->clampToCeiling($validator);
             $this->clampToParentKey($validator);
         });

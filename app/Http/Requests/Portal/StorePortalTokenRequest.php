@@ -39,7 +39,7 @@ class StorePortalTokenRequest extends FormRequest
             ],
             'ability' => ['nullable', Rule::enum(TokenAbility::class)],
             // Optional lifetime. Omitting it keeps the token open-ended.
-            'expires_at' => ['nullable', 'date', new ExpiresInFuture],
+            'expires_at' => ['bail', 'nullable', 'date', new ExpiresInFuture],
         ];
     }
 }
