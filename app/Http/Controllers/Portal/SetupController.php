@@ -8,6 +8,7 @@ use App\Models\RegistryToken;
 use App\Services\Portal\PortalContext;
 use App\Services\Registry\RegistryTypeService;
 use App\Services\Registry\SetupSnippetBuilder;
+use App\Support\HistoryEncryption;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -32,6 +33,8 @@ class SetupController extends Controller
 
     public function show(Request $request): Response
     {
+        HistoryEncryption::applyFor($request);
+
         $organization = PortalContext::get($request);
 
         return Inertia::render('portal/Setup', [

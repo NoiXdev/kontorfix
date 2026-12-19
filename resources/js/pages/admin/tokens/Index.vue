@@ -84,7 +84,9 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: INDEX_COPY.title, href: '/admin/
 // --- The one-time reveal (V56): held after the flash is gone, until „Schließen“ or the page is left. ---
 const callout = newTokenCallout();
 const page = usePage<SharedData>();
-const { held: plainTextToken, clear: clearToken } = useHeldFlash(() => page.props.flash?.plainTextToken ?? null);
+const { held: plainTextToken, clear: clearToken } = useHeldFlash(() => page.props.flash?.plainTextToken ?? null, {
+    scrub: ['plainTextToken'],
+});
 
 const orgOptions = computed(() => props.organizations.map((o) => ({ value: o.id, label: o.name })));
 const abilityOptions = [

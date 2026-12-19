@@ -28,6 +28,7 @@ use App\Services\Scope\OrgScope;
 use App\Services\Slugs\SlugClaimGuard;
 use App\Support\ActivityPresenter;
 use App\Support\CredentialUrl;
+use App\Support\HistoryEncryption;
 use App\Support\Licence\VersionBounds;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -148,9 +149,11 @@ class GroupController extends Controller
             ->all();
     }
 
-    public function show(Group $group, SetupSnippetBuilder $snippets, RegistryUrl $url, RegistryTypeService $types): Response
+    public function show(Request $request, Group $group, SetupSnippetBuilder $snippets, RegistryUrl $url, RegistryTypeService $types): Response
     {
         $this->assertAdministersGroupInScope($group);
+
+        HistoryEncryption::applyFor($request);
 
         // `slug` on the organization is load-bearing, not decoration: the setup snippets
         // address the registry as /r/{orgSlug}/{groupSlug} via RegistryUrl. `portal_enabled`

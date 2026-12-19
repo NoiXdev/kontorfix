@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\Group;
+use App\Models\Organization;
 use App\Models\User;
 
 // The settings pages sit behind `password.confirm`; start from a confirmed session.
@@ -25,3 +27,24 @@ it('does not encrypt history over plain http on another host', function () {
 
     expect($response->viewData('page')['encryptHistory'] ?? false)->toBeFalse();
 });
+
+it('encrypts history on every page that flashes a secret', function (string $page) {
+    $operator = Organization::factory()->create(['is_operator' => true]);
+    $admin = User::factory()->create(['organization_id' => $operator->id, 'role' => 'admin']);
+    $org = Organization::factory()->create(['slug' => 'acme']);
+    $group = Group::factory()->for($org)->create();
+    $member = User::factory()->for($org)->create(['role' => 'member']);
+
+    [$user, $url] = match ($page) {
+        'admin tokens' => [$admin, '/admin/tokens'],
+        'admin robots' => [$admin, '/admin/robots'],
+        'admin webhooks' => [$admin, '/admin/webhooks'],
+        'admin group' => [$admin, "/admin/groups/{$group->id}"],
+        'portal registry' => [$member, "/c/acme/registries/{$group->id}"],
+        default => [$member, '/c/acme/setup'],
+    };
+
+    $response = $this->actingAs($user)->get('https://kontorfix.test'.$url)->assertOk();
+
+    expect($response->viewData('page'))->toHaveKey('encryptHistory', true);
+})->with(['admin tokens', 'admin robots', 'admin webhooks', 'admin group', 'portal registry', 'portal setup']);

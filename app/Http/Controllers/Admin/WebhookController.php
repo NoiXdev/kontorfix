@@ -14,8 +14,10 @@ use App\Models\IncomingWebhookEvent;
 use App\Models\Webhook;
 use App\Models\WebhookDelivery;
 use App\Services\Scope\OrgScope;
+use App\Support\HistoryEncryption;
 use App\Support\WebhookUrl;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -27,8 +29,10 @@ class WebhookController extends Controller
     /** Why a test ping or a redelivery of a switched-off webhook is refused (409). */
     private const WEBHOOK_DISABLED = 'Der Webhook ist ausgeschaltet. Schalten Sie ihn unter „Ausgehend“ ein und versuchen Sie es erneut.';
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        HistoryEncryption::applyFor($request);
+
         // Outgoing webhooks carry an organization (nullable — legacy, instance-wide config
         // predates the column). A super-admin viewing "all orgs" sees everything, including
         // those legacy rows; anyone scoped to specific organizations only sees rows owned by

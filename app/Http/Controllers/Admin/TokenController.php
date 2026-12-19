@@ -12,6 +12,7 @@ use App\Models\Group;
 use App\Models\Organization;
 use App\Models\RegistryToken;
 use App\Services\Scope\OrgScope;
+use App\Support\HistoryEncryption;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -23,6 +24,8 @@ class TokenController extends Controller
 
     public function index(Request $request): Response
     {
+        HistoryEncryption::applyFor($request);
+
         $orgIds = $this->scopedOrgIds();
 
         // The list is not paginated, so the default must keep the ever-growing pile of

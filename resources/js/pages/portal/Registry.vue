@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import RegistrySetup from '@/components/kontorfix/RegistrySetup.vue';
 import SharedBadge from '@/components/kontorfix/SharedBadge.vue';
+import { useHeldFlash } from '@/composables/useHeldFlash';
 import { useRegistryTypes } from '@/composables/useRegistryTypes';
 import { useTableState, type ColumnDef } from '@/composables/useTableState';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -26,7 +27,7 @@ import {
     type TableSort,
 } from '@noix-dev/brix-vue';
 import { Trash2 } from 'lucide-vue-next';
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { useUrlTab } from '@/composables/useUrlTab';
 import { installCell, installCommandCopyLabel, type PortalPackageType } from './portalInstall';
 import { badgesFor, packageCountLabel, SHARED_BADGE_TITLE } from './portalPackages';
@@ -174,7 +175,7 @@ const packageTable = useTableState<PackageRow>({
 });
 
 const page = usePage<SharedData>();
-const plainTextToken = computed(() => page.props.flash?.plainTextToken ?? null);
+const { held: plainTextToken, clear: clearToken } = useHeldFlash(() => page.props.flash?.plainTextToken ?? null, { scrub: ['plainTextToken'] });
 
 // Both token forms on this page POST to portal.tokens.store, so both read the one flag.
 // `?? false`: no addressed organization means no portal token to mint.
@@ -258,16 +259,9 @@ const packageCount = computed(() =>
 );
 const tokenCount = computed(() => tokenCountLabel(tokenTable.matchCount.value, tokenTable.totalCount.value, tokenTable.hasActiveFilters.value));
 
-// Re-armed by every new token: the callout shows again after "Schließen" once another is minted.
+// The held token stays until "Schließen"; the next minted token shows the callout again.
 const callout = newTokenCallout();
-const tokenCalloutDismissed = ref(false);
-watch(plainTextToken, (value) => {
-    if (value) {
-        tokenCalloutDismissed.value = false;
-    }
-});
-
-const showTokenCallout = computed(() => !!plainTextToken.value && !tokenCalloutDismissed.value);
+const showTokenCallout = computed(() => !!plainTextToken.value);
 
 const expiry = ref<TokenExpiryChoice>('never');
 // `expires_at` is not a key of the form's data, so its server error is read through a wider type.
@@ -474,7 +468,7 @@ const breadcrumbs: BreadcrumbItem[] = [
                                 <p class="text-sm">{{ callout.note }}</p>
                             </div>
                             <template #actions>
-                                <Button variant="ghost" size="sm" @click="tokenCalloutDismissed = true">{{ callout.dismiss }}</Button>
+                                <Button variant="ghost" size="sm" @click="clearToken()">{{ callout.dismiss }}</Button>
                             </template>
                         </Callout>
 

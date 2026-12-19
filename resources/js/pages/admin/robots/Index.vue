@@ -42,10 +42,15 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: INDEX_COPY.title, href: '/admin/
 // Every visit on this page keeps its state (`preserveState`), so revoke, delete, create and the
 // table's own URL visits leave the held key in place (V56).
 const page = usePage<SharedData>();
-const { held: reveal, clear: clearReveal } = useHeldFlash(() => {
-    const key = page.props.flash?.plainApiKey;
-    return key ? { key, owner: page.props.flash?.apiKeyIssued?.owner ?? '', expires_at: page.props.flash?.apiKeyIssued?.expires_at ?? null } : null;
-});
+const { held: reveal, clear: clearReveal } = useHeldFlash(
+    () => {
+        const key = page.props.flash?.plainApiKey;
+        return key
+            ? { key, owner: page.props.flash?.apiKeyIssued?.owner ?? '', expires_at: page.props.flash?.apiKeyIssued?.expires_at ?? null }
+            : null;
+    },
+    { scrub: ['plainApiKey', 'apiKeyIssued'] },
+);
 const revealPart = ref<InstanceType<typeof SecretReveal> | null>(null);
 const revealDetail = computed(() => (reveal.value === null ? null : REVEAL_COPY.expiryDetail(reveal.value.expires_at, props.apiKeyMaxTtlDays)));
 

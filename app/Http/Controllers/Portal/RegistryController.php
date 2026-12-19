@@ -17,6 +17,7 @@ use App\Services\Registry\RegistryUrl;
 use App\Services\Registry\SetupSnippetBuilder;
 use App\Services\RegistryAccessService;
 use App\Services\Scanner\ScanCardPresenter;
+use App\Support\HistoryEncryption;
 use App\Support\VersionOrder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
@@ -91,6 +92,8 @@ class RegistryController extends Controller
 
     public function show(Request $request, Group $group): Response
     {
+        HistoryEncryption::applyFor($request);
+
         $organization = PortalContext::get($request);
         // `groups.portal_enabled` — whether this registry appears in the portal at all, the
         // same predicate index() and PortalPackages ask of the same column.

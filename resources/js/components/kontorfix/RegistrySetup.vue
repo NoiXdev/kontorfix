@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { scrubFlash } from '@/composables/useHeldFlash';
 import { abilityChoices, fixedAbilityNote, TOKEN_EXPIRY_CHOICES, withExpiry, type TokenExpiryChoice } from '@/pages/portal/portalTokens';
 import { type SharedData } from '@/types';
 import { useForm, usePage } from '@inertiajs/vue3';
@@ -205,6 +206,8 @@ watch(plainTextToken, (value) => {
         activeToken.value = value;
         awaitingToken.value = false;
         showCreate.value = false;
+        // The token is in `sessionTokens` now; the history entry must not keep it.
+        void scrubFlash(['plainTextToken']);
     }
 });
 

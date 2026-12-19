@@ -10,6 +10,7 @@ import {
     type TokenAbilityChoice,
     type TokenExpiryChoice,
 } from '@/pages/portal/portalTokens';
+import { useHeldFlash } from '@/composables/useHeldFlash';
 import { type SharedData } from '@/types';
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import { Button, Callout, ConfirmDialog, CopyField, DataTable, FormField, Input, SelectField, type DataTableColumn } from '@noix-dev/brix-vue';
@@ -70,7 +71,7 @@ const expiresError = computed(() => (form.errors as Record<string, string | unde
 // reveals its own token in its snippets, the same `awaitingToken` pattern RegistrySetup uses.
 const callout = newTokenCallout();
 const page = usePage<SharedData>();
-const plainTextToken = computed(() => page.props.flash?.plainTextToken ?? null);
+const { held: plainTextToken } = useHeldFlash(() => page.props.flash?.plainTextToken ?? null, { scrub: ['plainTextToken'] });
 const awaitingToken = ref(false);
 const revealed = ref<string | null>(null);
 

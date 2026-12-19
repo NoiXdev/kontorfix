@@ -11,6 +11,7 @@ use App\Models\ApiKey;
 use App\Models\Organization;
 use App\Models\User;
 use App\Services\Scope\OrgScope;
+use App\Support\HistoryEncryption;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -19,8 +20,10 @@ use Inertia\Response;
 
 class RobotController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        HistoryEncryption::applyFor($request);
+
         // Same rule as UserController::index(): instance-wide by default, narrowed to the
         // active console scope's organization when one is selected.
         $activeOrgId = app(OrgScope::class)->activeId();

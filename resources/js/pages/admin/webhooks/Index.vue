@@ -37,10 +37,13 @@ const tabItems = WEBHOOK_TABS.map((value) => ({ value, label: PAGE_COPY.tabs[val
 
 // --- The one-time reveal (V56): held after the flash is gone, until „Schließen“ or the page is left. ---
 const page = usePage<SharedData>();
-const { held: reveal, clear: clearReveal } = useHeldFlash(() => {
-    const secret = page.props.flash?.incomingWebhookSecret;
-    return secret ? { secret, url: page.props.flash?.incomingWebhookUrl ?? '' } : null;
-});
+const { held: reveal, clear: clearReveal } = useHeldFlash(
+    () => {
+        const secret = page.props.flash?.incomingWebhookSecret;
+        return secret ? { secret, url: page.props.flash?.incomingWebhookUrl ?? '' } : null;
+    },
+    { scrub: ['incomingWebhookSecret', 'incomingWebhookUrl'] },
+);
 const revealPart = ref<InstanceType<typeof WebhookReveal> | null>(null);
 
 // A new secret (after create or „Secret neu erzeugen“ far down the table) is scrolled into view
