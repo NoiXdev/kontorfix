@@ -8,6 +8,9 @@ import { computed } from 'vue';
 // The settings pages' frame: heading, a grouped column from `lg` up, a link tab bar below it, and
 // the page in the second column. The current entry comes from the Inertia page, never from
 // `window.location`, so it is right during server rendering and after a visit.
+// `wide` is for the access pages, whose tables need the full column.
+defineProps<{ wide?: boolean }>();
+
 const page = usePage();
 const current = computed(() => currentSettingsHref(page.url));
 const tabs = computed(() => settingsTabs(page.url));
@@ -49,8 +52,8 @@ const tabs = computed(() => settingsTabs(page.url));
                 />
             </div>
 
-            <div class="min-w-0 max-w-2xl">
-                <section class="max-w-xl space-y-12">
+            <div :class="['min-w-0', { 'max-w-2xl': !wide }]">
+                <section :class="['space-y-12', { 'max-w-xl': !wide }]">
                     <slot />
                 </section>
             </div>
