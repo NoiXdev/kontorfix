@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import SecretReveal from '@/components/kontorfix/SecretReveal.vue';
 import { useHeldFlash } from '@/composables/useHeldFlash';
-import { useTableState, type ColumnDef } from '@/composables/useTableState';
+import { FILTER_ALL, useTableState, type ColumnDef } from '@/composables/useTableState';
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { settingsCrumbs } from '@/lib/settingsNav';
@@ -124,21 +124,16 @@ const statusFilter = computed({
     set: (value: string) => table.setFilter('status', value),
 });
 
-// brix's select cannot hold an empty value, so "all" stands for the cleared filter.
-const permissionChoices = [{ value: 'all', label: COPY.filters.all }, ...COPY.permissionChoices];
+// brix's select cannot hold an empty value, so `FILTER_ALL` stands for the cleared filter.
+const permissionChoices = [{ value: FILTER_ALL, label: COPY.filters.all }, ...COPY.permissionChoices];
 const permissionFilter = computed({
-    get: () => table.filterValues.permission.value || 'all',
-    set: (value: string) => table.setFilter('permission', value === 'all' ? '' : value),
+    get: () => table.filterValues.permission.value || FILTER_ALL,
+    set: (value: string) => table.setFilter('permission', value === FILTER_ALL ? '' : value),
 });
 
 const countLabel = computed(() =>
     table.matchCount.value !== table.totalCount.value ? COPY.countFiltered(table.matchCount.value, table.totalCount.value) : COPY.count(table.totalCount.value),
 );
-
-// A revoked row is greyed inside each cell: brix's DataTable has no row class.
-function greyed(row: ApiKeyRow): string {
-    return row.status === 'revoked' ? 'text-muted-foreground' : '';
-}
 
 // --- Create and revoke ---
 const createOpen = ref(false);
@@ -238,7 +233,7 @@ function askRevoke(row: ApiKeyRow) {
                                 </span>
                                 <span v-else class="inline-flex items-center gap-1.5">
                                     <Badge v-if="expiryCell(row).badge === 'expired'" tone="danger">{{ COPY.expired }}</Badge>
-                                    <span :class="row.expires_at === null || expiryCell(row).badge === 'expired' ? 'text-muted-foreground' : greyed(row)">{{ expiryCell(row).text }}</span>
+                                    <span :class="row.expires_at === null || expiryCell(row).badge === 'expired' ? 'text-muted-foreground' : ''">{{ expiryCell(row).text }}</span>
                                 </span>
                             </template>
                             <template #actions="{ row }">

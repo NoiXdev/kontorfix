@@ -8,6 +8,9 @@ import { FILTER_ALL } from '@/composables/useTableState';
 import { formatDay } from '@/lib/dates';
 import { abilityLabel } from '@/pages/portal/portalTokens';
 
+/** The expiry copy for a credential without an end date. */
+export const UNLIMITED = 'unbegrenzt';
+
 export type TokenAbility = 'read' | 'publish';
 export type KeyPermission = 'read' | 'write';
 export type ApiKeyStatus = 'active' | 'expired' | 'revoked';
@@ -59,7 +62,7 @@ export const TOKENS_COPY = {
     columns: { name: 'Name', scope: 'Geltungsbereich', right: 'Recht', expires: 'Gültig bis', lastUsed: 'Zuletzt genutzt' },
     lastUsedNever: 'nie',
     expired: 'abgelaufen',
-    unlimited: 'unbegrenzt',
+    unlimited: UNLIMITED,
     filters: { right: 'Recht', all: 'Alle' },
     empty: 'Noch keine Tokens erstellt.',
     emptyHint: 'Mit einem Token laden Composer und npm Pakete aus Ihren Registries.',
@@ -105,7 +108,7 @@ export const API_KEYS_COPY = {
     lastUsedNever: 'nie',
     expired: 'abgelaufen',
     revoked: 'widerrufen',
-    unlimited: 'unbegrenzt',
+    unlimited: UNLIMITED,
     filters: {
         status: 'Status',
         permission: 'Berechtigung',
@@ -241,7 +244,7 @@ export function keyExpiry(
 export function expiryCell(row: { expires_at: string | null; status: string }): { badge: 'expired' | null; text: string } {
     return {
         badge: row.status === 'expired' ? 'expired' : null,
-        text: row.expires_at === null ? 'unbegrenzt' : formatDay(row.expires_at),
+        text: row.expires_at === null ? UNLIMITED : formatDay(row.expires_at),
     };
 }
 
