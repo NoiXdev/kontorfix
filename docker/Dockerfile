@@ -23,7 +23,8 @@ ARG VITE_REVERB_APP_KEY=
 ARG VITE_REVERB_HOST=
 ARG VITE_REVERB_PORT=443
 ARG VITE_REVERB_SCHEME=https
-RUN npm run build
+# Not `npm run build`: scripts/ is dockerignored; the committed appearance-boot partial ships via `COPY . .`.
+RUN npx vite build
 
 FROM dunglas/frankenphp:1-php8.4 AS app
 # CVE-2026-109618 / CVE-2026-109619 (RCE via PHP's longjmp-based OOM and fatal-error

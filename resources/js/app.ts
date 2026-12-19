@@ -24,7 +24,8 @@ declare global {
     }
 }
 
-// Set the stored light / dark mode before the app renders.
+// The layout's inline script already applied the stored appearance before first paint; this
+// migrates storage it could not reach and keeps brix following later OS scheme changes.
 bootAppearance();
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';

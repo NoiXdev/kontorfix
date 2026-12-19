@@ -1,6 +1,8 @@
 import { initAppearance } from '@noix-dev/brix-core';
 
-export const APPEARANCE_PREFIX = 'kontorfix';
+import { APPEARANCE_BOOT_OPTIONS } from './appearanceBoot';
+
+export const APPEARANCE_PREFIX = APPEARANCE_BOOT_OPTIONS.prefix;
 
 const LEGACY_KEY = 'appearance';
 const MODES = ['light', 'dark', 'system'];
@@ -25,14 +27,19 @@ export function migrateLegacyAppearance(storage: Pick<Storage, 'getItem' | 'setI
     }
 }
 
-/** Migrate the legacy key, then let brix read and apply the stored appearance. */
+/**
+ * Migrate the legacy key, then let brix read and apply the stored appearance. The inline script
+ * in the layout (partials/appearance-boot) already did both before first paint; this runs again
+ * once the bundle loads, harmlessly, and starts brix following later OS scheme changes.
+ */
 export function bootAppearance(): void {
     try {
         migrateLegacyAppearance(window.localStorage);
     } catch {
         // window.localStorage itself can throw when storage is blocked.
     }
-    initAppearance(APPEARANCE_PREFIX, 'kontorfix', ['kontorfix'], { defaultMode: 'system' });
+    const { prefix, fallbackTheme, knownThemes, defaultMode } = APPEARANCE_BOOT_OPTIONS;
+    initAppearance(prefix, fallbackTheme, knownThemes, { defaultMode });
 }
 
 const cssVar = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name);
