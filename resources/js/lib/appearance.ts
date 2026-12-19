@@ -34,3 +34,14 @@ export function bootAppearance(): void {
     }
     initAppearance(APPEARANCE_PREFIX, 'kontorfix', ['kontorfix'], { defaultMode: 'system' });
 }
+
+const cssVar = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name);
+
+/** The brand colour for the page-load progress bar: `--brand` as the document resolves it. */
+export function progressColour(read: (name: string) => string = cssVar, fallback = '#d07a45'): string {
+    try {
+        return read('--brand').trim() || fallback;
+    } catch {
+        return fallback;
+    }
+}

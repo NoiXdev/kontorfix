@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { migrateLegacyAppearance } from './appearance';
+import { migrateLegacyAppearance, progressColour } from './appearance';
 
 function fakeStorage(initial: Record<string, string>) {
     const map = new Map(Object.entries(initial));
@@ -48,5 +48,24 @@ describe('migrateLegacyAppearance', () => {
 
     it('survives a storage that throws', () => {
         expect(() => migrateLegacyAppearance(throwingStorage())).not.toThrow();
+    });
+});
+
+describe('progressColour', () => {
+    it('returns the trimmed brand value', () => {
+        expect(progressColour(() => ' #d07a45 ')).toBe('#d07a45');
+        expect(progressColour(() => ' #112233 ')).toBe('#112233');
+    });
+
+    it('falls back when the read is blank', () => {
+        expect(progressColour(() => '')).toBe('#d07a45');
+    });
+
+    it('falls back when the read throws', () => {
+        expect(
+            progressColour(() => {
+                throw new Error('no document');
+            }),
+        ).toBe('#d07a45');
     });
 });

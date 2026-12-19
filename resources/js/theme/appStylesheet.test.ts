@@ -35,3 +35,9 @@ it('declares the native colour scheme for each mode', () => {
     expect(css).toMatch(/\[data-brix-theme='kontorfix'\]\s*\{[^}]*color-scheme:\s*light;/);
     expect(css).toMatch(/\[data-brix-theme='kontorfix'\]\.dark\s*\{[^}]*color-scheme:\s*dark;/);
 });
+
+it('draws the portal tab label in ink and only the underline in verdigris', () => {
+    const rule = /\.kfx-portal-tabs\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toMatch(/--primary-on-wash:\s*var\(--foreground\);/);
+    expect(rule).toMatch(/--primary:\s*var\(--brand-alt\);/);
+});

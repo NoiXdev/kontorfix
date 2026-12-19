@@ -8,7 +8,7 @@ import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import type { DefineComponent } from 'vue';
 import { createApp, h } from 'vue';
 import { ZiggyVue } from '../../vendor/tightenco/ziggy';
-import { bootAppearance } from './lib/appearance';
+import { bootAppearance, progressColour } from './lib/appearance';
 
 // Extend Vite's ImportMetaEnv with this app's custom env vars. `ImportMeta` itself
 // (including `env` and `glob`) is already declared by the "vite/client" ambient
@@ -42,6 +42,6 @@ createInertiaApp({
             .mount(el);
     },
     progress: {
-        color: '#4B5563',
+        color: progressColour(),
     },
 });

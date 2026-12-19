@@ -122,7 +122,7 @@
     --sidebar-accent: #e9dccb;
     --sidebar-accent-foreground: #1b2739;
     --sidebar-border: #d9d2c3;
-    --sidebar-ring: #a85a2e;
+    --sidebar-ring: var(--brand-dark);
 
     /* Neutral fallback for the accent utilities; this theme ships no accent sets. */
     --accent-base: var(--brand-dark);
@@ -211,10 +211,10 @@
     --sidebar-foreground: #e9e4d9;
     --sidebar-primary: #d07a45;
     --sidebar-primary-foreground: #1c120a;
-    --sidebar-accent: #1b2739;
+    --sidebar-accent: #2f2c31;
     --sidebar-accent-foreground: #e9e4d9;
     --sidebar-border: #263349;
-    --sidebar-ring: #d07a45;
+    --sidebar-ring: var(--brand);
 
     --accent-base: var(--brand);
     --accent-tint: #2a1d16;

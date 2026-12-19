@@ -36,10 +36,10 @@
     --color-destructive-wash: color-mix(in oklab, var(--destructive) 10%, transparent);
 }
 
-/* The customer header's tabs read verdigris, the portal's second brand colour. brix Tabs draws the
-   active underline in --primary and the active label in --primary-on-wash, so both are set here,
-   on the wrapper only: the label takes the deeper rung that clears 4.5:1 in light mode. */
+/* The customer header's tabs keep verdigris, the portal's second brand colour, for the active
+   underline only. brix Tabs draws the underline in --primary and the active label in
+   --primary-on-wash, so both are set here, on the wrapper only: the label reads as foreground ink. */
 .kfx-portal-tabs {
     --primary: var(--brand-alt);
-    --primary-on-wash: var(--kf-verdigris-text);
+    --primary-on-wash: var(--foreground);
 }
