@@ -241,9 +241,9 @@ it('renders the oidc edit page for a super admin', function () {
 });
 
 // --- Tokens: ['auth', 'operator'] — same reasoning as upstreams/git-credentials above.
-// `POST admin/tokens` (store) additionally sits behind `password.confirm`, but the create
-// *page* itself (GET) does not — matching the dialog this replaces, which rendered
-// unconfirmed and only asked for a password on submit.
+// Both the create *page* (GET) and `POST admin/tokens` (store) sit behind `password.confirm`:
+// the page is gated so nobody types a whole form only to lose it to the confirmation detour on
+// submit. The render test below therefore starts from a confirmed session.
 
 it('renders the token create page for a permitted operator', function () {
     $admin = User::factory()->create(['role' => UserRole::Admin]);

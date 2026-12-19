@@ -7,9 +7,9 @@
  */
 
 /**
- * The select's value for „Automatisch (STARTTLS, wenn angeboten)“. The column is nullable, but the select drops an
- * option whose value is `''`, so the form holds this and the payload sends `''` (which the request
- * folds to `null`).
+ * The select's value for „Automatisch (STARTTLS, wenn angeboten)“. The column is nullable, but the
+ * select drops an option whose value is `''`, so the form holds this and the payload sends `''`
+ * (which the request folds to `null`).
  */
 export const NO_ENCRYPTION = 'none';
 

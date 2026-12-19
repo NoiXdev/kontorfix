@@ -476,12 +476,15 @@ The in-app browser cannot load this application, so escaping is verified by comp
 component with `@vue/compiler-sfc` and rendering it through `@vue/server-renderer`. That
 works, but it has one silent failure mode worth knowing before you write the next one.
 
-radix-vue's `DialogPortal` renders **nothing** under SSR unless it is force-mounted. A
-harness around any dialog therefore produces an empty string, and every check of the form
-"the payload does not appear as a live tag" passes — against no output at all. This
-happened while building `ActivityDetailDialog`: zero occurrences of the payload, zero live
-`<img>`, all green, nothing rendered. Alias `radix-vue` to a stub that re-exports the real
-package with a force-mounted `DialogPortal`; everything else stays the real code.
+The dialogs come from `@noix-dev/brix-vue`, which builds them on reka-ui. Its portal
+(reka-ui's `Teleport` primitive, under `DialogPortal`) renders **nothing** under SSR unless
+it is force-mounted: before mount it emits a comment node. A harness around any dialog
+therefore produces an empty string, and every check of the form "the payload does not
+appear as a live tag" passes — against no output at all. This happened while building
+`ActivityDetailDialog`: zero occurrences of the payload, zero live `<img>`, all green,
+nothing rendered. Force-mount the portal in the harness (or stub the portal and keep
+everything else real), and remember that teleported content lands in the SSR context's
+`teleports`, not in the main HTML string.
 
 Two rules follow, and both have caught real mistakes here:
 
