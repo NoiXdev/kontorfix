@@ -1,11 +1,29 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick, ref } from 'vue';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useHeldFlash } from './useHeldFlash';
 
-const replaceProp = vi.hoisted(() => vi.fn());
-vi.mock('@inertiajs/vue3', () => ({ router: { replaceProp } }));
+type ReplaceOptions = {
+    url: string;
+    preserveScroll: boolean;
+    preserveState: boolean;
+    props: (current: Record<string, unknown>) => Record<string, unknown>;
+};
 
-beforeEach(() => replaceProp.mockReset());
+const replace = vi.hoisted(() => vi.fn<(options: ReplaceOptions) => void>());
+vi.mock('@inertiajs/vue3', () => ({ router: { replace } }));
+
+beforeEach(() => {
+    replace.mockReset();
+    // The browser's URL after `useUrlParam` stripped `?key=`; Inertia's page.url still has it.
+    vi.stubGlobal('window', { location: { pathname: '/admin/robots', search: '?q=ci', hash: '#keys' } });
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+/** The flash the scrub leaves behind, applied to a page that had `flash`. */
+function scrubbed(flash: Record<string, unknown>): unknown {
+    return replace.mock.calls[0][0].props({ name: 'x', flash }).flash;
+}
 
 describe('useHeldFlash', () => {
     it('holds the value that is there at the start', () => {
@@ -53,7 +71,8 @@ describe('useHeldFlash', () => {
             await nextTick();
             await nextTick();
 
-            expect(replaceProp).toHaveBeenCalledWith('flash.plainTextToken', null);
+            expect(replace).toHaveBeenCalledOnce();
+            expect(scrubbed({ plainTextToken: 'tok', success: 'ok' })).toEqual({ plainTextToken: null, success: 'ok' });
 
             source.value = null;
             await nextTick();
@@ -64,13 +83,13 @@ describe('useHeldFlash', () => {
             const source = ref<string | null>(null);
             useHeldFlash(() => source.value, { scrub: ['plainApiKey'] });
             await nextTick();
-            expect(replaceProp).not.toHaveBeenCalled();
+            expect(replace).not.toHaveBeenCalled();
 
             source.value = 'key';
             await nextTick();
             await nextTick();
 
-            expect(replaceProp).toHaveBeenCalledWith('flash.plainApiKey', null);
+            expect(scrubbed({ plainApiKey: 'key' })).toEqual({ plainApiKey: null });
         });
 
         it('scrubs every key of a pair', async () => {
@@ -80,9 +99,36 @@ describe('useHeldFlash', () => {
             await nextTick();
             await nextTick();
 
-            expect(replaceProp).toHaveBeenCalledTimes(2);
-            expect(replaceProp).toHaveBeenCalledWith('flash.incomingWebhookSecret', null);
-            expect(replaceProp).toHaveBeenCalledWith('flash.incomingWebhookUrl', null);
+            expect(replace).toHaveBeenCalledOnce();
+            expect(scrubbed({ incomingWebhookSecret: 's', incomingWebhookUrl: 'u' })).toEqual({
+                incomingWebhookSecret: null,
+                incomingWebhookUrl: null,
+            });
+        });
+
+        it('writes the browser URL, not the page URL, with scroll and state kept', async () => {
+            // Inertia's page.url is still `/admin/robots?key=r1`; writing it back would undo the
+            // strip and Back would reopen an empty issue dialog.
+            useHeldFlash(() => 'tok', { scrub: ['apiKeyIssued'] });
+
+            await nextTick();
+            await nextTick();
+
+            expect(replace).toHaveBeenCalledWith(
+                expect.objectContaining({ url: '/admin/robots?q=ci#keys', preserveScroll: true, preserveState: true }),
+            );
+        });
+
+        it('leaves the other props alone', async () => {
+            useHeldFlash(() => 'tok', { scrub: ['plainTextToken'] });
+
+            await nextTick();
+            await nextTick();
+
+            expect(replace.mock.calls[0][0].props({ name: 'x', flash: { plainTextToken: 'tok' } })).toEqual({
+                name: 'x',
+                flash: { plainTextToken: null },
+            });
         });
 
         it('does not scrub without the option', async () => {
@@ -92,12 +138,12 @@ describe('useHeldFlash', () => {
             await nextTick();
             await nextTick();
 
-            expect(replaceProp).not.toHaveBeenCalled();
+            expect(replace).not.toHaveBeenCalled();
         });
 
         it('lets two holders of one flash both keep it', async () => {
             const source = ref<string | null>(null);
-            replaceProp.mockImplementation(() => {
+            replace.mockImplementation(() => {
                 source.value = null;
             });
             const a = useHeldFlash(() => source.value, { scrub: ['plainTextToken'] });

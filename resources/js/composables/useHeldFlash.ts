@@ -8,13 +8,25 @@ export type FlashKey = 'plainTextToken' | 'plainApiKey' | 'apiKeyIssued' | 'inco
  * Rewrites the current history entry without the given flash keys, so Back never replays a secret.
  *
  * It waits one tick first, so every reader of the prop has seen the value before it goes null.
+ *
+ * The entry keeps the browser's current URL. Inertia would otherwise write its own `page.url`,
+ * which still carries a query key that `useUrlParam` has since stripped with `replaceState`
+ * (`/admin/robots?key=…`), and Back would reopen an empty dialog. `replaceProp` does not type a
+ * `url` option, so this is `replaceProp`'s own body (`replace` with preserved scroll and state)
+ * with the URL added, and every key in one history write.
  */
 export async function scrubFlash(keys: FlashKey[]): Promise<void> {
     await nextTick();
 
-    for (const key of keys) {
-        router.replaceProp(`flash.${key}`, null);
-    }
+    router.replace({
+        url: window.location.pathname + window.location.search + window.location.hash,
+        preserveScroll: true,
+        preserveState: true,
+        props: (current) => ({
+            ...current,
+            flash: { ...(current.flash ?? {}), ...Object.fromEntries(keys.map((key) => [key, null])) },
+        }),
+    });
 }
 
 /**
