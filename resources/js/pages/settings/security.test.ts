@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { groupSecret, PASSKEY_COPY, passkeyErrorMessage, passkeyMeta, passkeyNameError, recoveryCodesText, twoFactorState, type PasskeyRow } from './security';
+import { describe, expect, it, vi } from 'vitest';
+import { downloadTextFile, groupSecret, PASSKEY_COPY, passkeyErrorMessage, passkeyMeta, passkeyNameError, recoveryCodesText, twoFactorState, type PasskeyRow } from './security';
 
 const setup = { otpauthUrl: 'otpauth://x', secret: 'K5QWIZLO', recoveryCodes: ['a', 'b'] };
 
@@ -87,5 +87,33 @@ describe('passkeyMeta', () => {
 describe('PASSKEY_COPY.removeDialog', () => {
     it('has a failure sentence for the remove dialog', () => {
         expect(PASSKEY_COPY.removeDialog.failed).toBe('Der Passkey konnte nicht entfernt werden.');
+    });
+});
+
+describe('downloadTextFile', () => {
+    it('revokes the download url only after the click', () => {
+        vi.useFakeTimers();
+        try {
+            const link = { click: vi.fn(), remove: vi.fn(), href: '', download: '' };
+            const url = { createObjectURL: vi.fn(() => 'blob:x'), revokeObjectURL: vi.fn() };
+            const doc = { createElement: vi.fn(() => link), body: { appendChild: vi.fn() } };
+
+            downloadTextFile('a\n', 'f.txt', {
+                url,
+                document: doc as unknown as Document,
+                defer: (run) => void setTimeout(run, 0),
+            });
+
+            expect(link.click).toHaveBeenCalledTimes(1);
+            expect(link.href).toBe('blob:x');
+            expect(link.download).toBe('f.txt');
+            expect(url.revokeObjectURL).not.toHaveBeenCalled();
+
+            vi.runAllTimers();
+            expect(url.revokeObjectURL).toHaveBeenCalledTimes(1);
+            expect(url.revokeObjectURL).toHaveBeenCalledWith('blob:x');
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

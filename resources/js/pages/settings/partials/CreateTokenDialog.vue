@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { useFormFailure } from '@/composables/useFormFailure';
 import { createRevealHandoff, revealHandoffKey } from '@/pages/admin/webhooks/revealHandoff';
 import { useForm } from '@inertiajs/vue3';
 import { Button, Callout, Dialog, FormField, Input, SearchSelect, SegmentedChoice } from '@noix-dev/brix-vue';
 import { DatePicker } from '@noix-dev/brix-vue/date-picker';
-import { computed, inject, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, inject, onBeforeUnmount, watch } from 'vue';
 import {
     abilityAfterScopeChange,
     abilityHint,
@@ -47,7 +48,7 @@ const form = useForm<{ name: string; group_id: string; ability: TokenAbility; ex
     expires_at: '',
 });
 
-const createError = ref<string | null>(null);
+const failure = useFormFailure(TOKENS_COPY.createFailed);
 
 const scope = computed(() => options.value.find((o) => o.value === form.group_id) ?? null);
 const mayPublish = computed(() => scope.value?.mayPublish ?? false);
@@ -59,7 +60,7 @@ function reset() {
     form.clearErrors();
     form.group_id = defaultScope();
     form.ability = 'read';
-    createError.value = null;
+    failure.reset();
 }
 
 // Each opening starts clean.
@@ -96,7 +97,7 @@ function close() {
 }
 
 function submit() {
-    createError.value = null;
+    failure.reset();
     handoff.hold();
 
     form.transform((d) => ({
@@ -111,14 +112,7 @@ function submit() {
             emit('update:open', false);
             reset();
         },
-        onHttpException: () => {
-            createError.value = TOKENS_COPY.createFailed;
-            return false;
-        },
-        onNetworkError: () => {
-            createError.value = TOKENS_COPY.createFailed;
-            return false;
-        },
+        ...failure.callbacks,
     });
 }
 </script>
@@ -135,7 +129,7 @@ function submit() {
         @update:open="(value: boolean) => (value ? emit('update:open', true) : close())"
     >
         <form id="create-token-form" class="flex flex-col gap-4" @submit.prevent="submit">
-            <Callout v-if="createError !== null" tone="danger" role="alert">{{ createError }}</Callout>
+            <Callout v-if="failure.error.value !== null" tone="danger" role="alert">{{ failure.error.value }}</Callout>
 
             <FormField v-slot="{ attrs }" id="token_name" :label="COPY.name" :error="form.errors.name">
                 <Input

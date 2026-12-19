@@ -23,7 +23,13 @@ const emit = defineEmits<{
 </script>
 
 <template>
-    <Dialog :open="props.open" :title="SYSTEM_COPY.dialog.title" size="md" @update:open="emit('update:open', $event)">
+    <Dialog
+        :open="props.open"
+        :title="SYSTEM_COPY.dialog.title"
+        size="md"
+        :persistent="props.busy"
+        @update:open="emit('update:open', $event)"
+    >
         <div class="flex flex-col gap-3 text-sm">
             <ul class="flex list-disc flex-col gap-1.5 ps-5">
                 <li v-for="sentence in props.sentences" :key="sentence" class="min-w-0 [overflow-wrap:break-word]">{{ sentence }}</li>

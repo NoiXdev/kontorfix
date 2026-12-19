@@ -25,6 +25,33 @@ export function recoveryCodesText(codes: string[]): string {
     return codes.map((code) => `${code}\n`).join('');
 }
 
+type DownloadEnv = {
+    url: Pick<typeof URL, 'createObjectURL' | 'revokeObjectURL'>;
+    document: Pick<Document, 'createElement' | 'body'>;
+    defer: (run: () => void) => void;
+};
+
+/**
+ * Hands `text` to the browser as a file download.
+ *
+ * Safari starts reading the blob after `click()` returns, so the URL is revoked on the next task,
+ * not in the same one.
+ */
+export function downloadTextFile(
+    text: string,
+    fileName: string,
+    env: DownloadEnv = { url: URL, document, defer: (run) => void setTimeout(run, 0) },
+): void {
+    const href = env.url.createObjectURL(new Blob([text], { type: 'text/plain' }));
+    const link = env.document.createElement('a');
+    link.href = href;
+    link.download = fileName;
+    env.document.body.appendChild(link);
+    link.click();
+    link.remove();
+    env.defer(() => env.url.revokeObjectURL(href));
+}
+
 /** Plan copy. */
 export const RECOVERY_FILE_NAME = 'kontorfix-wiederherstellungscodes.txt';
 

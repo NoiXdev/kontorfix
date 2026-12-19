@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useFormFailure } from '@/composables/useFormFailure';
 import { createRevealHandoff, revealHandoffKey } from '@/pages/admin/webhooks/revealHandoff';
 import { useForm } from '@inertiajs/vue3';
 import { Button, Callout, Dialog, FormField, Input, SegmentedChoice } from '@noix-dev/brix-vue';
@@ -31,13 +32,13 @@ const form = useForm<{ name: string; permission: KeyPermission; expires_at: stri
     expires_at: '',
 });
 
-const createError = ref<string | null>(null);
+const failure = useFormFailure(API_KEYS_COPY.createFailed);
 const expiry = ref(keyExpiry(props.maxTtlDays, props.maxExpiresOn, props.minExpiresOn));
 
 function reset() {
     form.reset();
     form.clearErrors();
-    createError.value = null;
+    failure.reset();
 }
 
 // Each opening starts clean and takes the server's earliest day again.
@@ -71,7 +72,7 @@ function close() {
 }
 
 function submit() {
-    createError.value = null;
+    failure.reset();
     handoff.hold();
 
     form.transform((d) => ({ name: d.name, permission: d.permission, expires_at: d.expires_at || null })).post(route('api-keys.store'), {
@@ -80,14 +81,7 @@ function submit() {
             emit('update:open', false);
             reset();
         },
-        onHttpException: () => {
-            createError.value = API_KEYS_COPY.createFailed;
-            return false;
-        },
-        onNetworkError: () => {
-            createError.value = API_KEYS_COPY.createFailed;
-            return false;
-        },
+        ...failure.callbacks,
     });
 }
 </script>
@@ -104,7 +98,7 @@ function submit() {
         @update:open="(value: boolean) => (value ? emit('update:open', true) : close())"
     >
         <form id="create-api-key-form" class="flex flex-col gap-4" @submit.prevent="submit">
-            <Callout v-if="createError !== null" tone="danger" role="alert">{{ createError }}</Callout>
+            <Callout v-if="failure.error.value !== null" tone="danger" role="alert">{{ failure.error.value }}</Callout>
 
             <FormField v-slot="{ attrs }" id="api_key_name" :label="COPY.name" :error="form.errors.name">
                 <Input

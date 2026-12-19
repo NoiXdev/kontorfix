@@ -9,7 +9,7 @@ import { QrCode } from '@noix-dev/brix-vue/qr-code';
 import { computed, nextTick, ref, useTemplateRef } from 'vue';
 import { proofPayload } from './account';
 import PasswordProofDialog from './partials/PasswordProofDialog.vue';
-import { groupSecret, RECOVERY_FILE_NAME, recoveryCodesText, TWO_FACTOR_COPY as COPY, twoFactorState, type TwoFactorSetup } from './security';
+import { downloadTextFile, groupSecret, RECOVERY_FILE_NAME, recoveryCodesText, TWO_FACTOR_COPY as COPY, twoFactorState, type TwoFactorSetup } from './security';
 
 const props = defineProps<{
     enabled: boolean;
@@ -43,14 +43,7 @@ function confirm() {
 }
 
 function saveCodes(codes: string[]) {
-    const url = URL.createObjectURL(new Blob([recoveryCodesText(codes)], { type: 'text/plain' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = RECOVERY_FILE_NAME;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    downloadTextFile(recoveryCodesText(codes), RECOVERY_FILE_NAME);
 }
 
 // Both dialogs end in the same request: `DELETE two-factor.disable` with the password as typed.
