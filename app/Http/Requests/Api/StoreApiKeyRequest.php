@@ -50,7 +50,7 @@ class StoreApiKeyRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:190'],
             'permission' => ['required', Rule::enum(ApiKeyPermission::class)],
-            'expires_at' => ['bail', 'nullable', 'date', new ExpiresInFuture],
+            'expires_at' => ['bail', 'nullable', 'string', 'date', new ExpiresInFuture],
         ];
     }
 
@@ -139,7 +139,14 @@ class StoreApiKeyRequest extends FormRequest
     {
         $requested = ExpiryDate::fromInput($this->input('expires_at'));
 
-        return $requested === null
-            || $requested->copy()->timezone(config('app.timezone'))->toDateString() > $ceiling->toDateString();
+        if ($requested === null) {
+            return true;
+        }
+
+        // Compare Carbon days, not date strings: a five-digit year sorts wrong as text.
+        $timezone = config('app.timezone');
+
+        return $requested->copy()->timezone($timezone)->startOfDay()
+            ->greaterThan($ceiling->copy()->timezone($timezone)->startOfDay());
     }
 }

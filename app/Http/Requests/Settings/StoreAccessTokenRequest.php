@@ -29,7 +29,7 @@ class StoreAccessTokenRequest extends FormRequest
             'ability' => ['nullable', Rule::enum(TokenAbility::class)],
             // Optional lifetime. Omitting it keeps the token open-ended, which is what
             // every token issued before this existed is.
-            'expires_at' => ['bail', 'nullable', 'date', new ExpiresInFuture],
+            'expires_at' => ['bail', 'nullable', 'string', 'date', new ExpiresInFuture],
         ];
     }
 }

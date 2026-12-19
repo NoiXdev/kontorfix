@@ -118,13 +118,17 @@ dataset('malformed expiry', [
     'text' => 'foo',
     'impossible month' => '2027-13-01T00:00',
     'array' => [['x']],
+    // JSON integers: `date` alone reads them as Unix timestamps (1970) or hands Carbon a
+    // year it cannot trim, so `string` must refuse them first.
+    'eight-digit integer' => 20271201,
+    'twelve-digit integer' => 300001011200,
 ]);
 
 it('answers a malformed expiry with a validation error on every create route', function (mixed $bad) {
     $me = User::factory()->create(['organization_id' => Organization::factory()->create()->id]);
 
-    $this->actingAs($me)->post('/settings/tokens', ['name' => 'm', 'ability' => 'read', 'expires_at' => $bad])
-        ->assertSessionHasErrors('expires_at');
+    $this->actingAs($me)->postJson('/settings/tokens', ['name' => 'm', 'ability' => 'read', 'expires_at' => $bad])
+        ->assertStatus(422)->assertJsonValidationErrors('expires_at');
 
     [, $plain] = ApiKey::issue($me, 'parent', ApiKeyPermission::Write);
     $this->withToken($plain)->postJson('/api/v1/me/api-keys', [
