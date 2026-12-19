@@ -11,12 +11,12 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const PREFIX = String.raw`(?:bg|text|border(?:-[trblxy])?|ring(?:-offset)?|outline|fill|stroke|from|via|to|divide|placeholder|caret|accent|decoration|shadow)`;
+const PREFIX = String.raw`(?:bg|text|border(?:-[trblxyse])?|ring(?:-offset)?|inset-ring|outline|fill|stroke|from|via|to|divide|placeholder|caret|accent|decoration|shadow|drop-shadow|inset-shadow|text-shadow)`;
 const PALETTE =
     'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose';
 const ALIASES = 'copper-hi|copper|destructive-foreground|ink|panel|paper';
-const VALUE = String.raw`(?:(?:${PALETTE})(?:-\d{2,3})?(?:\/\d+)?|(?:white|black)(?:\/\d+)?|\[(?:#|rgba?\(|hsla?\(|oklch\(|oklab\(|color\()[^\]]*\]|(?:${ALIASES}))`;
-const FIXED = new RegExp(String.raw`(?:^|[\s"'\`:])(${PREFIX}-${VALUE})(?![\w-])`, 'gm');
+const VALUE = String.raw`(?:(?:${PALETTE})(?:-\d{2,3})?(?:\/\d+)?|(?:white|black)(?:\/\d+)?|\[(?:color:)?(?:#|rgba?\(|hsla?\(|oklch\(|oklab\(|color\()[^\]]*\]|(?:${ALIASES}))`;
+const FIXED = new RegExp(String.raw`(?:^|[\s"'\`:!])(${PREFIX}-${VALUE})(?![\w-])`, 'gm');
 
 /** Blanks comments but keeps their newlines, so line numbers stay true. */
 function stripComments(source) {
