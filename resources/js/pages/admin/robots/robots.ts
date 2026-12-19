@@ -102,22 +102,19 @@ export const KEY_DIALOG = {
     submit: 'Key erstellen',
 } as const;
 
-function pad(n: number): string {
-    return String(n).padStart(2, '0');
-}
-
 /**
- * The dialog's expiry line: the key runs out `days` after `today`, the instance's ceiling. No
- * ceiling (`0`), no line.
+ * The dialog's expiry line: the key runs out `days` after the server's `today` (`YYYY-MM-DD`), the
+ * instance's ceiling. No ceiling (`0`), no line. The day is counted in UTC like `expiresAtFor`, so
+ * neither the browser's clock nor its time zone moves it.
  */
-export function keyExpiryNote(days: number, today: Date): string | null {
+export function keyExpiryNote(days: number, today: string): string | null {
     if (days <= 0) {
         return null;
     }
-    const end = new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
-    const day = `${pad(end.getDate())}.${pad(end.getMonth() + 1)}.${end.getFullYear()}`;
+    const [year, month, date] = today.split('-').map(Number);
+    const end = new Date(Date.UTC(year, month - 1, date + days)).toISOString().slice(0, 10);
 
-    return `Der Key läuft nach ${days} Tagen ab, am ${day}. Das ist die Höchstdauer dieser Instanz.`;
+    return `Der Key läuft nach ${days} Tagen ab, am ${formatDay(end)}. Das ist die Höchstdauer dieser Instanz.`;
 }
 
 export const REVEAL_COPY = {

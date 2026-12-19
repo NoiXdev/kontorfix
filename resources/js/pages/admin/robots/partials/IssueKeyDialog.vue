@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { createRevealHandoff, revealHandoffKey } from '@/pages/admin/webhooks/revealHandoff';
-import { useForm } from '@inertiajs/vue3';
+import { type SharedData } from '@/types';
+import { useForm, usePage } from '@inertiajs/vue3';
 import { Button, Dialog, FormField, Input, SegmentedChoice } from '@noix-dev/brix-vue';
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue';
 import { clearKeyDraft, KEY_DIALOG, keyExpiryNote, readKeyDraft, writeKeyDraft, type KeyPermission } from '../robots';
@@ -14,6 +15,7 @@ import { clearKeyDraft, KEY_DIALOG, keyExpiryNote, readKeyDraft, writeKeyDraft, 
  * gone (`revealHandoff`), as after „Secret neu erzeugen“ on the webhooks page.
  */
 const ROBOTS_PAGE = 'admin/robots/Index';
+const page = usePage<SharedData>();
 
 const props = defineProps<{
     robot: { id: string; name: string } | null;
@@ -58,7 +60,7 @@ watch(
         form.clearErrors();
         form.name = draft?.name ?? '';
         form.permission = draft?.permission ?? 'read';
-        expiryNote.value = keyExpiryNote(props.maxTtlDays, new Date());
+        expiryNote.value = keyExpiryNote(props.maxTtlDays, page.props.serverToday);
     },
     { immediate: true },
 );

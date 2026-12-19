@@ -32,13 +32,21 @@ function memoryStorage(): Storage {
 
 describe('keyExpiryNote', () => {
     it('says nothing without a ceiling', () => {
-        expect(keyExpiryNote(0, new Date('2026-12-18T10:00:00'))).toBeNull();
+        expect(keyExpiryNote(0, '2026-12-18')).toBeNull();
     });
 
     it('names the ceiling and the day the key runs out', () => {
-        expect(keyExpiryNote(90, new Date('2026-12-18T10:00:00'))).toBe(
-            'Der Key läuft nach 90 Tagen ab, am 18.03.2027. Das ist die Höchstdauer dieser Instanz.',
-        );
+        expect(keyExpiryNote(90, '2026-12-18')).toBe('Der Key läuft nach 90 Tagen ab, am 18.03.2027. Das ist die Höchstdauer dieser Instanz.');
+    });
+
+    it('counts from the server day across a month and year end', () => {
+        expect(keyExpiryNote(30, '2026-12-19')).toBe('Der Key läuft nach 30 Tagen ab, am 18.01.2027. Das ist die Höchstdauer dieser Instanz.');
+    });
+
+    it('counts calendar days in UTC, so a DST change in the browser zone shifts nothing', () => {
+        // 29.03.2026 is the spring-forward day in Europe; local-time arithmetic can land on the
+        // previous day near midnight, UTC arithmetic cannot.
+        expect(keyExpiryNote(2, '2026-03-28')).toBe('Der Key läuft nach 2 Tagen ab, am 30.03.2026. Das ist die Höchstdauer dieser Instanz.');
     });
 });
 
