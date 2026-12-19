@@ -67,6 +67,23 @@ describe('useProbeFieldErrors', () => {
         errors.drop();
     });
 
+    it('keeps a save error on a field the probe also names', () => {
+        const form = fakeForm();
+        const errors = useProbeFieldErrors(form);
+
+        form.setError({ host: 'save' });
+        const rest = errors.apply({ host: 'probe', port: 'p' });
+
+        expect(form.errors.host).toBe('save');
+        expect(form.errors.port).toBe('p');
+        expect(rest).toEqual({});
+
+        errors.drop();
+
+        expect(form.errors.host).toBe('save');
+        expect(form.errors.port).toBeUndefined();
+    });
+
     it('stops tracking after forget', () => {
         const form = fakeForm();
         const errors = useProbeFieldErrors(form);

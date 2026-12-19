@@ -92,6 +92,11 @@ export function mailPayload(form: MailForm) {
     };
 }
 
+/** Whether the test recipient holds an address and not just blanks. The payload sends it trimmed. */
+export function recipientReady(value: string): boolean {
+    return value.trim() !== '';
+}
+
 export const MAIL_COPY = {
     title: 'E-Mail',
     invalid: ADMIN_SETTINGS_COPY.invalid,

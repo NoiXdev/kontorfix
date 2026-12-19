@@ -20,6 +20,7 @@ it('reports healthy core services and reachable upstreams', function () {
     expect($checks['cache']['ok'])->toBeTrue();
     expect($checks->has('queue'))->toBeTrue();
     expect($checks['storage']['ok'])->toBeTrue();
+    expect($checks['storage']['label'])->toBe('Speicher');
 
     $upstream = collect(app(HealthService::class)->checks())->firstWhere('key', 'upstream:'.Upstream::first()->id);
     expect($upstream['ok'])->toBeTrue();

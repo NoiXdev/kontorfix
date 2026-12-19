@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAIL_COPY, mailPayload, NO_ENCRYPTION, toMailForm, type MailSettings } from './mail';
+import { MAIL_COPY, mailPayload, NO_ENCRYPTION, recipientReady, toMailForm, type MailSettings } from './mail';
 
 const fresh: MailSettings = {
     mailer: 'log',
@@ -92,5 +92,13 @@ describe('MAIL_COPY', () => {
 
     it('offers the three drivers in order', () => {
         expect(MAIL_COPY.drivers.map((option) => option.value)).toEqual(['log', 'smtp', 'postal']);
+    });
+});
+
+describe('recipientReady', () => {
+    it('is false for blanks and true for an address with blanks around it', () => {
+        expect(recipientReady('')).toBe(false);
+        expect(recipientReady('  ')).toBe(false);
+        expect(recipientReady(' a@b.de ')).toBe(true);
     });
 });

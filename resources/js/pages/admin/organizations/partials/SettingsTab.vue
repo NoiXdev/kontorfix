@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link, useForm } from '@inertiajs/vue3';
 import { Callout, FormField, Input, RadioGroup, SaveBar, SegmentedChoice, SwitchField } from '@noix-dev/brix-vue';
+import { saveBarClass } from '@/pages/admin/saveBar';
 import { computed, ref } from 'vue';
 import {
     autoCreateHint,
@@ -223,7 +224,7 @@ function discard() {
             />
         </section>
 
-        <SaveBar :state="saveState" :error="SETTINGS_INVALID" @discard="discard" />
+        <SaveBar :state="saveState" :class="saveBarClass(saveState)" :error="SETTINGS_INVALID" @discard="discard" />
 
         <SlugChangeDialog v-model:open="dialogOpen" :change="change" :busy="form.processing" @confirm="send" />
     </form>

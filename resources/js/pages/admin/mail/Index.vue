@@ -8,7 +8,7 @@ import { saveBarClass } from '@/pages/admin/saveBar';
 import { Head, useForm } from '@inertiajs/vue3';
 import { Badge, Button, Callout, Input, PageHeader, SaveBar, SegmentedChoice, SelectField, SettingsCard, SettingsRow } from '@noix-dev/brix-vue';
 import { computed, ref, watch } from 'vue';
-import { MAIL_COPY as COPY, mailPayload, toMailForm, type Encryption, type MailForm, type Mailer, type MailSettings } from './mail';
+import { MAIL_COPY as COPY, mailPayload, recipientReady, toMailForm, type Encryption, type MailForm, type Mailer, type MailSettings } from './mail';
 
 /**
  * „E-Mail“ (V108–V110): the driver and the sender, then the SMTP or Postal card of the chosen
@@ -23,6 +23,9 @@ const props = defineProps<{
 }>();
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: COPY.title, href: route('admin.mail.show') }];
+
+// The driver hint's id: the choice names it in `aria-describedby` while the hint is drawn.
+const DRIVER_HINT_ID = 'mail-driver-hint';
 
 // No remember key: a typed secret must not land in the history state.
 const form = useForm<MailForm>(toMailForm(props.settings));
@@ -67,7 +70,7 @@ const recipientError = computed(() => outcome.value?.fieldErrors.recipient);
 
 async function sendTest() {
     probeErrors.drop();
-    await run(route('admin.mail.test'), { ...mailPayload(form.data()), recipient: recipient.value });
+    await run(route('admin.mail.test'), { ...mailPayload(form.data()), recipient: recipient.value.trim() });
 
     probeErrors.apply(outcome.value?.fieldErrors ?? {});
 }
@@ -95,17 +98,21 @@ watch(
             <form class="flex flex-col gap-4" @submit.prevent="submit">
                 <SettingsCard :title="COPY.sections.sending">
                     <SettingsRow :label="COPY.driver" :error="form.errors.mailer">
-                        <template #default="{ attrs }">
+                        <template #default="{ attrs, invalid }">
                             <div class="flex min-w-0 flex-1 flex-col gap-1.5">
                                 <SegmentedChoice
                                     :aria-labelledby="attrs['aria-labelledby']"
-                                    :aria-describedby="attrs['aria-describedby']"
+                                    :aria-invalid="invalid || undefined"
+                                    :aria-describedby="
+                                        [attrs['aria-describedby'], form.mailer === 'log' ? DRIVER_HINT_ID : undefined].filter(Boolean).join(' ') ||
+                                        undefined
+                                    "
                                     :group-label="COPY.driver"
                                     :model-value="form.mailer"
                                     :options="COPY.drivers"
                                     @update:model-value="form.mailer = $event as Mailer"
                                 />
-                                <p v-if="form.mailer === 'log'" class="text-xs text-muted-foreground">{{ COPY.logHint }}</p>
+                                <p v-if="form.mailer === 'log'" :id="DRIVER_HINT_ID" class="text-xs text-muted-foreground">{{ COPY.logHint }}</p>
                             </div>
                         </template>
                     </SettingsRow>
@@ -207,7 +214,7 @@ watch(
                                     autocomplete="off"
                                     class="min-w-48 flex-1"
                                 />
-                                <Button type="button" variant="outline" :loading="running" :disabled="!recipient" @click="sendTest">
+                                <Button type="button" variant="outline" :loading="running" :disabled="!recipientReady(recipient)" @click="sendTest">
                                     {{ running ? COPY.sending : COPY.send }}
                                 </Button>
                             </div>

@@ -359,7 +359,7 @@ class HealthService
     {
         $result = $this->storage->testConnection();
 
-        return ['key' => 'storage', 'label' => 'Storage', 'ok' => $result['ok'], 'detail' => $result['message']];
+        return ['key' => 'storage', 'label' => 'Speicher', 'ok' => $result['ok'], 'detail' => $result['message']];
     }
 
     /** @return list<array{key:string,label:string,ok:bool,detail:string}> */

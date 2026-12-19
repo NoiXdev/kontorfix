@@ -43,9 +43,22 @@ describe('probeOutcome', () => {
         expect(probeOutcome(result, 'Versand fehlgeschlagen')).toEqual({
             tone: 'danger',
             title: 'Versand fehlgeschlagen',
-            message: 'Die Angaben sind ungültig.',
+            message: 'Bitte prüfen Sie die markierten Felder.',
             fieldErrors: { host: 'Pflichtfeld.', port: 'Ungültig.' },
         });
+    });
+
+    it('does not show the server text of an invalid answer, which counts the errors', () => {
+        const result: JsonPostResult = {
+            kind: 'invalid',
+            errors: { host: ['Pflichtfeld.'] },
+            message: 'X (und 1 weiterer Fehler)',
+        };
+
+        const outcome = probeOutcome(result, 'Versand fehlgeschlagen');
+
+        expect(outcome.message).toBe('Bitte prüfen Sie die markierten Felder.');
+        expect(outcome.fieldErrors).toEqual({ host: 'Pflichtfeld.' });
     });
 
     it('turns a throttled answer into the fixed throttle text', () => {

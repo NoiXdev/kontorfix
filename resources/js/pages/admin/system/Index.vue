@@ -248,15 +248,15 @@ function discard() {
                 </SettingsCard>
 
                 <SaveBar :state="saveState" :class="saveBarClass(saveState)" :error="COPY.invalid" @discard="discard" />
-
-                <RiskyChangesDialog
-                    v-model:open="dialogOpen"
-                    :sentences="dialogSentences"
-                    :rest="dialogRest"
-                    :busy="form.processing"
-                    @confirm="send"
-                />
             </form>
+
+            <RiskyChangesDialog
+                v-model:open="dialogOpen"
+                :sentences="dialogSentences"
+                :rest="dialogRest"
+                :busy="form.processing"
+                @confirm="send"
+            />
 
             <section class="flex flex-col gap-3">
                 <h2 class="text-sm font-semibold">{{ COPY.more }}</h2>

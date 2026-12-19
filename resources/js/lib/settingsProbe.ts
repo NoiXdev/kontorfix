@@ -5,6 +5,7 @@
  * result depends on the body as well as on the transport outcome.
  */
 import type { JsonPostResult } from '../composables/previewTransport';
+import { ADMIN_SETTINGS_COPY } from './adminSettingsCopy';
 
 export type ProbeOutcome = {
     tone: 'success' | 'danger';
@@ -41,7 +42,8 @@ export function probeOutcome(result: JsonPostResult, failedTitle: string): Probe
                 }
             }
 
-            return { tone: 'danger', title: failedTitle, message: result.message, fieldErrors };
+            // The server's sentence counts the errors ("… und 1 weiterer Fehler"); the page marks them.
+            return { tone: 'danger', title: failedTitle, message: ADMIN_SETTINGS_COPY.invalid, fieldErrors };
         }
         case 'throttled':
             return { tone: 'danger', ...PROBE_THROTTLED, fieldErrors: {} };

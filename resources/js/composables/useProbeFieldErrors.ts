@@ -14,7 +14,8 @@ export type ProbeErrorForm<T extends Record<string, unknown>> = {
  * A test answers 422 with errors per field; they are shown under the fields, but must neither
  * read as a failed save (`hasSaveErrors` ignores them) nor outlive the result they came with
  * (`drop()` removes exactly them). `apply()` places the keys that are form fields and returns
- * the rest, so a page can keep a field of its own (the mail recipient).
+ * the rest, so a page can keep a field of its own (the mail recipient). A field that already
+ * carries a save error keeps it: the probe's message for it is skipped.
  */
 export function useProbeFieldErrors<T extends Record<string, unknown>>(
     form: ProbeErrorForm<T>,
@@ -35,6 +36,11 @@ export function useProbeFieldErrors<T extends Record<string, unknown>>(
 
         for (const [key, message] of Object.entries(fieldErrors)) {
             if (key in fields) {
+                // A save error already stands on this field: it is the one to fix, and `drop()`
+                // must not take it away with the probe's.
+                if (key in form.errors && !keys.value.includes(key as keyof T)) {
+                    continue;
+                }
                 placed[key as keyof T] = message;
             } else {
                 rest[key] = message;

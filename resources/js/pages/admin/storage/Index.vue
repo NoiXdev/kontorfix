@@ -43,6 +43,9 @@ const props = defineProps<{
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: COPY.title, href: route('admin.storage.show') }];
 
+// The driver hint's id: the choice names it in `aria-describedby`. The hint is always drawn.
+const DRIVER_HINT_ID = 'storage-driver-hint';
+
 // The values of the last load or save: the confirmation measures against them, so they move on
 // with each successful save.
 const initial = ref<StorageForm>(toStorageForm(props.settings));
@@ -134,17 +137,18 @@ watch(
                         <Badge v-if="form.isDirty" tone="info">{{ COPY.changed }}</Badge>
                     </template>
                     <SettingsRow :label="COPY.driver" :error="form.errors.driver">
-                        <template #default="{ attrs }">
+                        <template #default="{ attrs, invalid }">
                             <div class="flex min-w-0 flex-1 flex-col gap-1.5">
                                 <SegmentedChoice
                                     :aria-labelledby="attrs['aria-labelledby']"
-                                    :aria-describedby="attrs['aria-describedby']"
+                                    :aria-invalid="invalid || undefined"
+                                    :aria-describedby="[attrs['aria-describedby'], DRIVER_HINT_ID].filter(Boolean).join(' ')"
                                     :group-label="COPY.driver"
                                     :model-value="form.driver"
                                     :options="COPY.drivers"
                                     @update:model-value="form.driver = $event as Driver"
                                 />
-                                <p class="text-xs text-muted-foreground">{{ COPY.driverHints[form.driver] }}</p>
+                                <p :id="DRIVER_HINT_ID" class="text-xs text-muted-foreground">{{ COPY.driverHints[form.driver] }}</p>
                             </div>
                         </template>
                     </SettingsRow>
