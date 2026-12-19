@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { burstOutcome, groupByDay, groupBursts, timeOfDay, type ActivityEntry } from './activityGroups';
+import { burstOutcome, entryInstant, groupBursts, localDay, localMinute, timeOfDay, type ActivityEntry } from './activityGroups';
+import { entryAt } from './activityPresentation';
 
 const at = (id: number, exact: string): ActivityEntry => ({
     id,
@@ -18,51 +19,6 @@ const at = (id: number, exact: string): ActivityEntry => ({
     created_at_exact: exact,
 });
 
-const now = new Date('2026-08-19T12:00:00');
-
-describe('groupByDay', () => {
-    it('puts entries from the same day under one heading', () => {
-        const groups = groupByDay([at(1, '2026-08-19 09:00:00'), at(2, '2026-08-19 17:30:00')], now);
-
-        expect(groups).toHaveLength(1);
-        expect(groups[0].entries.map((e) => e.id)).toEqual([1, 2]);
-    });
-
-    it('splits entries across a day boundary', () => {
-        const groups = groupByDay([at(1, '2026-08-19 00:30:00'), at(2, '2026-08-18 23:30:00')], now);
-
-        expect(groups).toHaveLength(2);
-    });
-
-    it('labels today and yesterday by name and older days by date', () => {
-        const groups = groupByDay(
-            [at(1, '2026-08-19 09:00:00'), at(2, '2026-08-18 09:00:00'), at(3, '2026-08-11 09:00:00')],
-            now,
-        );
-
-        expect(groups.map((g) => g.label)).toEqual(['Heute', 'Gestern', '11. August 2026']);
-    });
-
-    it('keeps the order it was given rather than re-sorting', () => {
-        // The controller decides the order — it is sortable, and by column. Re-sorting here
-        // would silently override a descending sort the reader chose.
-        const groups = groupByDay([at(2, '2026-08-19 17:00:00'), at(1, '2026-08-19 09:00:00')], now);
-
-        expect(groups[0].entries.map((e) => e.id)).toEqual([2, 1]);
-    });
-
-    it('puts entries with no timestamp in their own group rather than dropping them', () => {
-        const groups = groupByDay([{ ...at(1, ''), created_at_exact: null }], now);
-
-        expect(groups).toHaveLength(1);
-        expect(groups[0].entries).toHaveLength(1);
-    });
-
-    it('returns nothing for no entries', () => {
-        expect(groupByDay([], now)).toEqual([]);
-    });
-});
-
 describe('timeOfDay', () => {
     it('reads the hour and minute out of the exact timestamp', () => {
         expect(timeOfDay('2026-08-19 09:05:00')).toBe('09:05');
@@ -70,13 +26,9 @@ describe('timeOfDay', () => {
     });
 
     it('does not shift the time the way a Date parse would', () => {
-        // The grouping reads the same string as local wall-clock time. If this went through
-        // `Date` in a UTC-offset environment, an entry could sit under `Heute` showing a
-        // time from the previous day.
-        const exact = '2026-08-19 00:30:00';
-
-        expect(timeOfDay(exact)).toBe('00:30');
-        expect(groupByDay([{ ...at(1, exact) }], now)[0].label).toBe('Heute');
+        // The legacy fallback reads the string as wall-clock time; a `Date` round trip in a
+        // UTC-offset environment could show a time from another day.
+        expect(timeOfDay('2026-08-19 00:30:00')).toBe('00:30');
     });
 
     it('marks a missing or unusable timestamp rather than slicing garbage out of it', () => {
@@ -332,5 +284,86 @@ describe('burstOutcome', () => {
                 withSync(3, '2026-08-19 09:00:30', 'syncing'),
             ]),
         ).toBeNull();
+    });
+});
+
+/** An entry as the controller sends it today: the zone-aware stamp next to the wall time. */
+const iso = (id: number, instant: string): ActivityEntry => ({ ...at(id, '2026-12-19 00:00:00'), created_at_iso: instant });
+
+describe('browser-zone day and minute (D11)', () => {
+    const zone = 'Europe/Berlin';
+
+    it('renders a UTC instant in the given zone', () => {
+        expect(localMinute(new Date('2026-12-19T22:30:00Z'), zone)).toBe('2026-12-19T23:30');
+        expect(localDay(new Date('2026-12-19T22:30:00Z'), zone)).toBe('2026-12-19');
+        // h23: the first hour after midnight is 00, not 24.
+        expect(localMinute(new Date('2026-12-19T23:05:00Z'), zone)).toBe('2026-12-20T00:05');
+    });
+
+    it('puts an entry at 23:30 browser-local under its browser-local day', () => {
+        // 22:30Z is 23:30 in Berlin: still the 19th there, whatever day the server wrote.
+        const entry = iso(1, '2026-12-19T22:30:00Z');
+
+        expect(localDay(entryInstant(entry)!, zone)).toBe('2026-12-19');
+        // The day brix draws its heading from is the same instant.
+        expect(localDay(new Date(entryAt(entry)!), zone)).toBe('2026-12-19');
+        expect(localDay(new Date(entryAt(iso(2, '2026-12-19T23:30:00Z'))!), zone)).toBe('2026-12-20');
+    });
+
+    it('does not merge a burst across a browser-local midnight', () => {
+        // 22:59:40Z and 23:00:10Z are 23:59 on the 19th and 00:00 on the 20th in Berlin.
+        const rows = groupBursts(
+            [
+                iso(1, '2026-12-19T22:59:40Z'),
+                iso(2, '2026-12-19T22:59:40Z'),
+                iso(3, '2026-12-19T22:59:40Z'),
+                iso(4, '2026-12-19T23:00:10Z'),
+                iso(5, '2026-12-19T23:00:10Z'),
+                iso(6, '2026-12-19T23:00:10Z'),
+            ],
+            true,
+            zone,
+        );
+
+        expect(rows.map((r) => r.type)).toEqual(['burst', 'burst']);
+        expect(rows.map((r) => (r.type === 'burst' ? r.entries.map((e) => e.id) : []))).toEqual([
+            [1, 2, 3],
+            [4, 5, 6],
+        ]);
+    });
+
+    it('buckets bursts by the browser-local minute, not the wall time the server wrote', () => {
+        // The same browser-local minute, though the server's wall times name two different ones.
+        const rows = groupBursts(
+            [
+                { ...iso(1, '2026-12-19T09:00:10Z'), created_at_exact: '2026-12-19 09:00:10' },
+                { ...iso(2, '2026-12-19T09:00:20Z'), created_at_exact: '2026-12-19 09:01:20' },
+                { ...iso(3, '2026-12-19T09:00:30Z'), created_at_exact: '2026-12-19 09:02:30' },
+            ],
+            true,
+            zone,
+        );
+
+        expect(rows.map((r) => r.type)).toEqual(['burst']);
+    });
+
+    it('still groups a legacy entry that carries only the wall time (Review Focus 4)', () => {
+        const legacy = (id: number) => ({ ...at(id, '2026-12-19 10:00:00'), created_at_iso: undefined });
+
+        // Read as browser-local wall time, the same as `entryAt` reads it.
+        expect(entryInstant(legacy(1))).toEqual(new Date('2026-12-19T10:00:00'));
+        expect(localDay(entryInstant(legacy(1))!)).toBe('2026-12-19');
+
+        const rows = groupBursts([legacy(1), legacy(2), legacy(3)], true, zone);
+
+        expect(rows).toHaveLength(1);
+        expect(rows[0].type === 'burst' && rows[0].entries).toHaveLength(3);
+    });
+
+    it('has no instant without a timestamp, and never folds such an entry', () => {
+        const bare = (id: number) => ({ ...at(id, ''), created_at_exact: null });
+
+        expect(entryInstant(bare(1))).toBeNull();
+        expect(groupBursts([bare(1), bare(2), bare(3)], true, zone).map((r) => r.type)).toEqual(['single', 'single', 'single']);
     });
 });

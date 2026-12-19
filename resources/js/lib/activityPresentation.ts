@@ -7,7 +7,7 @@
 import type { TimelineItem } from '@noix-dev/brix-vue';
 
 import { eventLabel, eventTone, extraDescription } from './activityEvents';
-import { timeOfDay, type ActivityBurst, type ActivityEntry, type ActivityRow } from './activityGroups';
+import { isoLocal, timeOfDay, type ActivityBurst, type ActivityEntry, type ActivityRow } from './activityGroups';
 import { formatDateTime } from './dates';
 
 export const LOG_LABELS: Record<string, string> = {
@@ -157,7 +157,7 @@ export function formatChangeValue(value: unknown): ChangeValue {
         return { kind: 'text', text: 'Nein' };
     }
 
-    if (value === null) {
+    if (value === null || value === undefined) {
         return { kind: 'null', text: ACTIVITY_COPY.nullValue };
     }
 
@@ -209,10 +209,7 @@ export function changeRows(changes: Record<string, unknown>): { field: string; b
     }));
 }
 
-/** `Y-m-d H:i:s` → `Y-m-dTH:i:s`: a wall-clock string with no offset, read as browser-local. */
-export function isoLocal(exact: string | null | undefined): string | undefined {
-    return exact ? exact.replace(' ', 'T') : undefined;
-}
+export { isoLocal };
 
 /** The line the dialog shows for a deleted entry: a custom description, else the plain sentence. */
 export function deletedText(event: string | null | undefined, description: string | null | undefined): string {
@@ -224,11 +221,18 @@ export function entryAt(entry: ActivityEntry): string | undefined {
     return entry.created_at_iso ?? isoLocal(entry.created_at_exact);
 }
 
-const timeFormatter = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit', hour12: false });
+/** Built on first use, not at import: a module that never shows a time never builds it. */
+let timeFormatter: Intl.DateTimeFormat | null = null;
 
 /** `HH:mm` in the browser's time zone; the server's wall time when there is no zone-aware stamp. */
 function entryTime(entry: ActivityEntry): string {
-    return entry.created_at_iso ? timeFormatter.format(new Date(entry.created_at_iso)) : timeOfDay(entry.created_at_exact);
+    if (!entry.created_at_iso) {
+        return timeOfDay(entry.created_at_exact);
+    }
+
+    timeFormatter ??= new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+    return timeFormatter.format(new Date(entry.created_at_iso));
 }
 
 function entryItem(entry: ActivityEntry): TimelineItem {

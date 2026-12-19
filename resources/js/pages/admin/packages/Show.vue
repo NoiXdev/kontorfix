@@ -115,7 +115,6 @@ interface ActivityRow {
     causer: string | null;
     changes: Record<string, unknown>;
     created_at: string | null;
-    created_at_exact: string | null;
 }
 
 interface PythonDistRow {

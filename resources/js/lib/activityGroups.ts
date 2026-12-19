@@ -1,5 +1,6 @@
 /**
- * Groups activity log entries by calendar day for the timeline view.
+ * Folds activity log entries into bursts for the timeline view, and reads the browser-local
+ * day and minute an entry belongs to. brix's timeline draws the day headings from `at`.
  *
  * Extracted from the component so the boundary cases can be tested: there is no frontend
  * runner for components, and the in-app browser cannot load this application, so logic left
@@ -18,7 +19,8 @@ export interface ActivityEntry {
     causer: string | null;
     changes: Record<string, unknown>;
     created_at: string | null;
-    created_at_exact: string | null;
+    /** Legacy wall time (`Y-m-d H:i:s`, no zone), the fallback when there is no ISO stamp. */
+    created_at_exact?: string | null;
     /** ISO-8601 with offset: the instant to show in the browser's time zone. */
     created_at_iso?: string | null;
     /** Link to the subject's admin page, set only where the controller asked for links. */
@@ -27,93 +29,73 @@ export interface ActivityEntry {
     causer_id?: string | null;
 }
 
-export interface ActivityGroup {
-    key: string;
-    label: string;
-    entries: ActivityEntry[];
-}
-
-const NO_TIMESTAMP_KEY = 'no-timestamp';
-
-const dateFormatter = new Intl.DateTimeFormat('de-DE', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-});
-
-/** Local calendar date as `YYYY-MM-DD`, ignoring time of day. */
-function dayKey(date: Date): string {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-
-    return `${year}-${month}-${day}`;
-}
-
-function labelFor(date: Date, now: Date): string {
-    if (dayKey(date) === dayKey(now)) {
-        return 'Heute';
-    }
-
-    const yesterday = new Date(now);
-    yesterday.setDate(yesterday.getDate() - 1);
-
-    if (dayKey(date) === dayKey(yesterday)) {
-        return 'Gestern';
-    }
-
-    return dateFormatter.format(date);
+/** `Y-m-d H:i:s` → `Y-m-dTH:i:s`: a wall-clock string with no offset, read as browser-local. */
+export function isoLocal(exact: string | null | undefined): string | undefined {
+    return exact ? exact.replace(' ', 'T') : undefined;
 }
 
 /**
- * Group entries by the local calendar date of `created_at_exact`.
- *
- * The order within and across groups is exactly the order `entries` was given in — the
- * controller decides that order (`admin/activity` is sortable by column), so re-sorting here
- * would silently override a sort the reader chose.
- *
- * An entry with no timestamp gets its own group rather than being dropped: the log is an
- * audit trail, and silently hiding a row from it is the wrong failure mode.
+ * The instant an entry was logged at: the zone-aware stamp, else the legacy wall time read as
+ * browser-local (the same reading `entryAt` hands to brix). Null when the entry has neither, or
+ * when what it has is no time at all.
  */
-export function groupByDay(entries: ActivityEntry[], now: Date = new Date()): ActivityGroup[] {
-    const groups: ActivityGroup[] = [];
-    const groupsByKey = new Map<string, ActivityGroup>();
+export function entryInstant(entry: ActivityEntry): Date | null {
+    const at = entry.created_at_iso ?? isoLocal(entry.created_at_exact);
 
-    for (const entry of entries) {
-        let key: string;
-        let label: string;
-
-        if (!entry.created_at_exact) {
-            key = NO_TIMESTAMP_KEY;
-            label = 'Ohne Zeitstempel';
-        } else {
-            const parsed = new Date(entry.created_at_exact.replace(' ', 'T'));
-            key = dayKey(parsed);
-            label = labelFor(parsed, now);
-        }
-
-        let group = groupsByKey.get(key);
-
-        if (!group) {
-            group = { key, label, entries: [] };
-            groupsByKey.set(key, group);
-            groups.push(group);
-        }
-
-        group.entries.push(entry);
+    if (!at) {
+        return null;
     }
 
-    return groups;
+    const date = new Date(at);
+
+    return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** One formatter per zone, built on first use: `''` stands for the browser's own zone. */
+const partFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function partsIn(date: Date, timeZone: string | undefined): Record<string, string> {
+    const cacheKey = timeZone ?? '';
+    let formatter = partFormatters.get(cacheKey);
+
+    if (!formatter) {
+        formatter = new Intl.DateTimeFormat('en-CA', {
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            hourCycle: 'h23',
+            timeZone,
+        });
+        partFormatters.set(cacheKey, formatter);
+    }
+
+    // Assembled from the parts, not the formatted string: en-CA's pattern differs between
+    // ICU versions, the parts do not.
+    return Object.fromEntries(formatter.formatToParts(date).map((part) => [part.type, part.value]));
+}
+
+/** The calendar day of `date` in `timeZone` (the browser's when undefined), as `YYYY-MM-DD`. */
+export function localDay(date: Date, timeZone?: string): string {
+    const p = partsIn(date, timeZone);
+
+    return `${p.year}-${p.month}-${p.day}`;
+}
+
+/** The minute of `date` in `timeZone` (the browser's when undefined), as `YYYY-MM-DDTHH:mm`. */
+export function localMinute(date: Date, timeZone?: string): string {
+    const p = partsIn(date, timeZone);
+
+    return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 }
 
 /**
- * The `HH:MM` an entry was logged at, or `—` when it carries no timestamp.
+ * The `HH:MM` an entry was logged at, or `—` when it carries no timestamp: the fallback for a
+ * legacy entry without `created_at_iso`.
  *
- * Read straight out of the `Y-m-d H:i:s` string rather than through `Date`, so the time
- * shown is the one `groupByDay` grouped on: that reading treats the value as local
- * wall-clock time, and the string carries no offset for either to reinterpret. Going
- * through `Date` here would put an entry under `Heute` at a time from another day the
- * moment the two readings disagree.
+ * Read straight out of the `Y-m-d H:i:s` string rather than through `Date`: the value is
+ * wall-clock time with no offset, and a `Date` round trip could show a time from another day.
  */
 export function timeOfDay(exact: string | null | undefined): string {
     if (!exact || exact.length < 16) {
@@ -160,13 +142,18 @@ const MIN_BURST_SIZE = 3;
  * Minute + log_name + event + subject_type + causer, deliberately without the individual
  * subject: that omission is what turns twelve "package updated" rows about twelve different
  * packages into one "12 Pakete aktualisiert" row instead of leaving them all separate.
+ *
+ * The minute is the one in `timeZone` (the browser's when undefined), the zone the times and
+ * day headings are shown in (D11), so a burst never spans a midnight the reader sees.
  */
-function burstKey(entry: ActivityEntry): string | null {
-    if (!entry.created_at_exact || entry.created_at_exact.length < 16) {
+function burstKey(entry: ActivityEntry, timeZone: string | undefined): string | null {
+    const instant = entryInstant(entry);
+
+    if (instant === null) {
         return null;
     }
 
-    const minute = entry.created_at_exact.slice(0, 16);
+    const minute = localMinute(instant, timeZone);
 
     return [minute, entry.log_name ?? '', entry.event ?? '', entry.subject_type ?? '', entry.causer ?? ''].join('|');
 }
@@ -227,10 +214,11 @@ function collapseBySubject(entries: ActivityEntry[]): ActivityEntry[] {
  * tabs are always chronological, so they always pass `true`.
  *
  * The order of `entries` is preserved: a burst's own `entries` are in the order the caller
- * gave them, exactly as `groupByDay` treats order as the caller's decision rather than
- * something to re-sort.
+ * gave them. Order is the caller's decision, never something to re-sort here.
+ *
+ * `timeZone` is for tests; the page leaves it undefined, which is the browser's zone.
  */
-export function groupBursts(entries: ActivityEntry[], chronological: boolean): ActivityRow[] {
+export function groupBursts(entries: ActivityEntry[], chronological: boolean, timeZone?: string): ActivityRow[] {
     if (!chronological) {
         return entries.map((entry) => ({ type: 'single', entry }));
     }
@@ -254,7 +242,7 @@ export function groupBursts(entries: ActivityEntry[], chronological: boolean): A
     };
 
     for (const entry of entries) {
-        const key = burstKey(entry);
+        const key = burstKey(entry, timeZone);
 
         if (key !== null && key === runKey) {
             run.push(entry);

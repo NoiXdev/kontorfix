@@ -1,4 +1,5 @@
 import { formatBytes } from '@/lib/bytes';
+import { formatDateTime } from '@/lib/dates';
 
 /**
  * The German copy for the storage sweeper view (plate 6). A tested `.ts` module per the
@@ -99,4 +100,9 @@ export function lastRunLine(props: { last_run: { properties: Record<string, numb
     const bytes = p.bytes_reclaimed ?? 0;
 
     return `${line} entfernt${bytes > 0 ? ` · ${formatBytes(bytes)} freigegeben` : ''}`;
+}
+
+/** The last run's exact time, to the second, in the browser's zone; undefined with no time. */
+export function lastRunTitle(lastRun: { created_at_iso: string | null } | null): string | undefined {
+    return lastRun?.created_at_iso ? formatDateTime(lastRun.created_at_iso, { seconds: true }) : undefined;
 }

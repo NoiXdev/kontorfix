@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
     budgetCaption,
     GRACE_HELD_CAPTION,
     hasWork,
     lastRunLine,
+    lastRunTitle,
     NOTHING_TO_SWEEP,
     RUNNING_NOTICE,
     SWEEP_CONFIRMATION,
@@ -99,5 +101,25 @@ describe('lastRunLine', () => {
             lastRunLine(run({ manifests_removed: 12, blobs_removed: 340, uploads_removed: 2, repositories_removed: 1, bytes_reclaimed: 1932735283 })),
         ).toBe('12 Manifeste, 340 Blobs, 2 Sessions, 1 Repository entfernt · 1,8 GiB freigegeben');
         expect(lastRunLine(run({ bytes_reclaimed: 0 }))).not.toContain('freigegeben');
+    });
+});
+
+describe('lastRunTitle', () => {
+    it('is the exact time in the browser zone, with seconds', () => {
+        const title = lastRunTitle({ created_at_iso: '2026-12-19T22:30:05+00:00' });
+
+        expect(title).toMatch(/^\d{2}\.\d{2}\.\d{4}, \d{2}:\d{2}:05$/);
+    });
+
+    it('is undefined when there is no run or no time', () => {
+        expect(lastRunTitle({ created_at_iso: null })).toBeUndefined();
+        expect(lastRunTitle(null)).toBeUndefined();
+    });
+
+    it('is what the page puts on the last run, not the zone-less wall time', () => {
+        const page = readFileSync('resources/js/pages/admin/oci/Sweeper.vue', 'utf8');
+
+        expect(page).toContain(':title="lastRunTitle(props.last_run)"');
+        expect(page).not.toContain('created_at_exact');
     });
 });

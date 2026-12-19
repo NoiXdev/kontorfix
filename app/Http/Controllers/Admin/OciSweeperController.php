@@ -43,6 +43,8 @@ class OciSweeperController extends Controller
                 'event' => $lastRun->event,
                 'created_at' => $lastRun->created_at?->diffForHumans(),
                 'created_at_exact' => $lastRun->created_at?->toDateTimeString(),
+                // The instant with its offset: the page shows it in the browser's zone (7a-sweeper).
+                'created_at_iso' => $lastRun->created_at?->toIso8601String(),
                 // The SweepReport the run recorded — ActivityPresenter::present() carries
                 // attribute_changes, not properties, so this page reads them directly.
                 'properties' => $lastRun->properties?->toArray() ?? [],

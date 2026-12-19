@@ -22,7 +22,7 @@ export function formatDateTime(iso: string, options: { seconds?: boolean; timeZo
         hour: '2-digit',
         minute: '2-digit',
         ...(options.seconds ? { second: '2-digit' } : {}),
-        hour12: false,
+        hourCycle: 'h23',
         ...(options.timeZone ? { timeZone: options.timeZone } : {}),
     }).format(new Date(iso));
 }

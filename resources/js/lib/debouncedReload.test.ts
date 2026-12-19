@@ -44,4 +44,28 @@ describe('createDebouncedReload', () => {
 
         expect(run).toHaveBeenCalledTimes(2);
     });
+
+    it('reloads during a steady stream by maxWait', () => {
+        const run = vi.fn();
+        const reload = createDebouncedReload(run);
+
+        // A trigger every 300 ms for 6 s: never a quiet second, so a pure trailing debounce
+        // would never run.
+        for (let elapsed = 0; elapsed < 5000; elapsed += 300) {
+            reload.trigger();
+            vi.advanceTimersByTime(300);
+        }
+
+        expect(run).toHaveBeenCalledTimes(1);
+
+        for (let elapsed = 5100; elapsed < 6000; elapsed += 300) {
+            reload.trigger();
+            vi.advanceTimersByTime(300);
+        }
+
+        vi.advanceTimersByTime(1000);
+
+        // The trailing run after the last trigger still follows.
+        expect(run).toHaveBeenCalledTimes(2);
+    });
 });

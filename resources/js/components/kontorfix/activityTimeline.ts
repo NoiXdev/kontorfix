@@ -8,13 +8,16 @@ import { eventLabel, eventTone, extraDescription } from '@/lib/activityEvents';
 import type { ActivityEntry, ActivityRow } from '@/lib/activityGroups';
 import { ACTIVITY_COPY, subjectText } from '@/lib/activityPresentation';
 
+/** The two densities of brix `Timeline`, as this wrapper chooses them. */
+export type TimelineDensity = 'comfortable' | 'compact';
+
 /**
  * Props for brix `Timeline`. A subject's own tab (`compact`) draws one line per entry and no
  * day headings; the activity page (`showSubject`) owns the page's h1, so its day headings
  * are h2.
  */
 export function timelineProps(opts: { compact: boolean; showSubject: boolean }): {
-    density: 'comfortable' | 'compact';
+    density: TimelineDensity;
     groupByDay: boolean;
     dayHeadingAs: 'h2' | 'h3';
 } {
@@ -29,7 +32,7 @@ export function timelineProps(opts: { compact: boolean; showSubject: boolean }):
  * Classes of the `#action` button. Comfortable rows let it fill the line; a compact row is
  * one truncated line, where a full-width button would push brix's time out of view.
  */
-export function actionButtonClass(density: 'comfortable' | 'compact'): string {
+export function actionButtonClass(density: TimelineDensity): string {
     const base = 'h-auto min-h-8 min-w-0 flex-wrap justify-start gap-x-2 gap-y-1 py-1 text-left font-normal whitespace-normal';
 
     return density === 'comfortable' ? `${base} w-full` : base;
@@ -39,7 +42,7 @@ export function actionButtonClass(density: 'comfortable' | 'compact'): string {
  * Class of one row's `#action` button. brix always draws a group's children as compact
  * (truncating) rows, whatever the timeline's density, so those never get the full-width class.
  */
-export function rowActionClass(id: string | number, items: TimelineItem[], density: 'comfortable' | 'compact'): string {
+export function rowActionClass(id: string | number, items: TimelineItem[], density: TimelineDensity): string {
     const isChild = items.some((item) => item.children?.some((child) => child.id === id));
 
     return actionButtonClass(isChild ? 'compact' : density);

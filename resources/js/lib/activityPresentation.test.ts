@@ -109,6 +109,7 @@ describe('formatChangeValue', () => {
         expect(formatChangeValue(false)).toEqual({ kind: 'text', text: 'Nein' });
         expect(formatChangeValue('')).toEqual({ kind: 'empty', text: 'leer' });
         expect(formatChangeValue(null)).toEqual({ kind: 'null', text: 'null' });
+        expect(formatChangeValue(undefined)).toEqual({ kind: 'null', text: 'null' });
         expect(formatChangeValue({ a: 1 }).kind).toBe('structured');
         expect(formatChangeValue([1]).kind).toBe('structured');
         expect(formatChangeValue('Kadenz')).toEqual({ kind: 'text', text: 'Kadenz' });

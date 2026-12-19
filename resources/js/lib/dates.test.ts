@@ -35,4 +35,10 @@ describe('formatDateTime', () => {
             '17.12.2026, 09:14:07',
         );
     });
+
+    it('writes the first hour after midnight as 00, not 24', () => {
+        expect(formatDateTime('2026-12-19T23:05:00Z', { timeZone: 'UTC' })).toContain('23:05');
+        expect(formatDateTime('2026-12-20T00:05:00Z', { timeZone: 'UTC' })).toContain('00:05');
+        expect(formatDateTime('2026-12-20T00:05:00Z', { timeZone: 'UTC' })).not.toContain('24:05');
+    });
 });

@@ -71,6 +71,20 @@ it('reads the last run from the activity log', function () {
             ->where('last_run.properties.blobs_removed', 1));
 });
 
+it('sends the last run as an iso time with an offset', function () {
+    $package = Package::factory()->docker()->create();
+    sweeperPageBlob($package, 'sha256:stale', 48);
+
+    $this->artisan('oci:sweep')->assertSuccessful();
+
+    // The browser reads a zone-less wall time as its own local time; with an offset it shows
+    // the real instant in its own zone (7a-sweeper).
+    $this->actingAs(superAdmin())
+        ->get(route('admin.oci.sweeper'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('last_run.created_at_iso', fn (string $iso) => preg_match('/[+-]\d{2}:\d{2}$|Z$/', $iso) === 1));
+});
+
 it('queues a sweep from the button', function () {
     Queue::fake();
 

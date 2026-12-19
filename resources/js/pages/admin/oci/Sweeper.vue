@@ -11,6 +11,7 @@ import {
     GRACE_HELD_CAPTION,
     hasWork,
     lastRunLine,
+    lastRunTitle,
     NOTHING_TO_SWEEP,
     RUNNING_NOTICE,
     SWEEP_CONFIRMATION,
@@ -34,7 +35,7 @@ const props = defineProps<{
     last_run: {
         event: string | null;
         created_at: string | null;
-        created_at_exact: string | null;
+        created_at_iso: string | null;
         properties: Record<string, number>;
     } | null;
 }>();
@@ -126,7 +127,7 @@ function runSweep() {
                 <dd>{{ COPY.schedule }}</dd>
                 <dt class="text-muted-foreground">{{ COPY.lastRunLabel }}</dt>
                 <dd v-if="props.last_run">
-                    <span :title="props.last_run.created_at_exact ?? undefined">{{ props.last_run.created_at }}</span>
+                    <span :title="lastRunTitle(props.last_run)">{{ props.last_run.created_at }}</span>
                     · {{ lastRunLine(props) }}
                 </dd>
                 <dd v-else class="text-muted-foreground">{{ COPY.noRun }}</dd>
