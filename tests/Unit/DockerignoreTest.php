@@ -178,7 +178,6 @@ it('still ships everything the image and the asset build need', function () {
         'package-lock.json',
         'vite.config.ts',
         'tsconfig.json',
-        'components.json',
     ];
 
     foreach ($mustShip as $path) {
@@ -191,7 +190,7 @@ it('excludes every root entry that is not deliberately shipped', function () {
     // context root fails here instead of quietly ending up in an image layer; adding it
     // to this list has to be a deliberate, reviewed act.
     $shipped = [
-        'app', 'artisan', 'bootstrap', 'components.json', 'composer.json', 'composer.lock',
+        'app', 'artisan', 'bootstrap', 'composer.json', 'composer.lock',
         'config', 'database', 'docker', 'eslint.config.js', 'lang', 'package-lock.json',
         'package.json', 'phpstan.neon', 'phpunit.xml', 'public', 'resources', 'routes',
         'tsconfig.json', 'vite.config.ts',
