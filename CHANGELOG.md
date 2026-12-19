@@ -1,3 +1,10 @@
+## [Unreleased]
+
+
+### Bug Fixes
+
+* **mail:** „TLS“ now requires STARTTLS and fails if the server does not offer it. „Keine“ is renamed „Automatisch (STARTTLS, wenn angeboten)“; its behaviour is unchanged.
+
 ## [0.15.1](https://github.com/NoiXdev/kontorfix/compare/v0.15.0...v) (2026-10-21)
 
 

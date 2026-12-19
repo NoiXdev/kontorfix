@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\Mail\MailManager;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 
 function mailAdmin(): User
 {
@@ -264,3 +265,40 @@ it('says whether mail leaves the server', function () {
         ->assertOk()
         ->assertInertia(fn ($page) => $page->where('delivers', true));
 });
+
+it('maps the encryption setting to the smtp scheme and the starttls requirement', function (?string $encryption, ?string $scheme, bool $requireTls) {
+    $config = app(MailManager::class)->configFor(new MailSetting([
+        'mailer' => 'smtp',
+        'smtp_host' => 'smtp.acme.test',
+        'smtp_port' => 587,
+        'smtp_encryption' => $encryption,
+    ]));
+
+    expect($config['mail.mailers.smtp.scheme'])->toBe($scheme);
+    expect($config['mail.mailers.smtp.require_tls'])->toBe($requireTls);
+})->with([
+    'ssl is implicit tls' => ['ssl', 'smtps', false],
+    'tls requires starttls' => ['tls', null, true],
+    'automatic does not require it' => [null, null, false],
+]);
+
+it('builds a transport that refuses to send without starttls when encryption is tls', function (?string $encryption, bool $required) {
+    config(app(MailManager::class)->configFor(new MailSetting([
+        'mailer' => 'smtp',
+        'smtp_host' => 'smtp.acme.test',
+        'smtp_port' => 587,
+        'smtp_encryption' => $encryption,
+    ])));
+    Mail::purge('smtp');
+
+    $transport = Mail::mailer('smtp')->getSymfonyTransport();
+
+    if (! $transport instanceof EsmtpTransport) {
+        $this->fail('The smtp mailer did not build an EsmtpTransport.');
+    }
+
+    expect($transport->isTlsRequired())->toBe($required);
+})->with([
+    'tls' => ['tls', true],
+    'automatic' => [null, false],
+]);

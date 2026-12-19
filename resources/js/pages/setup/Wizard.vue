@@ -303,7 +303,7 @@ const mailerOptions = [
 const encryptionOptions = [
     { value: 'tls', label: 'STARTTLS (Port 587)' },
     { value: 'ssl', label: 'Implizites TLS (Port 465)' },
-    { value: 'none', label: 'Keine (unverschlüsselt)' },
+    { value: 'none', label: 'Automatisch (STARTTLS, wenn angeboten)' },
 ];
 
 const storageOptions = [

@@ -27,7 +27,7 @@ const smtp: MailSettings = {
 };
 
 describe('toMailForm', () => {
-    it('reads a stored smtp setting without encryption as „Keine“, not STARTTLS', () => {
+    it('reads a stored smtp setting without encryption as „Automatisch“, not required STARTTLS', () => {
         expect(toMailForm(smtp).smtp_encryption).toBe(NO_ENCRYPTION);
     });
 
@@ -60,7 +60,7 @@ describe('toMailForm', () => {
 });
 
 describe('mailPayload', () => {
-    it('sends „Keine“ as an empty string and keeps an empty secret', () => {
+    it('sends „Automatisch“ as an empty string and keeps an empty secret', () => {
         const payload = mailPayload(toMailForm(smtp));
         expect(payload.smtp_encryption).toBe('');
         expect(payload.smtp_password).toBe('');
@@ -85,7 +85,7 @@ describe('mailPayload', () => {
 });
 
 describe('MAIL_COPY', () => {
-    it('offers „Keine“ under the sentinel, since the select drops an empty value', () => {
+    it('offers „Automatisch“ under the sentinel, since the select drops an empty value', () => {
         expect(MAIL_COPY.encryptions.map((option) => option.value)).toEqual(['tls', 'ssl', NO_ENCRYPTION]);
         expect(MAIL_COPY.encryptions.map((option) => option.value as string)).not.toContain('');
     });

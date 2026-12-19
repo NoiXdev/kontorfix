@@ -83,9 +83,13 @@ class MailManager
             $config['mail.mailers.smtp.port'] = $s->smtp_port;
             $config['mail.mailers.smtp.username'] = $s->smtp_username ?: null;
             $config['mail.mailers.smtp.password'] = $s->smtp_password ?: null;
-            // Laravel derives TLS from the scheme: 'smtps' forces implicit TLS,
-            // null lets the transport negotiate STARTTLS opportunistically.
+            // Laravel derives TLS from the scheme: 'smtps' forces implicit TLS, null lets the
+            // transport negotiate STARTTLS when the server offers it. 'tls' goes further:
+            // Laravel hands this whole array to Symfony's DSN as options, and the factory
+            // reads `require_tls` into EsmtpTransport::setRequireTls(), so the transport
+            // throws instead of sending in clear when the server does not offer STARTTLS.
             $config['mail.mailers.smtp.scheme'] = $s->smtp_encryption === 'ssl' ? 'smtps' : null;
+            $config['mail.mailers.smtp.require_tls'] = $s->smtp_encryption === 'tls';
         }
 
         if ($s->mailer === 'postal') {

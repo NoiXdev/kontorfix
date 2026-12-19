@@ -7,7 +7,7 @@
  */
 
 /**
- * The select's value for „Keine (unverschlüsselt)“. The column is nullable, but the select drops an
+ * The select's value for „Automatisch (STARTTLS, wenn angeboten)“. The column is nullable, but the select drops an
  * option whose value is `''`, so the form holds this and the payload sends `''` (which the request
  * folds to `null`).
  */
@@ -51,8 +51,8 @@ function toEncryption(settings: MailSettings): Encryption {
         return settings.smtp_encryption;
     }
 
-    // A stored `null` is „Keine“ once SMTP was configured; a fresh form starts on STARTTLS. Reading
-    // every `null` as STARTTLS turned a saved „Keine“ back on at the next save.
+    // A stored `null` is „Automatisch“ once SMTP was configured; a fresh form starts on STARTTLS.
+    // Reading every `null` as STARTTLS turned a saved „Automatisch“ into required TLS at the next save.
     return settings.smtp_host ? NO_ENCRYPTION : 'tls';
 }
 
@@ -121,7 +121,7 @@ export const MAIL_COPY = {
     encryptions: [
         { value: 'tls', label: 'STARTTLS (Port 587)' },
         { value: 'ssl', label: 'Implizites TLS (Port 465)' },
-        { value: NO_ENCRYPTION, label: 'Keine (unverschlüsselt)' },
+        { value: NO_ENCRYPTION, label: 'Automatisch (STARTTLS, wenn angeboten)' },
     ] as { value: Encryption; label: string }[],
     username: 'Benutzername',
     password: 'Passwort',
