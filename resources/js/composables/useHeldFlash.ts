@@ -4,10 +4,41 @@ import { nextTick, ref, watch, type Ref } from 'vue';
 /** The flash keys that carry a one-time secret. */
 export type FlashKey = 'plainTextToken' | 'plainApiKey' | 'apiKeyIssued' | 'incomingWebhookSecret' | 'incomingWebhookUrl';
 
+// Server visits under way. A flash usually lands inside one, before its own `onSuccess` has run
+// (a dialog closing there strips its query key), and Inertia fires `finish` only after it.
+// Counting starts with the first holder, which mounts before any visit that brings its flash.
+let visitsInFlight = 0;
+let tracking = false;
+
+function trackVisits(): void {
+    if (tracking) {
+        return;
+    }
+    tracking = true;
+
+    router.on('start', () => {
+        visitsInFlight += 1;
+    });
+    router.on('finish', () => {
+        visitsInFlight = Math.max(0, visitsInFlight - 1);
+    });
+}
+
+/** Resolves on the next `finish`, so the URL read next is the one the visit left. */
+function nextFinish(): Promise<void> {
+    return new Promise((resolve) => {
+        const stop = router.on('finish', () => {
+            stop();
+            resolve();
+        });
+    });
+}
+
 /**
  * Rewrites the current history entry without the given flash keys, so Back never replays a secret.
  *
- * It waits one tick first, so every reader of the prop has seen the value before it goes null.
+ * It waits one tick first, so every reader of the prop has seen the value before it goes null, and
+ * then for the server visit under way to finish, so its success handlers have settled the URL.
  *
  * The entry keeps the browser's current URL. Inertia would otherwise write its own `page.url`,
  * which still carries a query key that `useUrlParam` has since stripped with `replaceState`
@@ -17,6 +48,9 @@ export type FlashKey = 'plainTextToken' | 'plainApiKey' | 'apiKeyIssued' | 'inco
  */
 export async function scrubFlash(keys: FlashKey[]): Promise<void> {
     await nextTick();
+    if (visitsInFlight > 0) {
+        await nextFinish();
+    }
 
     router.replace({
         url: window.location.pathname + window.location.search + window.location.hash,
@@ -41,6 +75,10 @@ export async function scrubFlash(keys: FlashKey[]): Promise<void> {
  */
 export function useHeldFlash<T>(read: () => T | null, options: { scrub?: FlashKey[] } = {}): { held: Ref<T | null>; clear: () => void } {
     const held = ref<T | null>(null) as Ref<T | null>;
+
+    if (options.scrub?.length) {
+        trackVisits();
+    }
 
     watch(
         read,

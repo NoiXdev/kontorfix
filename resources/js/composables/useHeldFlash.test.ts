@@ -9,8 +9,23 @@ type ReplaceOptions = {
     props: (current: Record<string, unknown>) => Record<string, unknown>;
 };
 
-const replace = vi.hoisted(() => vi.fn<(options: ReplaceOptions) => void>());
-vi.mock('@inertiajs/vue3', () => ({ router: { replace } }));
+const { replace, on, fire } = vi.hoisted(() => {
+    const handlers = new Map<string, Set<() => void>>();
+
+    return {
+        replace: vi.fn<(options: ReplaceOptions) => void>(),
+        on: (type: string, handler: () => void) => {
+            const set = handlers.get(type) ?? new Set<() => void>();
+            set.add(handler);
+            handlers.set(type, set);
+
+            return () => set.delete(handler);
+        },
+        /** Fires a router event the way Inertia does: every handler, once. */
+        fire: (type: string) => [...(handlers.get(type) ?? [])].forEach((handler) => handler()),
+    };
+});
+vi.mock('@inertiajs/vue3', () => ({ router: { replace, on } }));
 
 beforeEach(() => {
     replace.mockReset();
@@ -117,6 +132,27 @@ describe('useHeldFlash', () => {
             expect(replace).toHaveBeenCalledWith(
                 expect.objectContaining({ url: '/admin/robots?q=ci#keys', preserveScroll: true, preserveState: true }),
             );
+        });
+
+        it('waits for the visit in flight to finish before it reads the URL', async () => {
+            // The flash lands inside a server visit; the dialog's onSuccess strips `?key=` only
+            // after the page is set, and Inertia fires `finish` after onSuccess.
+            vi.stubGlobal('window', { location: { pathname: '/admin/robots', search: '?key=r1', hash: '' } });
+            const source = ref<string | null>(null);
+            useHeldFlash(() => source.value, { scrub: ['apiKeyIssued'] });
+            fire('start');
+            source.value = 'tok';
+
+            await nextTick();
+            await nextTick();
+            expect(replace).not.toHaveBeenCalled();
+
+            window.location.search = '';
+            fire('finish');
+            await nextTick();
+
+            expect(replace).toHaveBeenCalledOnce();
+            expect(replace).toHaveBeenCalledWith(expect.objectContaining({ url: '/admin/robots' }));
         });
 
         it('leaves the other props alone', async () => {
