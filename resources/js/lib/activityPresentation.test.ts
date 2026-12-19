@@ -10,7 +10,6 @@ import {
     isoLocal,
     logOptions,
     activityFilterPills,
-    scopeNotice,
     subjectText,
     toTimelineItems,
 } from './activityPresentation';
@@ -37,32 +36,6 @@ function burst(n: number, over: Partial<ActivityEntry> = {}): ActivityBurst {
 
     return { type: 'burst', key: 'k', entries, count: n, outcome: null };
 }
-
-describe('scopeNotice', () => {
-    it('is null without scope', () => {
-        expect(scopeNotice({ subject: null, causer: null })).toBeNull();
-    });
-
-    it('names a subject with label', () => {
-        expect(scopeNotice({ subject: { type: 'Package', label: 'acme/foo' }, causer: null })).toBe('Gefiltert auf Paket acme/foo');
-    });
-
-    it('names the plural for a subject without label', () => {
-        expect(scopeNotice({ subject: { type: 'Package', label: '' }, causer: null })).toBe('Gefiltert auf Pakete');
-        expect(scopeNotice({ subject: { type: 'Mystery', label: '' }, causer: null })).toBe('Gefiltert auf Einträge');
-    });
-
-    it('names a causer, with the plan copy for an unknown one', () => {
-        expect(scopeNotice({ subject: null, causer: { id: '1', name: 'Lena Vogt' } })).toBe('Gefiltert auf Nutzer Lena Vogt');
-        expect(scopeNotice({ subject: null, causer: { id: '1', name: null } })).toBe('Gefiltert auf Nutzer Unbekannt');
-    });
-
-    it('joins subject and causer', () => {
-        expect(scopeNotice({ subject: { type: 'Group', label: 'main' }, causer: { id: '1', name: 'Lena Vogt' } })).toBe(
-            'Gefiltert auf Registry main und Nutzer Lena Vogt',
-        );
-    });
-});
 
 describe('logOptions', () => {
     it('puts all areas first and keeps unmapped names raw', () => {

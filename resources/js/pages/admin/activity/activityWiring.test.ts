@@ -22,6 +22,11 @@ describe('activity index', () => {
         expect(emptyState).not.toContain('#actions');
     });
 
+    it('shows the scope once, as a pill', () => {
+        expect(index).not.toContain('scopeNotice(');
+        expect(index).not.toContain('<Callout');
+    });
+
     it('names the sort group plainly', () => {
         expect(index).toContain(':group-label="ACTIVITY_COPY.sortLabel"');
     });

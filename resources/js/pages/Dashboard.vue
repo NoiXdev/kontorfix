@@ -137,7 +137,7 @@ onBeforeUnmount(() => reload.cancel());
                 />
             </div>
 
-            <Card :class="failedPackages.length > 0 && 'border-destructive bg-destructive-wash'">
+            <Card :class="{ 'border-destructive bg-destructive-wash': failedPackages.length > 0 }">
                 <CardHeader class="flex flex-row flex-wrap items-center gap-2">
                     <span
                         aria-hidden="true"

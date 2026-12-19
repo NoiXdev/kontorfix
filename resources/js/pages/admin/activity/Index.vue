@@ -2,12 +2,12 @@
 import ActivityTimeline from '@/components/kontorfix/ActivityTimeline.vue';
 import { useActivityQuery, type ActivityFilters } from '@/composables/useActivityQuery';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { ACTIVITY_COPY, activityFilterPills, logOptions as buildLogOptions, scopeNotice, type ActivityScope } from '@/lib/activityPresentation';
+import { ACTIVITY_COPY, activityFilterPills, logOptions as buildLogOptions, type ActivityScope } from '@/lib/activityPresentation';
 import { type ActivityEntry } from '@/lib/activityGroups';
 import { mergeQuery } from '@/lib/listingQuery';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/vue3';
-import { ActiveFilters, Callout, EmptyState, FilterBar, PageHeader, Pagination, SegmentedChoice, SelectField } from '@noix-dev/brix-vue';
+import { ActiveFilters, EmptyState, FilterBar, PageHeader, Pagination, SegmentedChoice, SelectField } from '@noix-dev/brix-vue';
 import { computed } from 'vue';
 
 interface Paginated<T> {
@@ -52,8 +52,6 @@ function removePill(id: string): void {
         clearSubject();
     }
 }
-
-const notice = computed(() => scopeNotice(props.scope));
 
 // Any of the four filters makes an empty list an answer to a question rather than a fresh
 // install, so it gets its own words and a way back.
@@ -120,8 +118,6 @@ function goToPage(page: number): void {
 
                 <template #count>{{ ACTIVITY_COPY.entryCount(activities.total) }}</template>
             </FilterBar>
-
-            <Callout v-if="notice" tone="info">{{ notice }}</Callout>
 
             <div class="rounded-xl border p-4">
                 <EmptyState v-if="filteredEmpty" variant="no-results" :title="ACTIVITY_COPY.filteredEmptyTitle" :description="emptyText" />

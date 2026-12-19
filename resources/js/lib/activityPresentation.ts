@@ -110,12 +110,6 @@ export function scopeLabel(scope: ActivityScope): string | null {
     return parts.length === 0 ? null : parts.join(' und ');
 }
 
-export function scopeNotice(scope: ActivityScope): string | null {
-    const label = scopeLabel(scope);
-
-    return label === null ? null : `Gefiltert auf ${label}`;
-}
-
 /** The removable pills of the filter bar: the area first, then what the view is scoped to. */
 export function activityFilterPills(logLabel: string | null, scope: ActivityScope): { id: 'log' | 'scope'; label: string }[] {
     const pills: { id: 'log' | 'scope'; label: string }[] = [];
