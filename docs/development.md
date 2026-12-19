@@ -578,6 +578,14 @@ production deployment:
   the part a `docker compose pull` of a mutable `:latest` cannot establish. Verify the version
   tag, read its digest, and pin `docker/compose.yaml` to `@sha256:<digest>` — the exact
   commands are in the header of that file.
+- **HTTPS is required** for a production deployment. Browsers only expose `crypto.subtle`
+  (history encryption), passkeys (WebAuthn) and `Secure` cookies in a secure context.
+  Pages that show a secret encrypt the browser history only when the request is secure
+  (`App\Support\HistoryEncryption`): HTTPS, or `localhost`, `127.0.0.1`, `::1` and
+  `*.localhost`. Over plain HTTP on any other host the app still runs, but without history
+  encryption, because Inertia's client would otherwise never render the page. Behind TLS
+  termination, `TRUSTED_PROXIES` must be right, or the app sees plain HTTP and drops the
+  encryption. Plain `localhost` development stays supported.
 - **`SECURITY_HSTS=true`** — once TLS is terminated at the proxy.
 - **`SESSION_SECURE_COOKIE=true`** — session cookie over HTTPS only.
 - **`SECURITY_CSP=report`** — roll out the Content-Security-Policy in report-only mode first,

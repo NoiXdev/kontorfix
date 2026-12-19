@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\DisableTwoFactorRequest;
 use App\Services\Auth\TwoFactorAuthenticator;
+use App\Support\HistoryEncryption;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -29,7 +30,7 @@ class TwoFactorController extends Controller
         }
 
         // The page carries the secret and recovery codes: keep its history entry encrypted.
-        Inertia::encryptHistory();
+        HistoryEncryption::applyFor($request);
 
         return Inertia::render('settings/TwoFactor', [
             'enabled' => $user->hasEnabledTwoFactor(),

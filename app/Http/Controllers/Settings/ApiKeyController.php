@@ -6,6 +6,7 @@ use App\Enums\ApiKeyPermission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\StoreApiKeyRequest;
 use App\Models\ApiKey;
+use App\Support\HistoryEncryption;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -17,7 +18,7 @@ class ApiKeyController extends Controller
     {
         // Secrets are flashed onto this page, so the browser must not keep it readable in
         // history after logout.
-        Inertia::encryptHistory();
+        HistoryEncryption::applyFor($request);
 
         $days = (int) config('kontorfix.api_key_max_ttl_days', 0);
 

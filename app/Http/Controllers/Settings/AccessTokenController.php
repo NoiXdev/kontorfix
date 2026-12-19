@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\StoreAccessTokenRequest;
 use App\Models\Group;
 use App\Models\RegistryToken;
+use App\Support\HistoryEncryption;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -20,7 +21,7 @@ class AccessTokenController extends Controller
 
         // A fresh token is flashed to this page once; keep it out of the browser's
         // readable history.
-        Inertia::encryptHistory();
+        HistoryEncryption::applyFor($request);
 
         // Loaded once so administers() does not query per group.
         $user->loadMissing('organizations');
