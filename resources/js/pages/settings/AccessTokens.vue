@@ -134,15 +134,14 @@ const countLabel = computed(() =>
 
 // --- Create and revoke ---
 const createOpen = ref(false);
-const { fresh, confirmFirst } = useConfirmFreshness();
+const { whenFresh } = useConfirmFreshness();
 
-// A stale confirmation goes through the password screen first and comes back here.
+// A stale confirmation (checked against the clock at click time) goes through the password screen
+// first and comes back here.
 function openCreate() {
-    if (!fresh.value) {
-        confirmFirst();
-        return;
-    }
-    createOpen.value = true;
+    whenFresh(() => {
+        createOpen.value = true;
+    });
 }
 const revokeOpen = ref(false);
 const revokeTarget = ref<TokenRow | null>(null);

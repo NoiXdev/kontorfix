@@ -170,17 +170,16 @@ function onExpanded(keys: (string | number)[]) {
 
 // --- Key issue (V84): the dialog is in the URL, so it survives the password check ---
 const keyParam = useUrlParam('key');
-const { fresh, confirmFirst } = useConfirmFreshness();
+const { whenFresh } = useConfirmFreshness();
 
-// A stale confirmation goes through the password screen first and comes back with the dialog open.
+// A stale confirmation (checked against the clock at click time) goes through the password screen
+// first and comes back with the dialog open.
 function openIssueKey(id: string) {
-    if (!fresh.value) {
-        const params = new URLSearchParams(window.location.search);
-        params.set('key', id);
-        confirmFirst(`${window.location.pathname}?${params.toString()}`);
-        return;
-    }
-    keyParam.value = id;
+    const params = new URLSearchParams(window.location.search);
+    params.set('key', id);
+    whenFresh(() => {
+        keyParam.value = id;
+    }, `${window.location.pathname}?${params.toString()}`);
 }
 const keyRobot = computed(() => {
     const robot = props.robots.find((candidate) => candidate.id === keyParam.value);

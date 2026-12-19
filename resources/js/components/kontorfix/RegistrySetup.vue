@@ -168,7 +168,7 @@ const plainTextToken = computed(() => page.props.flash?.plainTextToken ?? null);
 // One ref on purpose: a later control outside this box (V19) opens the same form by setting it.
 const showCreate = ref((props.personalTokens?.length ?? 0) === 0);
 const createForm = ref<HTMLFormElement | null>(null);
-const { fresh, confirmFirst } = useConfirmFreshness();
+const { isFresh, confirmFirst } = useConfirmFreshness();
 
 /**
  * V19: opens the create form from outside this box (the org tokens table's own button), scrolls it
@@ -180,8 +180,9 @@ async function openCreate() {
         return;
     }
 
-    // Stale: the form is not offered, so go and confirm; the page comes back to this tab.
-    if (!fresh.value) {
+    // Stale (asked of the clock, not a timer that may have slept): the form is not offered, so go
+    // and confirm; the page comes back to this tab.
+    if (!isFresh()) {
         confirmFirst();
         return;
     }
