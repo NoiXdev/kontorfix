@@ -7,7 +7,7 @@ import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { settingsCrumbs } from '@/lib/settingsNav';
 import { createRevealHandoff, revealHandoffKey } from '@/pages/admin/webhooks/revealHandoff';
 import { type SharedData } from '@/types';
-import { Head, usePage } from '@inertiajs/vue3';
+import { Head, router, usePage } from '@inertiajs/vue3';
 import {
     Badge,
     Button,
@@ -56,15 +56,25 @@ async function showReveal() {
 const handoff = createRevealHandoff(() => void showReveal());
 provide(revealHandoffKey, handoff);
 
+// The secret must not outlive this view in the history entry: Back would remount the page with it.
+// Once `useHeldFlash` holds it, rewrite the current entry without it. The held value stays on screen,
+// because a null prop is ignored.
+async function dropFromHistory() {
+    await nextTick();
+    router.replaceProp('flash.plainApiKey', null);
+}
+
 watch(plainApiKey, (value) => {
     if (value !== null) {
         handoff.request();
+        void dropFromHistory();
     }
 });
 
 onMounted(() => {
     if (plainApiKey.value !== null) {
         void showReveal();
+        void dropFromHistory();
     }
 });
 
