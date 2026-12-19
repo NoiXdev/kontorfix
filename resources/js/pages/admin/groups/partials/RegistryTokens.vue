@@ -72,7 +72,7 @@ const expiresError = computed(() => (form.errors as Record<string, string | unde
 // reveals its own token in its snippets, the same `awaitingToken` pattern RegistrySetup uses.
 const callout = newTokenCallout();
 const page = usePage<SharedData>();
-const { held: plainTextToken } = useHeldFlash(() => page.props.flash?.plainTextToken ?? null, { scrub: ['plainTextToken'] });
+const { held: plainTextToken, clear: clearHeldToken } = useHeldFlash(() => page.props.flash?.plainTextToken ?? null, { scrub: ['plainTextToken'] });
 const awaitingToken = ref(false);
 const revealed = ref<string | null>(null);
 
@@ -82,6 +82,12 @@ watch(plainTextToken, (value) => {
         awaitingToken.value = false;
     }
 });
+
+// Dismissed means gone: the held copy goes too, so the secret outlives its callout nowhere.
+function dismissReveal() {
+    revealed.value = null;
+    clearHeldToken();
+}
 
 function mint() {
     const chosen = expiry.value;
@@ -156,7 +162,7 @@ function confirmRevoke() {
                 <p class="text-sm">{{ callout.note }}</p>
             </div>
             <template #actions>
-                <Button variant="ghost" size="sm" @click="revealed = null">{{ callout.dismiss }}</Button>
+                <Button variant="ghost" size="sm" @click="dismissReveal">{{ callout.dismiss }}</Button>
             </template>
         </Callout>
 
