@@ -76,7 +76,7 @@ onMounted(() => {
 const columns: ColumnDef<TokenRow>[] = [
     { key: 'name', label: COPY.columns.name },
     { key: 'scope', label: COPY.columns.scope, sortValue: (row) => tokenScopeLabel(row) },
-    { key: 'ability', label: COPY.columns.right },
+    { key: 'ability', label: COPY.columns.right, sortValue: (row) => abilityLabel(row.ability) },
     { key: 'expires_at', label: COPY.columns.expires, sortAs: 'date' },
     // `last_used_at` is a relative string; the ISO value sorts.
     { key: 'last_used_at', label: COPY.columns.lastUsed, sortAs: 'date', sortValue: (row) => row.last_used_at_iso },
