@@ -8,7 +8,7 @@ import { settingsCrumbs } from '@/lib/settingsNav';
 import { abilityLabel } from '@/pages/portal/portalTokens';
 import { createRevealHandoff, revealHandoffKey } from '@/pages/admin/webhooks/revealHandoff';
 import { type SharedData } from '@/types';
-import { Head, router, usePage } from '@inertiajs/vue3';
+import { Head, usePage } from '@inertiajs/vue3';
 import {
     Badge,
     Button,
@@ -47,7 +47,9 @@ const props = defineProps<{
 // --- The one-time reveal: held after the flash is gone, until „Schließen“ or the page is left. ---
 // The revoke visit keeps the page's state, so revoking another row leaves the held token in place.
 const page = usePage<SharedData>();
-const { held: plainTextToken, clear: clearToken } = useHeldFlash(() => page.props.flash?.plainTextToken ?? null);
+const { held: plainTextToken, clear: clearToken } = useHeldFlash(() => page.props.flash?.plainTextToken ?? null, {
+    scrub: ['plainTextToken'],
+});
 const reveal = ref<InstanceType<typeof SecretReveal> | null>(null);
 
 async function showReveal() {
@@ -60,25 +62,15 @@ async function showReveal() {
 const handoff = createRevealHandoff(() => void showReveal());
 provide(revealHandoffKey, handoff);
 
-// The secret must not outlive this view in the history entry: Back would remount the page with it.
-// Once `useHeldFlash` holds it, rewrite the current entry without it. The held value stays on screen,
-// because a null prop is ignored.
-async function dropFromHistory() {
-    await nextTick();
-    router.replaceProp('flash.plainTextToken', null);
-}
-
 watch(plainTextToken, (value) => {
     if (value !== null) {
         handoff.request();
-        void dropFromHistory();
     }
 });
 
 onMounted(() => {
     if (plainTextToken.value !== null) {
         void showReveal();
-        void dropFromHistory();
     }
 });
 
