@@ -60,6 +60,10 @@ class AuthenticatedSessionController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
+        // Written after the regenerate so it lands in the new session, which the next page
+        // render reads. Stops Back from showing secrets cached in the encrypted history.
+        Inertia::clearHistory();
+
         return redirect('/');
     }
 }

@@ -59,7 +59,9 @@ it('still shows a revoked key, marked as such', function () {
         ->get(route('api-keys.index'))
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('apiKeys.0.name', 'deploy')
-            ->where('apiKeys.0.revoked', true));
+            ->where('apiKeys.0.revoked', true)
+            ->where('apiKeys.0.status', 'revoked')
+            ->whereNot('apiKeys.0.revoked_at_iso', null));
 });
 
 it('reports a live key as not revoked', function () {

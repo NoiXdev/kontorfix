@@ -15,7 +15,17 @@ class ApiKeyController extends Controller
 {
     public function index(Request $request): Response
     {
+        // Secrets are flashed onto this page, so the browser must not keep it readable in
+        // history after logout.
+        Inertia::encryptHistory();
+
+        $days = (int) config('kontorfix.api_key_max_ttl_days', 0);
+
         return Inertia::render('settings/ApiKeys', [
+            'maxTtlDays' => $days,
+            // The last allowed day by the server's clock (the same now() StoreApiKeyRequest
+            // clamps against), so the client does no ceiling arithmetic of its own.
+            'maxExpiresOn' => $days > 0 ? now()->addDays($days)->toDateString() : null,
             'apiKeys' => $request->user()->apiKeys()->latest()->get()
                 ->map(fn (ApiKey $k) => [
                     'id' => $k->id,
@@ -32,6 +42,13 @@ class ApiKeyController extends Controller
                     // the point of keeping the row is that the owner can see it happened.
                     'revoked' => $k->revoked_at !== null,
                     'revoked_at' => $k->revoked_at?->diffForHumans(),
+                    'revoked_at_iso' => $k->revoked_at?->toIso8601String(),
+                    // Same boundary as RegistryToken::status(): a key is expired at the instant.
+                    'status' => match (true) {
+                        $k->revoked_at !== null => 'revoked',
+                        $k->expires_at !== null && ! $k->expires_at->isAfter(now()) => 'expired',
+                        default => 'active',
+                    },
                 ]),
         ]);
     }

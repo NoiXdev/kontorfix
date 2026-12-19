@@ -115,6 +115,9 @@ class ProfileController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
+        // Deleting the account logs out too: drop the encrypted history as logout does.
+        Inertia::clearHistory();
+
         return redirect('/');
     }
 }
