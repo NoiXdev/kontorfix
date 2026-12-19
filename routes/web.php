@@ -25,12 +25,12 @@ Route::middleware([EnsureSetupIncomplete::class, EnsureSetupTokenPresented::clas
     // a query string is copied into proxy logs, APM traces and browser history; the
     // throttle is defence in depth behind a 40-character random value.
     Route::post('setup/unlock', [SetupController::class, 'unlock'])
-        ->middleware('throttle:10,1')->name('setup.unlock');
+        ->middleware('throttle:10,1,setup-unlock')->name('setup.unlock');
     Route::post('setup', [SetupController::class, 'store'])
-        ->middleware('throttle:10,1')->name('setup.store');
+        ->middleware('throttle:10,1,setup-store')->name('setup.store');
     // Tighter limit than the wizard submit: this one actually sends mail.
     Route::post('setup/mail-test', [SetupController::class, 'testMail'])
-        ->middleware('throttle:5,1')->name('setup.mail-test');
+        ->middleware('throttle:5,1,setup-mail-test')->name('setup.mail-test');
 });
 
 Route::get('/', function () {
@@ -58,12 +58,12 @@ Route::middleware(['auth', 'operator'])->prefix('admin')->name('admin.')->group(
     // (the default key for an authenticated route), so one tenant cannot spend another's,
     // and 10/minute is far above what filling in the create dialog costs.
     Route::post('packages/probe', [Admin\PackageController::class, 'probe'])
-        ->middleware('throttle:10,1')->name('packages.probe');
+        ->middleware('throttle:10,1,admin-packages-probe')->name('packages.probe');
     // Same job as the git probe above, for a mirror-mode package: confirm the named package
     // exists at the chosen MirrorSource before it is ever persisted. Throttled identically —
     // this too makes the instance dial an address the caller only indirectly controls.
     Route::post('packages/probe-mirror', [Admin\PackageController::class, 'probeMirror'])
-        ->middleware('throttle:10,1')->name('packages.probe-mirror');
+        ->middleware('throttle:10,1,admin-packages-probe-mirror')->name('packages.probe-mirror');
     Route::get('packages/{package}', [Admin\PackageController::class, 'show'])->name('packages.show');
     // Just the sync status, polled by the detail page with a backoff until it turns
     // terminal. It exists because the `PackageSynced` broadcast can only reach a browser
@@ -136,7 +136,7 @@ Route::middleware(['auth', 'operator'])->prefix('admin')->name('admin.')->group(
     // OciTag query to completion once per keystroke burst. The budget is per account, so one
     // tenant cannot spend another's.
     Route::post('groups/{group}/scan-preview', [Admin\ScanController::class, 'preview'])
-        ->middleware('throttle:10,1')->name('groups.scan-preview');
+        ->middleware('throttle:10,1,admin-groups-scan-preview')->name('groups.scan-preview');
     Route::get('package-search', Admin\PackageSearchController::class)->name('package-search');
     Route::get('search', Admin\GlobalSearchController::class)->name('search');
     Route::resource('tokens', Admin\TokenController::class)->only(['index', 'create', 'destroy']);
@@ -153,7 +153,7 @@ Route::middleware(['auth', 'operator'])->prefix('admin')->name('admin.')->group(
     // Dials a repository host the caller names, with the stored token: throttled like
     // `packages.probe` above, per user, so one tenant cannot spend another's allowance.
     Route::post('git-credentials/{gitCredential}/test', [Admin\GitCredentialController::class, 'test'])
-        ->middleware('throttle:10,1')->name('git-credentials.test');
+        ->middleware('throttle:10,1,admin-git-credentials-test')->name('git-credentials.test');
     // Reusable, org-scoped pointers at a foreign Composer/npm/PyPI registry that packages
     // can mirror from. No sharing (unlike git-credentials) — a mirror source belongs to
     // exactly one organization.
@@ -182,7 +182,7 @@ Route::middleware(['auth', 'operator'])->prefix('admin')->name('admin.')->group(
     // editor can still fire one request per keystroke burst, and the budget is per account
     // so one tenant cannot spend another's.
     Route::post('packages/{package}/retention/preview', [Admin\PackageController::class, 'previewRetention'])
-        ->middleware('throttle:10,1')->name('packages.retention.preview');
+        ->middleware('throttle:10,1,admin-packages-retention-preview')->name('packages.retention.preview');
 });
 
 // Instance-wide administration: only the global super-admin. Global system config, OIDC,
@@ -213,9 +213,9 @@ Route::middleware(['auth', 'super'])->prefix('admin')->name('admin.')->group(fun
     Route::patch('webhooks/{webhook}/enabled', [Admin\WebhookController::class, 'toggle'])->name('webhooks.toggle');
     // Both queue an outbound request to an operator-chosen URL, so they are throttled.
     Route::post('webhooks/{webhook}/test', [Admin\WebhookController::class, 'test'])
-        ->middleware('throttle:10,1')->name('webhooks.test');
+        ->middleware('throttle:10,1,admin-webhooks-test')->name('webhooks.test');
     Route::post('webhook-deliveries/{delivery}/redeliver', [Admin\WebhookController::class, 'redeliver'])
-        ->middleware('throttle:10,1')->name('webhook-deliveries.redeliver');
+        ->middleware('throttle:10,1,admin-webhook-deliveries-redeliver')->name('webhook-deliveries.redeliver');
     // Failure-digest recipients: same shape as outgoing webhooks — a per-organization
     // subscriber with an events array — so the route order follows the same guard.
     Route::get('notification-recipients/create', [Admin\NotificationRecipientController::class, 'create'])->name('notification-recipients.create');
@@ -233,7 +233,7 @@ Route::middleware(['auth', 'super'])->prefix('admin')->name('admin.')->group(fun
     // budget is per account, so one operator cannot spend another's, and 10/minute is far
     // above what filling in the form costs.
     Route::post('oidc/discover', [Admin\OidcProviderController::class, 'discover'])
-        ->middleware('throttle:10,1')->name('oidc.discover');
+        ->middleware('throttle:10,1,admin-oidc-discover')->name('oidc.discover');
     Route::patch('oidc/{provider}/trust', [Admin\OidcProviderController::class, 'trust'])->name('oidc.trust');
     // Rotating a secret must not cost the provider's SSO identities — see rotateSecret().
     Route::patch('oidc/{provider}/secret', [Admin\OidcProviderController::class, 'rotateSecret'])->name('oidc.secret');

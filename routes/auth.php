@@ -23,7 +23,7 @@ Route::middleware('guest')->group(function () {
     // far above what a human ever needs; keyed on the source address, so it costs an
     // abuser addresses and never denies an account that does not exist yet.
     Route::post('register', [RegisteredUserController::class, 'store'])
-        ->middleware([EnsureRegistrationEnabled::class, 'throttle:5,1']);
+        ->middleware([EnsureRegistrationEnabled::class, 'throttle:5,1,register-store']);
 
     Route::get('login', [AuthenticatedSessionController::class, 'create'])
         ->name('login');
@@ -34,7 +34,7 @@ Route::middleware('guest')->group(function () {
         ->name('two-factor.login');
 
     Route::post('two-factor-challenge', [TwoFactorChallengeController::class, 'store'])
-        ->middleware('throttle:6,1');
+        ->middleware('throttle:6,1,two-factor-login-store');
 
     Route::get('forgot-password', [PasswordResetLinkController::class, 'create'])
         ->name('password.request');
@@ -51,9 +51,9 @@ Route::middleware('guest')->group(function () {
         ->name('password.store');
 
     Route::get('auth/oidc/{slug}/redirect', [OidcController::class, 'redirect'])
-        ->name('oidc.redirect')->middleware('throttle:10,1');
+        ->name('oidc.redirect')->middleware('throttle:10,1,oidc-redirect');
     Route::get('auth/oidc/{slug}/callback', [OidcController::class, 'callback'])
-        ->name('oidc.callback')->middleware('throttle:10,1');
+        ->name('oidc.callback')->middleware('throttle:10,1,oidc-callback');
 });
 
 Route::middleware('auth')->group(function () {
@@ -61,11 +61,11 @@ Route::middleware('auth')->group(function () {
         ->name('verification.notice');
 
     Route::get('verify-email/{id}/{hash}', VerifyEmailController::class)
-        ->middleware(['signed', 'throttle:6,1'])
+        ->middleware(['signed', 'throttle:6,1,verification-verify'])
         ->name('verification.verify');
 
     Route::post('email/verification-notification', [EmailVerificationNotificationController::class, 'store'])
-        ->middleware('throttle:6,1')
+        ->middleware('throttle:6,1,verification-send')
         ->name('verification.send');
 
     Route::get('confirm-password', [ConfirmablePasswordController::class, 'show'])
@@ -77,7 +77,7 @@ Route::middleware('auth')->group(function () {
     // (OIDC-provisioned, admin-invited). Keyed on the session owner, so the throttle
     // protects that one mailbox and cannot be burned on anyone else's behalf.
     Route::post('confirm-password/set-link', [ConfirmablePasswordController::class, 'sendPasswordLink'])
-        ->middleware('throttle:5,10')
+        ->middleware('throttle:5,10,password-confirm-link')
         ->name('password.confirm.link');
 
     Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])
