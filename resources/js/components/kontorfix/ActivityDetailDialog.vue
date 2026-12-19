@@ -26,14 +26,11 @@ const body = computed(() => changeRows(props.entry?.changes ?? {}));
 
 const hasRawPayload = computed(() => Object.keys(props.entry?.changes ?? {}).length > 0);
 
-// The describing text for assistive technology is the meta line, in plain words.
-const description = computed(() =>
-    [subject.value, ACTIVITY_COPY.byLine(props.entry?.causer ?? null), when.value].filter((part): part is string => part !== null).join(' · '),
-);
+const byLine = computed(() => ACTIVITY_COPY.byLine(props.entry?.causer ?? null));
 </script>
 
 <template>
-    <Dialog v-model:open="open" :title="title" :description="description" size="wide">
+    <Dialog v-model:open="open" :title="title" :description="ACTIVITY_COPY.detailDescription" size="wide">
         <template v-if="entry">
             <p class="mb-3 text-sm [overflow-wrap:break-word] text-muted-foreground">
                 <template v-if="subject">
@@ -41,14 +38,13 @@ const description = computed(() =>
                     <template v-else>{{ subject }}</template>
                     <span> · </span>
                 </template>
-                <span>von </span>
                 <Link
                     v-if="entry.causer_id"
                     :href="route('admin.activity.index', { causer: entry.causer_id })"
                     class="underline underline-offset-2 hover:text-foreground"
-                    >{{ entry.causer ?? 'System' }}</Link
+                    >{{ byLine }}</Link
                 >
-                <template v-else>{{ entry.causer ?? 'System' }}</template>
+                <template v-else>{{ byLine }}</template>
                 <span v-if="when"> · {{ when }}</span>
             </p>
 
@@ -61,7 +57,7 @@ const description = computed(() =>
             <ActivityChangeTable v-else :rows="body" />
 
             <Disclosure v-if="hasRawPayload" :summary="ACTIVITY_COPY.showRaw" class="mt-3 rounded-lg border border-border">
-                <JsonViewer :value="entry.changes" :label="ACTIVITY_COPY.showRaw" :initially-collapsed="3" />
+                <JsonViewer :value="entry.changes" :label="ACTIVITY_COPY.rawLabel" :initially-collapsed="3" />
             </Disclosure>
         </template>
 

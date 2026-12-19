@@ -9,6 +9,7 @@ import {
     formatChangeValue,
     isoLocal,
     logOptions,
+    activityFilterPills,
     scopeNotice,
     subjectText,
     toTimelineItems,
@@ -200,7 +201,6 @@ describe('ACTIVITY_COPY', () => {
         expect(ACTIVITY_COPY.entryCount(5)).toBe('5 Einträge');
         expect(ACTIVITY_COPY.rangeLabel(1, 25, 90)).toBe('1–25 von 90');
         expect(ACTIVITY_COPY.pageLabel(2, 4)).toBe('Seite 2 von 4');
-        expect(ACTIVITY_COPY.perPageLabel(25)).toBe('25 pro Seite');
         expect(ACTIVITY_COPY.byLine(null)).toBe('von System');
         expect(ACTIVITY_COPY.byLine('Lena')).toBe('von Lena');
     });
@@ -232,5 +232,33 @@ describe('deletedText', () => {
 
     it('shows a custom description', () => {
         expect(deletedText('deleted', 'Entfernt durch Aufbewahrung')).toBe('Entfernt durch Aufbewahrung');
+    });
+});
+
+describe('activityFilterPills', () => {
+    it('lists the area pill before the scope pill', () => {
+        expect(activityFilterPills('Pakete', { subject: null, causer: { id: 'u', name: 'Ann' } })).toEqual([
+            { id: 'log', label: 'Bereich: Pakete' },
+            { id: 'scope', label: 'Nutzer Ann' },
+        ]);
+    });
+
+    it('is empty when nothing is set', () => {
+        expect(activityFilterPills(null, { subject: null, causer: null })).toEqual([]);
+    });
+});
+
+describe('ACTIVITY_COPY plain labels', () => {
+    it('does not name an unknown causer in the filtered-empty text', () => {
+        expect(ACTIVITY_COPY.filteredEmptyText({ subject: null, causer: { id: 'u', name: null } }, 'Pakete')).toBe(
+            'Für diese Auswahl gibt es keine Einträge.',
+        );
+    });
+
+    it('has the dialog and sort labels and no per-page label', () => {
+        expect(ACTIVITY_COPY.detailDescription).toBe('Die Felder, die dieser Eintrag geändert hat.');
+        expect(ACTIVITY_COPY.rawLabel).toBe('Rohdaten');
+        expect(ACTIVITY_COPY.sortLabel).toBe('Sortierung');
+        expect('perPageLabel' in ACTIVITY_COPY).toBe(false);
     });
 });

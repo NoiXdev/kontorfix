@@ -2,12 +2,12 @@
 import ActivityTimeline from '@/components/kontorfix/ActivityTimeline.vue';
 import { useActivityQuery, type ActivityFilters } from '@/composables/useActivityQuery';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { ACTIVITY_COPY, logOptions as buildLogOptions, scopeNotice, type ActivityScope } from '@/lib/activityPresentation';
+import { ACTIVITY_COPY, activityFilterPills, logOptions as buildLogOptions, scopeNotice, type ActivityScope } from '@/lib/activityPresentation';
 import { type ActivityEntry } from '@/lib/activityGroups';
 import { mergeQuery } from '@/lib/listingQuery';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/vue3';
-import { ActiveFilters, Button, Callout, EmptyState, FilterBar, PageHeader, Pagination, SegmentedChoice, SelectField } from '@noix-dev/brix-vue';
+import { ActiveFilters, Callout, EmptyState, FilterBar, PageHeader, Pagination, SegmentedChoice, SelectField } from '@noix-dev/brix-vue';
 import { computed } from 'vue';
 
 interface Paginated<T> {
@@ -31,7 +31,7 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Aktivität', href: '/admin/acti
 // Every control on this page writes into the query string and nothing else — no local
 // filtering. `useActivityQuery` builds those parameters (and is where they are tested);
 // the page only renders the current values and hands changes back.
-const { logFilter, setLog, setDirection, setPerPage, clearScope } = useActivityQuery(() => props.filters);
+const { logFilter, setLog, setDirection, setPerPage, clearScope, clearSubject } = useActivityQuery(() => props.filters);
 
 const logOptions = computed(() => buildLogOptions(props.logNames));
 const logLabel = computed(() => logOptions.value.find((option) => option.value === logFilter.value && option.value !== '')?.label ?? null);
@@ -40,11 +40,18 @@ const directionOptions = [
     { value: 'desc', label: ACTIVITY_COPY.newestFirst },
     { value: 'asc', label: ACTIVITY_COPY.oldestFirst },
 ];
-const directionName = computed(() => (props.filters.direction === 'desc' ? ACTIVITY_COPY.newestFirst : ACTIVITY_COPY.oldestFirst));
 
-// The area is the one filter the select cannot clear itself (an empty value is "nothing
-// chosen" there), so it is also drawn as a removable pill, next to the bar's reset.
-const activeFilters = computed(() => (logLabel.value ? [{ id: 'log', label: `Bereich: ${logLabel.value}` }] : []));
+// The area and the scope are the two filters the bar's own controls cannot clear (an empty
+// select value is "nothing chosen"), so each is also a removable pill next to the bar's reset.
+const filterPills = computed(() => activityFilterPills(logLabel.value, props.scope));
+
+function removePill(id: string): void {
+    if (id === 'log') {
+        setLog('');
+    } else {
+        clearSubject();
+    }
+}
 
 const notice = computed(() => scopeNotice(props.scope));
 
@@ -83,7 +90,7 @@ function goToPage(page: number): void {
         <div class="flex flex-1 flex-col gap-4 p-4">
             <PageHeader :title="ACTIVITY_COPY.title" :description="ACTIVITY_COPY.lead" />
 
-            <FilterBar label="Aktivität filtern" :active-count="activeFilters.length" @reset="clearScope">
+            <FilterBar label="Aktivität filtern" :active-count="filterPills.length" @reset="clearScope">
                 <SelectField
                     :model-value="logFilter"
                     :options="logOptions"
@@ -102,31 +109,22 @@ function goToPage(page: number): void {
                 <SegmentedChoice
                     :model-value="filters.direction"
                     :options="directionOptions"
-                    :group-label="`Sortierrichtung umschalten — aktuell: ${directionName}`"
+                    :group-label="ACTIVITY_COPY.sortLabel"
                     @update:model-value="onDirection"
                 />
 
                 <!-- Only while a filter is on: a folded brix FilterBar never mounts ActiveFilters, so an always-present slot makes it draw Reset with nothing to reset. -->
-                <template v-if="activeFilters.length > 0" #active>
-                    <ActiveFilters :filters="activeFilters" @remove="setLog('')" />
+                <template v-if="filterPills.length > 0" #active>
+                    <ActiveFilters :filters="filterPills" @remove="removePill" />
                 </template>
 
                 <template #count>{{ ACTIVITY_COPY.entryCount(activities.total) }}</template>
             </FilterBar>
 
-            <Callout v-if="notice" tone="info">
-                {{ notice }}
-                <template #actions>
-                    <Button type="button" variant="outline" size="sm" @click="clearScope">{{ ACTIVITY_COPY.resetFilter }}</Button>
-                </template>
-            </Callout>
+            <Callout v-if="notice" tone="info">{{ notice }}</Callout>
 
             <div class="rounded-xl border p-4">
-                <EmptyState v-if="filteredEmpty" :title="ACTIVITY_COPY.filteredEmptyTitle" :description="emptyText">
-                    <template #actions>
-                        <Button type="button" variant="outline" size="sm" @click="clearScope">{{ ACTIVITY_COPY.resetFilter }}</Button>
-                    </template>
-                </EmptyState>
+                <EmptyState v-if="filteredEmpty" variant="no-results" :title="ACTIVITY_COPY.filteredEmptyTitle" :description="emptyText" />
                 <ActivityTimeline v-else :activities="activities.data" show-subject :chronological="chronological" :empty-text="ACTIVITY_COPY.empty" />
             </div>
 

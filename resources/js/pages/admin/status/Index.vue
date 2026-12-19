@@ -3,7 +3,6 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/vue3';
 import { Badge, Button, Card, CardContent, PageHeader } from '@noix-dev/brix-vue';
-import { RefreshCw } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import { checkLink, groupChecks, STATUS_COPY, summaryLine, type Check } from './status';
 
@@ -48,8 +47,7 @@ function refresh(): void {
         <div class="flex flex-1 flex-col gap-4 p-4">
             <PageHeader :title="STATUS_COPY.title" :description="STATUS_COPY.lead">
                 <template #actions>
-                    <Button type="button" variant="outline" :loading="busy" :disabled="busy" @click="refresh">
-                        <RefreshCw class="size-4" aria-hidden="true" />
+                    <Button type="button" variant="outline" :loading="busy" @click="refresh">
                         {{ busy ? STATUS_COPY.refreshing : STATUS_COPY.refresh }}
                     </Button>
                 </template>
@@ -60,7 +58,7 @@ function refresh(): void {
             </p>
 
             <Card>
-                <CardContent :aria-busy="busy ? 'true' : 'false'" :class="['flex flex-col gap-4', busy && 'opacity-60']">
+                <CardContent :aria-busy="busy" :class="['flex flex-col gap-4', busy && 'opacity-60']">
                     <section v-for="section in sections" :key="section.key" class="flex flex-col gap-2">
                         <h2 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{{ section.heading }}</h2>
                         <ul class="flex flex-col gap-2">

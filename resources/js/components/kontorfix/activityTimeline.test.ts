@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { groupBursts, type ActivityEntry } from '@/lib/activityGroups';
+import { burstOutcome, groupBursts, type ActivityEntry } from '@/lib/activityGroups';
 import { toTimelineItems } from '@/lib/activityPresentation';
 
-import { actionButtonClass, burstOutcomes, entryLine, rowActionClass, timelineProps } from './activityTimeline';
+import { actionButtonClass, entryLine, rowActionClass, timelineProps } from './activityTimeline';
 
 function entry(id: number, over: Partial<ActivityEntry> = {}): ActivityEntry {
     return {
@@ -45,24 +45,26 @@ describe('toTimelineItems over groupBursts', () => {
     });
 });
 
-describe('burstOutcomes', () => {
-    it('maps a group item id to its outcome and skips singles', () => {
-        const rows = groupBursts(
-            [entry(1, { description: 'x', event: 'created' }), entry(2, { event: 'deleted', created_at_exact: '2026-12-18 08:00:00' })],
-            true,
-        );
-        const { items } = toTimelineItems(rows, { showSubject: true, compact: false });
+function entriesOf(row: ReturnType<typeof groupBursts>[number]): ActivityEntry[] {
+    return row.type === 'burst' ? row.entries : [row.entry];
+}
 
-        expect(burstOutcomes(rows, items).size).toBe(0);
+describe('toTimelineItems outcomes', () => {
+    it('carries the burst outcome in the item map', () => {
+        const sync = (id: number, status: string) => entry(id, { changes: { attributes: { sync_status: status } } });
+        const rows = groupBursts([sync(1, 'synced'), sync(2, 'synced'), sync(3, 'failed')], true);
+        const burst = rows[0];
+        const { outcomes } = toTimelineItems(rows, { showSubject: true, compact: false });
+
+        expect(burst.type).toBe('burst');
+        expect(burstOutcome(entriesOf(burst))).toBe('2 erfolgreich, 1 fehlgeschlagen');
+        expect(outcomes.get(`burst-${entriesOf(burst)[0].id}`)).toBe(burstOutcome(entriesOf(burst)));
     });
 
-    it('carries the outcome text of a burst', () => {
-        const rows = groupBursts([entry(1), entry(2), entry(3)], true);
-        const { items } = toTimelineItems(rows, { showSubject: true, compact: false });
-        const burst = rows[0];
-        const outcomes = burstOutcomes([{ ...burst, outcome: '3 erfolgreich' } as typeof burst], items);
+    it('has no outcome for singles', () => {
+        const rows = groupBursts([entry(1), entry(2, { created_at_exact: '2026-12-18 08:00:00' })], true);
 
-        expect(outcomes.get(items[0].id)).toBe('3 erfolgreich');
+        expect(toTimelineItems(rows, { showSubject: true, compact: false }).outcomes.size).toBe(0);
     });
 });
 

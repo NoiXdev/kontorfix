@@ -201,7 +201,7 @@ onBeforeUnmount(() => reload.cancel());
                                 <span aria-hidden="true" class="size-2 shrink-0 rounded-full" :class="dotFor(r.status)" />
                                 <span class="min-w-0 truncate font-mono text-sm">{{ r.name }}</span>
                                 <TypeBadge :type="r.type" class="ml-auto shrink-0" />
-                                <span class="shrink-0 text-xs text-muted-foreground" :title="exact(r.synced_at_exact)">{{ r.synced_at }}</span>
+                                <span v-if="r.synced_at" class="shrink-0 text-xs text-muted-foreground" :title="exact(r.synced_at_exact)">{{ r.synced_at }}</span>
                             </li>
                         </ul>
                     </CardContent>

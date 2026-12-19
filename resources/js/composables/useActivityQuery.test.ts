@@ -164,6 +164,18 @@ describe('clearing the scoping', () => {
     });
 });
 
+describe('clearSubject', () => {
+    it('syncs subject and causer to undefined and keeps the area', () => {
+        stubLocation('?log=package&subject_type=Package&subject_id=abc&causer=xyz&per_page=25');
+        const query = useActivityQuery(() => filters({ log: 'package', per_page: 25 }));
+
+        query.clearSubject();
+
+        expect(lastCall()[1]).toEqual({ log: 'package', per_page: '25' });
+        expect(query.logFilter.value).toBe('package');
+    });
+});
+
 describe('setDirection', () => {
     it('writes the sort column and the chosen direction, whatever the current one is', () => {
         const query = useActivityQuery(() => filters({ direction: 'desc' }));

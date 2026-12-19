@@ -93,8 +93,8 @@ export interface ActivityScope {
     causer: { id: string; name: string | null } | null;
 }
 
-/** What the view is narrowed to, or null when it is not. */
-export function scopeNotice(scope: ActivityScope): string | null {
+/** What the view is narrowed to ("Paket acme/foo und Nutzer Lena"), or null when it is not. */
+export function scopeLabel(scope: ActivityScope): string | null {
     const parts: string[] = [];
 
     if (scope.subject) {
@@ -107,7 +107,29 @@ export function scopeNotice(scope: ActivityScope): string | null {
         parts.push(`Nutzer ${scope.causer.name ?? 'Unbekannt'}`);
     }
 
-    return parts.length === 0 ? null : `Gefiltert auf ${parts.join(' und ')}`;
+    return parts.length === 0 ? null : parts.join(' und ');
+}
+
+export function scopeNotice(scope: ActivityScope): string | null {
+    const label = scopeLabel(scope);
+
+    return label === null ? null : `Gefiltert auf ${label}`;
+}
+
+/** The removable pills of the filter bar: the area first, then what the view is scoped to. */
+export function activityFilterPills(logLabel: string | null, scope: ActivityScope): { id: 'log' | 'scope'; label: string }[] {
+    const pills: { id: 'log' | 'scope'; label: string }[] = [];
+    const scoped = scopeLabel(scope);
+
+    if (logLabel) {
+        pills.push({ id: 'log', label: `Bereich: ${logLabel}` });
+    }
+
+    if (scoped) {
+        pills.push({ id: 'scope', label: scoped });
+    }
+
+    return pills;
 }
 
 export const ACTIVITY_COPY = {
@@ -115,12 +137,11 @@ export const ACTIVITY_COPY = {
     lead: 'Wer hat was geändert — über Organisationen, Registries, Pakete und Nutzer.',
     newestFirst: 'Neueste zuerst',
     oldestFirst: 'Älteste zuerst',
-    resetFilter: 'Filter zurücksetzen',
     empty: 'Noch keine Aktivität.',
     filteredEmptyTitle: 'Keine Einträge für diesen Filter.',
     filteredEmptyText(scope: ActivityScope, logLabel: string | null): string {
-        if (scope.causer && logLabel) {
-            return `${scope.causer.name ?? 'Unbekannt'} hat im Bereich „${logLabel}“ nichts geändert.`;
+        if (scope.causer?.name && logLabel) {
+            return `${scope.causer.name} hat im Bereich „${logLabel}“ nichts geändert.`;
         }
 
         return 'Für diese Auswahl gibt es keine Einträge.';
@@ -128,12 +149,14 @@ export const ACTIVITY_COPY = {
     entryCount: (total: number) => (total === 1 ? '1 Eintrag' : `${total} Einträge`),
     rangeLabel: (from: number, to: number, total: number) => `${from}–${to} von ${total}`,
     pageLabel: (current: number, last: number) => `Seite ${current} von ${last}`,
-    perPageLabel: (n: number) => `${n} pro Seite`,
     noChanges: 'Keine geänderten Felder aufgezeichnet.',
     deletedNoFields: 'Gelöscht, keine Felder aufgezeichnet.',
     newlySet: 'Neu gesetzt',
     structured: 'Strukturierter Wert — siehe Rohdaten',
     showRaw: 'Rohdaten anzeigen',
+    rawLabel: 'Rohdaten',
+    sortLabel: 'Sortierung',
+    detailDescription: 'Die Felder, die dieser Eintrag geändert hat.',
     field: 'Feld',
     before: 'Vorher',
     after: 'Nachher',
@@ -247,14 +270,16 @@ function entryItem(entry: ActivityEntry): TimelineItem {
 
 /**
  * Maps presented rows to brix timeline items. The entry behind each item id comes back in
- * `entries`, so the component's slots can reach subject, causer and detail.
+ * `entries`, so the component's slots can reach subject, causer and detail; `outcomes` holds
+ * the outcome text of each group item ("3 erfolgreich, 1 fehlgeschlagen"), by item id.
  */
 export function toTimelineItems(
     rows: ActivityRow[],
     // `showSubject` only steers the slots; the item text is the event wording either way.
     opts: { showSubject: boolean; compact: boolean },
-): { items: TimelineItem[]; entries: Map<string | number, ActivityEntry> } {
+): { items: TimelineItem[]; entries: Map<string | number, ActivityEntry>; outcomes: Map<string | number, string> } {
     const entries = new Map<string | number, ActivityEntry>();
+    const outcomes = new Map<string | number, string>();
     const items: TimelineItem[] = rows.map((row) => {
         if (row.type === 'single') {
             entries.set(row.entry.id, row.entry);
@@ -266,12 +291,18 @@ export function toTimelineItems(
             entries.set(entry.id, entry);
         }
 
+        const id = `burst-${row.entries[0].id}`;
+
+        if (row.outcome) {
+            outcomes.set(id, row.outcome);
+        }
+
         return {
-            id: `burst-${row.entries[0].id}`,
+            id,
             text: burstHeadline(row, opts.compact),
             children: row.entries.map(entryItem),
         };
     });
 
-    return { items, entries };
+    return { items, entries, outcomes };
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ActivityDetailDialog from '@/components/kontorfix/ActivityDetailDialog.vue';
-import { burstOutcomes, entryLine, rowActionClass, timelineProps } from '@/components/kontorfix/activityTimeline';
+import { entryLine, rowActionClass, timelineProps } from '@/components/kontorfix/activityTimeline';
 import { groupBursts, type ActivityEntry } from '@/lib/activityGroups';
 import { toTimelineItems } from '@/lib/activityPresentation';
 import { Badge, Button, Timeline, type TimelineItem } from '@noix-dev/brix-vue';
@@ -28,11 +28,11 @@ const props = withDefaults(
 
 const view = computed(() => {
     const rows = groupBursts(props.activities, props.chronological);
-    const { items, entries } = toTimelineItems(rows, { showSubject: props.showSubject, compact: props.compact });
+    const { items, entries, outcomes } = toTimelineItems(rows, { showSubject: props.showSubject, compact: props.compact });
 
     const lines = new Map(Array.from(entries, ([id, entry]) => [id, entryLine(entry, props.showSubject)]));
 
-    return { items, entries, lines, outcomes: burstOutcomes(rows, items) };
+    return { items, entries, lines, outcomes };
 });
 
 const tl = computed(() => timelineProps({ compact: props.compact, showSubject: props.showSubject }));

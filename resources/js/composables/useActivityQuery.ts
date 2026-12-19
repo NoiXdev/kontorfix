@@ -28,6 +28,7 @@ export interface ActivityQuery {
     setDirection: (value: 'asc' | 'desc') => void;
     setPerPage: (size: number) => void;
     clearScope: () => void;
+    clearSubject: () => void;
 }
 
 /**
@@ -96,5 +97,10 @@ export function useActivityQuery(filters: () => ActivityFilters): ActivityQuery 
         sync({ log: undefined, subject_type: undefined, subject_id: undefined, causer: undefined });
     }
 
-    return { logFilter, direction, perPage, setLog, toggleDirection, setDirection, setPerPage, clearScope };
+    function clearSubject(): void {
+        // Only the scoping keys; the area filter has its own pill and stays.
+        sync({ subject_type: undefined, subject_id: undefined, causer: undefined });
+    }
+
+    return { logFilter, direction, perPage, setLog, toggleDirection, setDirection, setPerPage, clearScope, clearSubject };
 }
