@@ -61,7 +61,7 @@ jobs:
       - name: Tests (Vitest)
         run: npm run test
 
-      # Compiles every component under resources/js/components/ui and fails when one
+      # Compiles every Vue component under resources/js and fails when one
       # declares props through a type argument but emits none at runtime. Nothing else
       # detects that: vue-tsc resolves the types on a different code path and reports them
       # present. It shipped twice — once leaving every button inert, once leaving every

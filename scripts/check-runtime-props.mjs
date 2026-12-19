@@ -29,7 +29,7 @@ import * as vueCompilerSfc from '@vue/compiler-sfc';
 const { parse, compileScript, registerTS } = vueCompilerSfc;
 
 // compileScript resolves named type imports from packages (e.g. `TooltipContentEmits`
-// from radix-vue) via TypeScript's own module resolution, but only if a TS loader has
+// from a package) via TypeScript's own module resolution, but only if a TS loader has
 // been registered — otherwise it throws "typescript is required as a peer dep". This
 // mirrors what vue-tsc / the IDE tooling wire up for us automatically.
 const require = createRequire(import.meta.url);
@@ -60,7 +60,7 @@ function walk(dir, out = []) {
 }
 
 // compileScript's type-resolution needs an `fs` implementation to follow
-// imported types (e.g. `PrimitiveProps` from radix-vue) across files —
+// imported types (e.g. `PrimitiveProps` from a package) across files —
 // omitting this option throws when any type is imported from elsewhere.
 const fsOption = {
     fileExists(file) {
