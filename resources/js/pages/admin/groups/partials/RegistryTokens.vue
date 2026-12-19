@@ -10,6 +10,7 @@ import {
     type TokenAbilityChoice,
     type TokenExpiryChoice,
 } from '@/pages/portal/portalTokens';
+import ConfirmFirst from '@/components/kontorfix/ConfirmFirst.vue';
 import { useHeldFlash } from '@/composables/useHeldFlash';
 import { type SharedData } from '@/types';
 import { router, useForm, usePage } from '@inertiajs/vue3';
@@ -186,18 +187,20 @@ function confirmRevoke() {
             </template>
         </DataTable>
 
-        <form class="flex flex-wrap items-end gap-3" @submit.prevent="mint">
-            <FormField v-slot="{ attrs }" id="token_name" :label="copy.name" :error="form.errors.name" class="w-52">
-                <Input v-bind="attrs" v-model="form.name" :placeholder="copy.namePlaceholder" autocomplete="off" class="font-mono" />
-            </FormField>
-            <FormField v-slot="{ attrs }" id="token_ability" :label="copy.ability" :error="form.errors.ability" class="w-40">
-                <SelectField v-bind="attrs" v-model="form.ability" :options="abilityOptions" />
-            </FormField>
-            <FormField v-slot="{ attrs }" id="token_expires" :label="copy.expires" :error="expiresError" class="w-40">
-                <SelectField v-bind="attrs" v-model="expiry" :options="TOKEN_EXPIRY_CHOICES" />
-            </FormField>
-            <Button type="submit" :disabled="!form.name" :loading="form.processing">{{ copy.create }}</Button>
-        </form>
+        <ConfirmFirst>
+            <form class="flex flex-wrap items-end gap-3" @submit.prevent="mint">
+                <FormField v-slot="{ attrs }" id="token_name" :label="copy.name" :error="form.errors.name" class="w-52">
+                    <Input v-bind="attrs" v-model="form.name" :placeholder="copy.namePlaceholder" autocomplete="off" class="font-mono" />
+                </FormField>
+                <FormField v-slot="{ attrs }" id="token_ability" :label="copy.ability" :error="form.errors.ability" class="w-40">
+                    <SelectField v-bind="attrs" v-model="form.ability" :options="abilityOptions" />
+                </FormField>
+                <FormField v-slot="{ attrs }" id="token_expires" :label="copy.expires" :error="expiresError" class="w-40">
+                    <SelectField v-bind="attrs" v-model="expiry" :options="TOKEN_EXPIRY_CHOICES" />
+                </FormField>
+                <Button type="submit" :disabled="!form.name" :loading="form.processing">{{ copy.create }}</Button>
+            </form>
+        </ConfirmFirst>
 
         <ConfirmDialog
             :open="revokeOpen"

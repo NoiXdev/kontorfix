@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useConfirmFreshness } from '@/composables/useConfirmFreshness';
 import SecretReveal from '@/components/kontorfix/SecretReveal.vue';
 import { useHeldFlash } from '@/composables/useHeldFlash';
 import { useTableState, type ColumnDef } from '@/composables/useTableState';
@@ -169,6 +170,18 @@ function onExpanded(keys: (string | number)[]) {
 
 // --- Key issue (V84): the dialog is in the URL, so it survives the password check ---
 const keyParam = useUrlParam('key');
+const { fresh, confirmFirst } = useConfirmFreshness();
+
+// A stale confirmation goes through the password screen first and comes back with the dialog open.
+function openIssueKey(id: string) {
+    if (!fresh.value) {
+        const params = new URLSearchParams(window.location.search);
+        params.set('key', id);
+        confirmFirst(`${window.location.pathname}?${params.toString()}`);
+        return;
+    }
+    keyParam.value = id;
+}
 const keyRobot = computed(() => {
     const robot = props.robots.find((candidate) => candidate.id === keyParam.value);
     return robot === undefined ? null : { id: robot.id, name: robot.name };
@@ -301,7 +314,7 @@ function askDelete(robot: RobotRow) {
                         </Button>
                     </template>
                     <template #actions="{ row }">
-                        <Button variant="ghost" size="sm" @click="keyParam = row.id">
+                        <Button variant="ghost" size="sm" @click="openIssueKey(row.id)">
                             <KeyRound class="size-4" />
                             {{ INDEX_COPY.issueKey }}<span class="sr-only">{{ INDEX_COPY.issueKeyFor(row.name) }}</span>
                         </Button>

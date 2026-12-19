@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ConfirmFirst from '@/components/kontorfix/ConfirmFirst.vue';
+import { useConfirmFreshness } from '@/composables/useConfirmFreshness';
 import { scrubFlash } from '@/composables/useHeldFlash';
 import { abilityChoices, fixedAbilityNote, TOKEN_EXPIRY_CHOICES, withExpiry, type TokenExpiryChoice } from '@/pages/portal/portalTokens';
 import { type SharedData } from '@/types';
@@ -166,6 +168,7 @@ const plainTextToken = computed(() => page.props.flash?.plainTextToken ?? null);
 // One ref on purpose: a later control outside this box (V19) opens the same form by setting it.
 const showCreate = ref((props.personalTokens?.length ?? 0) === 0);
 const createForm = ref<HTMLFormElement | null>(null);
+const { fresh, confirmFirst } = useConfirmFreshness();
 
 /**
  * V19: opens the create form from outside this box (the org tokens table's own button), scrolls it
@@ -174,6 +177,12 @@ const createForm = ref<HTMLFormElement | null>(null);
 async function openCreate() {
     // The computed, not the prop: an omitted `mayMint` means yes (`offersMinting`).
     if (!mayMint.value) {
+        return;
+    }
+
+    // Stale: the form is not offered, so go and confirm; the page comes back to this tab.
+    if (!fresh.value) {
+        confirmFirst();
         return;
     }
 
@@ -400,31 +409,32 @@ function onChooserChange(value: unknown) {
                 {{ tokenScopeNote }}
             </p>
 
-            <form
-                v-if="mayMint && showCreate"
-                ref="createForm"
-                class="mt-4 flex flex-wrap items-end gap-3 border-t border-dashed border-border pt-4"
-                @submit.prevent="createAndInsert"
-            >
-                <FormField v-slot="{ attrs }" id="setup_token_name" label="Name" :error="form.errors.name" class="w-52">
-                    <Input v-bind="attrs" v-model="form.name" placeholder="ci-token" autocomplete="off" />
-                </FormField>
-                <FormField v-slot="{ attrs }" label="Läuft ab" :error="expiresError" class="w-40">
-                    <SelectField v-bind="attrs" v-model="expiry" :options="TOKEN_EXPIRY_CHOICES" />
-                </FormField>
-                <FormField
-                    v-if="offersAbilityPicker"
-                    v-slot="{ attrs }"
-                    id="setup_token_ability"
-                    label="Recht"
-                    :error="form.errors.ability"
-                    class="w-40"
+            <ConfirmFirst v-if="mayMint && showCreate">
+                <form
+                    ref="createForm"
+                    class="mt-4 flex flex-wrap items-end gap-3 border-t border-dashed border-border pt-4"
+                    @submit.prevent="createAndInsert"
                 >
-                    <SelectField v-bind="attrs" v-model="form.ability" :options="abilityOptions" />
-                </FormField>
-                <Button type="submit" :disabled="!form.name" :loading="form.processing">Erstellen &amp; einsetzen</Button>
-                <p v-if="!offersAbilityPicker && abilityNote" class="self-center text-xs text-muted-foreground">{{ abilityNote }}</p>
-            </form>
+                    <FormField v-slot="{ attrs }" id="setup_token_name" label="Name" :error="form.errors.name" class="w-52">
+                        <Input v-bind="attrs" v-model="form.name" placeholder="ci-token" autocomplete="off" />
+                    </FormField>
+                    <FormField v-slot="{ attrs }" label="Läuft ab" :error="expiresError" class="w-40">
+                        <SelectField v-bind="attrs" v-model="expiry" :options="TOKEN_EXPIRY_CHOICES" />
+                    </FormField>
+                    <FormField
+                        v-if="offersAbilityPicker"
+                        v-slot="{ attrs }"
+                        id="setup_token_ability"
+                        label="Recht"
+                        :error="form.errors.ability"
+                        class="w-40"
+                    >
+                        <SelectField v-bind="attrs" v-model="form.ability" :options="abilityOptions" />
+                    </FormField>
+                    <Button type="submit" :disabled="!form.name" :loading="form.processing">Erstellen &amp; einsetzen</Button>
+                    <p v-if="!offersAbilityPicker && abilityNote" class="self-center text-xs text-muted-foreground">{{ abilityNote }}</p>
+                </form>
+            </ConfirmFirst>
         </div>
 
         <div class="grid gap-4">

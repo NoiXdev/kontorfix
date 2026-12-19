@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useConfirmFreshness } from '@/composables/useConfirmFreshness';
 import SecretReveal from '@/components/kontorfix/SecretReveal.vue';
 import { useHeldFlash } from '@/composables/useHeldFlash';
 import { FILTER_ALL, useTableState, type ColumnDef } from '@/composables/useTableState';
@@ -133,6 +134,16 @@ const countLabel = computed(() =>
 
 // --- Create and revoke ---
 const createOpen = ref(false);
+const { fresh, confirmFirst } = useConfirmFreshness();
+
+// A stale confirmation goes through the password screen first and comes back here.
+function openCreate() {
+    if (!fresh.value) {
+        confirmFirst();
+        return;
+    }
+    createOpen.value = true;
+}
 const revokeOpen = ref(false);
 const revokeTarget = ref<TokenRow | null>(null);
 
@@ -162,7 +173,7 @@ function askRevoke(row: TokenRow) {
             <SettingsCard :title="COPY.card" :description="COPY.lead" class="relative">
                 <!-- brix's SettingsCard has no slot for an action beside the title, so the button sits in its corner. -->
                 <div v-if="home !== null && tokens.length > 0" class="absolute end-3.5 top-2.5">
-                    <Button size="sm" @click="createOpen = true">
+                    <Button size="sm" @click="openCreate">
                         <Plus class="size-4" />
                         {{ COPY.create }}
                     </Button>
@@ -173,7 +184,7 @@ function askRevoke(row: TokenRow) {
 
                     <EmptyState v-if="tokens.length === 0 && home !== null" size="block" :title="COPY.empty" :description="COPY.emptyHint">
                         <template #actions>
-                            <Button @click="createOpen = true">
+                            <Button @click="openCreate">
                                 <Plus class="size-4" />
                                 {{ COPY.create }}
                             </Button>

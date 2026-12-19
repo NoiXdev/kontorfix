@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConfirmFirst from '@/components/kontorfix/ConfirmFirst.vue';
 import RegistrySetup from '@/components/kontorfix/RegistrySetup.vue';
 import SharedBadge from '@/components/kontorfix/SharedBadge.vue';
 import { useHeldFlash } from '@/composables/useHeldFlash';
@@ -476,26 +477,28 @@ const breadcrumbs: BreadcrumbItem[] = [
                              MEMBERSHIP of the addressed organization, which an operator account looking at a
                              customer's portal does not have. `may_mint_tokens` is that question, answered
                              once on the server. -->
-                        <form v-if="mayMint" class="flex flex-wrap items-end gap-3" @submit.prevent="submitToken">
-                            <FormField v-slot="{ attrs }" id="token_name" label="Name" :error="tokenForm.errors.name" class="w-52">
-                                <Input v-bind="attrs" v-model="tokenForm.name" placeholder="ci-token" autocomplete="off" />
-                            </FormField>
-                            <FormField v-slot="{ attrs }" label="Läuft ab" :error="expiresError" class="w-40">
-                                <SelectField v-bind="attrs" v-model="expiry" :options="TOKEN_EXPIRY_CHOICES" />
-                            </FormField>
-                            <FormField
-                                v-if="offersAbilityPicker"
-                                v-slot="{ attrs }"
-                                id="token_ability"
-                                label="Recht"
-                                :error="tokenForm.errors.ability"
-                                class="w-40"
-                            >
-                                <SelectField v-bind="attrs" v-model="tokenForm.ability" :options="abilityOptions" />
-                            </FormField>
-                            <Button type="submit" :disabled="!tokenForm.name" :loading="tokenForm.processing">Token erstellen</Button>
-                            <p v-if="!offersAbilityPicker && abilityNote" class="self-center text-xs text-muted-foreground">{{ abilityNote }}</p>
-                        </form>
+                        <ConfirmFirst v-if="mayMint">
+                            <form class="flex flex-wrap items-end gap-3" @submit.prevent="submitToken">
+                                <FormField v-slot="{ attrs }" id="token_name" label="Name" :error="tokenForm.errors.name" class="w-52">
+                                    <Input v-bind="attrs" v-model="tokenForm.name" placeholder="ci-token" autocomplete="off" />
+                                </FormField>
+                                <FormField v-slot="{ attrs }" label="Läuft ab" :error="expiresError" class="w-40">
+                                    <SelectField v-bind="attrs" v-model="expiry" :options="TOKEN_EXPIRY_CHOICES" />
+                                </FormField>
+                                <FormField
+                                    v-if="offersAbilityPicker"
+                                    v-slot="{ attrs }"
+                                    id="token_ability"
+                                    label="Recht"
+                                    :error="tokenForm.errors.ability"
+                                    class="w-40"
+                                >
+                                    <SelectField v-bind="attrs" v-model="tokenForm.ability" :options="abilityOptions" />
+                                </FormField>
+                                <Button type="submit" :disabled="!tokenForm.name" :loading="tokenForm.processing">Token erstellen</Button>
+                                <p v-if="!offersAbilityPicker && abilityNote" class="self-center text-xs text-muted-foreground">{{ abilityNote }}</p>
+                            </form>
+                        </ConfirmFirst>
 
                         <div class="flex flex-col gap-3">
                             <FilterBar label="Tokens filtern">
