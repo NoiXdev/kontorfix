@@ -12,6 +12,7 @@
         "format:check": "prettier --check resources/",
         "lint": "eslint . --fix",
         "lint:check": "eslint .",
+        "check:colours": "node scripts/check-colours.mjs",
         "test": "vitest run",
         "types": "php artisan ziggy:generate --types-only && vue-tsc --noEmit",
         "check:props": "node scripts/check-runtime-props.mjs"

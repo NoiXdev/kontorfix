@@ -15,11 +15,14 @@ it('keeps no shadcn hsl tokens', () => {
     expect(css).not.toMatch(/hsl\(var\(--/);
 });
 
-it.each(['copper', 'copper-hi', 'verdigris', 'paper', 'ink', 'panel', 'destructive-foreground'])(
-    'points the legacy utility %s at a theme role',
+it('keeps text-verdigris on the verdigris text rung', () => {
+    expect(css).toContain('--color-verdigris: var(--kf-verdigris-text);');
+});
+
+it.each(['ink', 'panel', 'paper', 'copper', 'copper-hi', 'destructive-foreground'])(
+    'drops the legacy alias %s',
     (name) => {
-        const line = css.match(new RegExp(`--color-${name}:\\s*([^;]+);`));
-        expect(line?.[1]).toMatch(/^var\(--[a-z-]+\)$/);
+        expect(css).not.toContain(`--color-${name}:`);
     },
 );
 

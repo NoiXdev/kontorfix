@@ -22,23 +22,14 @@
     color-scheme: dark;
 }
 
-/* Aliases for the pages that predate brix. Every entry is `inline`, so the utility reads
-   the theme role at the element and follows the mode. New code uses the role utilities
-   (`bg-primary`, `text-brand-alt`), not these names. */
+/* kontorfix's own utilities. Every entry is `inline`, so the utility reads the theme role at
+   the element and follows the mode. Everything else uses the brix role utilities
+   (`bg-primary`, `text-brand-alt`). */
 @theme inline {
     --font-display: var(--font-heading);
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
 
-    --color-ink: var(--background);
-    --color-panel: var(--card);
-    --color-paper: var(--foreground);
-    --color-copper: var(--primary);
-    --color-copper-hi: var(--primary-on-wash);
     --color-verdigris: var(--kf-verdigris-text);
-
-    /* shadcn's destructive button ink; brix has no such role. The primary ink clears 4.5:1
-       on --destructive in both modes. */
-    --color-destructive-foreground: var(--primary-foreground);
 
     /* The 10% danger wash brix draws behind its danger badge and callout, as a utility of its own
        (`bg-destructive-wash`) so a row can sit on it without an opacity modifier in the page. */

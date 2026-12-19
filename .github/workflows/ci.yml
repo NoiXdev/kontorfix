@@ -56,6 +56,8 @@ jobs:
           php artisan key:generate
       - name: Lint (eslint)
         run: npm run lint:check
+      - name: Fixed colour classes
+        run: npm run check:colours
       - name: Type check (vue-tsc)
         run: npm run types
       - name: Tests (Vitest)
