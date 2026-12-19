@@ -185,6 +185,19 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(6)->by('password-reset-complete-ip:'.$request->ip());
         });
 
+        // Passkey endpoints. The vendor route file appends the one middleware string from
+        // config('passkeys.throttle') to six routes, and the stock `throttle:6,1` keys its
+        // counter by user or address only, so all six shared one bucket: fetching the login
+        // options six times locked out the login itself. Keying by route name as well gives
+        // every route its own budget of six a minute, per user or, for a guest, per address.
+        RateLimiter::for('passkeys', function (Request $request): Limit {
+            $route = $request->route()?->getName() ?? $request->path();
+
+            return Limit::perMinute(6)->by(
+                'passkeys:'.$route.'|'.($request->user()?->getAuthIdentifier() ?? $request->ip())
+            );
+        });
+
         // Deliberate security decision (v0.8): a passkey here strictly requires
         // user verification (biometrics/PIN, see config/passkeys.php) and is thus itself
         // a phishing-resistant multi-factor proof (possession + verification). A

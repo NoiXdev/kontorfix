@@ -28,13 +28,6 @@ final class ConfirmReturn
             return false;
         }
 
-        // A colon before the first `/`, `?` or `#` would make the value read as a scheme.
-        $head = substr($value, 0, strcspn($value, '/?#'));
-
-        if (str_contains($head, ':')) {
-            return false;
-        }
-
         $parts = parse_url($value);
 
         return $parts !== false && ! isset($parts['scheme']) && ! isset($parts['host']);

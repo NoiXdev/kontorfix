@@ -98,10 +98,13 @@ return [
     |--------------------------------------------------------------------------
     |
     | Middleware used to throttle passkey endpoints. Set to null to disable.
+    | The named limiter `passkeys` (AppServiceProvider) keys by route as well
+    | as by user or address, so each of the six routes this string is appended
+    | to keeps its own budget instead of sharing one.
     |
     */
 
-    'throttle' => 'throttle:6,1',
+    'throttle' => 'throttle:passkeys',
 
     /*
     |--------------------------------------------------------------------------

@@ -6,6 +6,7 @@
 
 use App\Enums\ApiKeyPermission;
 use App\Enums\UserRole;
+use App\Http\Middleware\RequirePasswordHoldingSuccess;
 use App\Models\ApiKey;
 use App\Models\User;
 use App\Support\ConfirmReturn;
@@ -96,6 +97,7 @@ it('judges return values by the documented rules', function (mixed $value, bool 
     'path' => ['/settings/api-keys', true],
     'path with query' => ['/a?b=c:d', true],
     'colon after the query starts' => ['/a#x:y', true],
+    'colon in the path' => ['/a:b', true],
     'null' => [null, false],
     'array' => [['/a'], false],
     'empty' => ['', false],
@@ -129,6 +131,19 @@ it('shows a held notice once', function () {
         ->withSession(['kontorfix.heldSuccess' => 'API-Key widerrufen.'])
         ->get('/settings/profile')
         ->assertInertia(fn (Assert $page) => $page->where('flash.success', 'API-Key widerrufen.'));
+
+    $this->get('/settings/profile')
+        ->assertInertia(fn (Assert $page) => $page->where('flash.success', null));
+});
+
+it('drops a held notice when a fresh one arrives', function () {
+    $this->actingAs($this->user)
+        ->withSession([RequirePasswordHoldingSuccess::HELD_KEY => 'API-Key widerrufen.'])
+        ->patch('/settings/profile', ['name' => 'Neuer Name', 'email' => $this->user->email])
+        ->assertSessionHas('success', 'Profil gespeichert.');
+
+    $this->get('/settings/profile')
+        ->assertInertia(fn (Assert $page) => $page->where('flash.success', 'Profil gespeichert.'));
 
     $this->get('/settings/profile')
         ->assertInertia(fn (Assert $page) => $page->where('flash.success', null));

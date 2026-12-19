@@ -85,9 +85,20 @@ class HandleInertiaRequests extends Middleware
             'portal' => fn () => $this->portal($request, $user),
             'flash' => [
                 // A notice parked by RequirePasswordHoldingSuccess is shown once, and not on
-                // the confirmation screen itself, which would use it up unseen.
-                'success' => fn () => $request->session()->get('success')
-                    ?? ($request->routeIs('password.confirm*') ? null : $request->session()->pull(RequirePasswordHoldingSuccess::HELD_KEY)),
+                // the confirmation screen itself, which would use it up unseen. A fresh notice
+                // wins and drops the parked one, which by then is stale and would otherwise
+                // surface on the next page.
+                'success' => function () use ($request) {
+                    $session = $request->session();
+
+                    if ($session->has('success')) {
+                        $session->forget(RequirePasswordHoldingSuccess::HELD_KEY);
+
+                        return $session->get('success');
+                    }
+
+                    return $request->routeIs('password.confirm*') ? null : $session->pull(RequirePasswordHoldingSuccess::HELD_KEY);
+                },
                 'plainTextToken' => fn () => $request->session()->get('plainTextToken'),
                 'plainApiKey' => fn () => $request->session()->get('plainApiKey'),
                 'apiKeyIssued' => fn () => $request->session()->get('apiKeyIssued'),
