@@ -119,7 +119,7 @@ it('lets the owner revoke their own org-wide token, and it leaves the setup tabs
         ->delete(route('portal.tokens.destroy', [$org->slug, $token->id]))
         ->assertRedirect();
 
-    expect(RegistryToken::find($token->id))->toBeNull();
+    expect(RegistryToken::find($token->id)->revoked_at)->not->toBeNull();
 
     $this->actingAs($user)->get(route('portal.setup', $org->slug))
         ->assertInertia(fn ($page) => $page->has('tokens', 0));
@@ -136,7 +136,7 @@ it('refuses a member revoking another members org-wide token', function () {
         ->assertForbidden();
 
     // The status alone would not distinguish a refusal from one that still deleted the row.
-    expect(RegistryToken::find($token->id))->not->toBeNull();
+    expect(RegistryToken::find($token->id)->revoked_at)->toBeNull();
 });
 
 it('refuses revoking an org-wide token of another organization through this portals address', function () {
@@ -153,7 +153,7 @@ it('refuses revoking an org-wide token of another organization through this port
         ->delete(route('portal.tokens.destroy', [$org->slug, $foreignToken->id]))
         ->assertForbidden();
 
-    expect(RegistryToken::find($foreignToken->id))->not->toBeNull();
+    expect(RegistryToken::find($foreignToken->id)->revoked_at)->toBeNull();
 });
 
 it('still excludes a group-bound token from the setup tabs list after an org-wide one is revoked', function () {

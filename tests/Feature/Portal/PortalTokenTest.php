@@ -46,11 +46,11 @@ it('revokes only own personal tokens', function () {
     $foreign = RegistryToken::factory()->for(Organization::factory()->create())->create();
 
     $this->actingAs($this->member)->delete("/c/{$this->orgA->slug}/tokens/{$foreign->id}")->assertForbidden();
-    expect(RegistryToken::find($foreign->id))->not->toBeNull();
+    expect(RegistryToken::find($foreign->id)->revoked_at)->toBeNull();
 
     $this->actingAs($this->member)->from("/c/{$this->orgA->slug}/registries")
         ->delete("/c/{$this->orgA->slug}/tokens/{$own->id}")->assertRedirect("/c/{$this->orgA->slug}/registries");
-    expect(RegistryToken::find($own->id))->toBeNull();
+    expect(RegistryToken::find($own->id)->revoked_at)->not->toBeNull();
 });
 
 it('ties a token to the organization whose portal it was minted in', function () {

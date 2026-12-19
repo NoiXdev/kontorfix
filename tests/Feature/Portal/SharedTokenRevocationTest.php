@@ -36,7 +36,7 @@ it('refuses a plain member of the owning org who is only an admin at home', func
         ->delete("/c/{$this->other->slug}/tokens/{$shared->id}")
         ->assertForbidden();
 
-    expect(RegistryToken::find($shared->id))->not->toBeNull();
+    expect(RegistryToken::find($shared->id)->revoked_at)->toBeNull();
 });
 
 it('allows an admin of the owning org who is only a member at home', function () {
@@ -49,7 +49,7 @@ it('allows an admin of the owning org who is only a member at home', function ()
         ->delete("/c/{$this->other->slug}/tokens/{$shared->id}")
         ->assertRedirect();
 
-    expect(RegistryToken::find($shared->id))->toBeNull();
+    expect(RegistryToken::find($shared->id)->revoked_at)->not->toBeNull();
 });
 
 /*
@@ -99,5 +99,5 @@ it('does not confirm the owning organization to a caller who is not in it', func
         ->delete("/c/{$this->other->slug}/tokens/{$shared->id}")
         ->assertNotFound();
 
-    expect(RegistryToken::find($shared->id))->not->toBeNull();
+    expect(RegistryToken::find($shared->id)->revoked_at)->toBeNull();
 });

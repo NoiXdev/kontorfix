@@ -127,7 +127,12 @@ class TokenController extends Controller
         abort_unless($token->organization_id === $organization->id, 403);
 
         $this->authorize('delete', $token);
-        $token->delete();
+
+        // Revoked, not deleted, like settings and the console: the row records that the
+        // credential existed. The portal lists show only notRevoked() tokens.
+        if ($token->revoked_at === null) {
+            $token->forceFill(['revoked_at' => now()])->save();
+        }
 
         return back()->with('success', 'Token widerrufen.');
     }

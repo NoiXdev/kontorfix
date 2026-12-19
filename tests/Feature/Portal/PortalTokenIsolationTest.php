@@ -14,7 +14,7 @@ it('forbids a member from revoking another members personal token in the same or
     [$tokenOfA] = RegistryToken::issue($org, 'a-token', $group, owner: $a);
 
     $this->actingAs($b)->delete(route('portal.tokens.destroy', [$org->slug, $tokenOfA->id]))->assertForbidden();
-    expect(RegistryToken::find($tokenOfA->id))->not->toBeNull();
+    expect(RegistryToken::find($tokenOfA->id)->revoked_at)->toBeNull();
 });
 
 it('allows a member to revoke their own personal token', function () {
@@ -25,7 +25,7 @@ it('allows a member to revoke their own personal token', function () {
 
     $this->actingAs($a)->from("/c/{$org->slug}/registries")
         ->delete(route('portal.tokens.destroy', [$org->slug, $tokenOfA->id]))->assertRedirect();
-    expect(RegistryToken::find($tokenOfA->id))->toBeNull();
+    expect(RegistryToken::find($tokenOfA->id)->revoked_at)->not->toBeNull();
 });
 
 it('forbids a member from revoking an org-shared token without owner', function () {
@@ -34,7 +34,7 @@ it('forbids a member from revoking an org-shared token without owner', function 
     $shared = RegistryToken::factory()->for($org)->create(['user_id' => null]);
 
     $this->actingAs($member)->delete(route('portal.tokens.destroy', [$org->slug, $shared->id]))->assertForbidden();
-    expect(RegistryToken::find($shared->id))->not->toBeNull();
+    expect(RegistryToken::find($shared->id)->revoked_at)->toBeNull();
 });
 
 it('allows an admin to revoke an org-shared token without owner', function () {
@@ -44,7 +44,7 @@ it('allows an admin to revoke an org-shared token without owner', function () {
 
     $this->actingAs($admin)->from("/c/{$org->slug}/registries")
         ->delete(route('portal.tokens.destroy', [$org->slug, $shared->id]))->assertRedirect();
-    expect(RegistryToken::find($shared->id))->toBeNull();
+    expect(RegistryToken::find($shared->id)->revoked_at)->not->toBeNull();
 });
 
 it('refuses to revoke a token of another organization through this portals address', function () {
@@ -63,7 +63,7 @@ it('refuses to revoke a token of another organization through this portals addre
     // refusal at all, and the status alone cannot tell the two apart.
     $this->actingAs($admin)->delete(route('portal.tokens.destroy', [$a->slug, $tokenOfB->id]))
         ->assertForbidden();
-    expect(RegistryToken::find($tokenOfB->id))->not->toBeNull();
+    expect(RegistryToken::find($tokenOfB->id)->revoked_at)->toBeNull();
 
     // The SAME caller and the SAME token through the address that names its organization. The
     // refusal above is otherwise indistinguishable from a policy that simply says no, and this
@@ -71,7 +71,7 @@ it('refuses to revoke a token of another organization through this portals addre
     $this->actingAs($admin)->from("/c/{$b->slug}/registries")
         ->delete(route('portal.tokens.destroy', [$b->slug, $tokenOfB->id]))
         ->assertRedirect();
-    expect(RegistryToken::find($tokenOfB->id))->toBeNull();
+    expect(RegistryToken::find($tokenOfB->id)->revoked_at)->not->toBeNull();
 });
 
 it('only lists the current members own tokens on the portal registry page', function () {
@@ -85,4 +85,47 @@ it('only lists the current members own tokens on the portal registry page', func
     $this->actingAs($a)->get(route('portal.registries.show', [$org->slug, $group->id]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page->has('tokens', 1)->where('tokens.0.name', 'a-token'));
+});
+
+it('keeps a revoked portal token as a row with revoked_at', function () {
+    $org = Organization::factory()->create();
+    $a = User::factory()->for($org)->create(['role' => UserRole::Member]);
+    $group = Group::factory()->for($org)->create();
+    [$token] = RegistryToken::issue($org, 'a-token', $group, owner: $a);
+
+    $this->actingAs($a)->delete(route('portal.tokens.destroy', [$org->slug, $token->id]))->assertRedirect();
+
+    $this->assertDatabaseHas('registry_tokens', ['id' => $token->id]);
+    expect($token->fresh()->revoked_at)->not->toBeNull();
+});
+
+it('hides a revoked token from the portal setup and registry lists', function () {
+    $org = Organization::factory()->create(['slug' => 'acme']);
+    $a = User::factory()->for($org)->create(['role' => UserRole::Member]);
+    $group = Group::factory()->for($org)->create();
+    [$orgWide] = RegistryToken::issue($org, 'org-wide', null, owner: $a);
+    [$bound] = RegistryToken::issue($org, 'bound', $group, owner: $a);
+
+    $this->actingAs($a)->delete(route('portal.tokens.destroy', [$org->slug, $orgWide->id]))->assertRedirect();
+    $this->actingAs($a)->delete(route('portal.tokens.destroy', [$org->slug, $bound->id]))->assertRedirect();
+
+    $this->actingAs($a)->get(route('portal.setup', $org->slug))
+        ->assertInertia(fn ($page) => $page->has('tokens', 0));
+    $this->actingAs($a)->get(route('portal.registries.show', [$org->slug, $group->id]))
+        ->assertInertia(fn ($page) => $page->has('tokens', 0));
+});
+
+it('revokes idempotently', function () {
+    $org = Organization::factory()->create();
+    $a = User::factory()->for($org)->create(['role' => UserRole::Member]);
+    $group = Group::factory()->for($org)->create();
+    [$token] = RegistryToken::issue($org, 'a-token', $group, owner: $a);
+    $url = route('portal.tokens.destroy', [$org->slug, $token->id]);
+
+    $this->actingAs($a)->delete($url)->assertRedirect();
+    $first = $token->fresh()->revoked_at;
+    $this->travel(5)->minutes();
+
+    $this->actingAs($a)->delete($url)->assertRedirect()->assertSessionHas('success', 'Token widerrufen.');
+    expect($token->fresh()->revoked_at->equalTo($first))->toBeTrue();
 });
