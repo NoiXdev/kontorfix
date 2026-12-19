@@ -36,6 +36,7 @@ interface UserRow {
     email: string | null;
     role: string;
     is_super_admin: boolean;
+    is_effective_super_admin: boolean;
     invitation_pending: boolean;
     organization_id: string | null;
     organization: string | null;
@@ -238,8 +239,8 @@ function askRemove(row: UserRow, membership: Membership) {
                     <template #cell:name="{ row }">
                         <span class="flex flex-col items-start gap-1">
                             <span class="font-semibold">{{ row.name }}</span>
-                            <span v-if="row.is_super_admin || row.invitation_pending" class="flex flex-wrap gap-1">
-                                <Badge v-if="row.is_super_admin" tone="info">
+                            <span v-if="row.is_effective_super_admin || row.invitation_pending" class="flex flex-wrap gap-1">
+                                <Badge v-if="row.is_effective_super_admin" tone="info">
                                     <ShieldCheck class="size-3" aria-hidden="true" />{{ INDEX_COPY.superAdmin }}
                                 </Badge>
                                 <Badge v-if="row.invitation_pending" tone="info">{{ INDEX_COPY.invitationPending }}</Badge>

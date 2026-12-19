@@ -33,7 +33,7 @@ class UserController extends Controller
         $activeOrgId = app(OrgScope::class)->activeId();
 
         return Inertia::render('admin/users/Index', [
-            'users' => User::humans()->with(['organization:id,name', 'organizations:id,name'])
+            'users' => User::humans()->with(['organization:id,name,is_operator', 'organizations:id,name'])
                 ->when($activeOrgId !== null, fn ($q) => $q->where('organization_id', $activeOrgId))
                 ->orderBy('name')->get()
                 ->map(fn (User $user) => [
@@ -42,6 +42,8 @@ class UserController extends Controller
                     'email' => $user->email,
                     'role' => $user->role->value,
                     'is_super_admin' => (bool) $user->is_super_admin,
+                    // Effective reach (flag or operator-org admin), for the badge; the flag above feeds the edit form.
+                    'is_effective_super_admin' => $user->isSuperAdmin(),
                     'invitation_pending' => $user->hasOpenInvitation(),
                     'organization_id' => $user->organization_id,
                     'organization' => $user->organization?->name,

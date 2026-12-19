@@ -3,6 +3,7 @@
 use App\Enums\UserRole;
 use App\Models\Organization;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 beforeEach(function () {
@@ -80,4 +81,56 @@ it('refuses to demote the last human super-admin although a global robot exists'
         ->assertSessionHasErrors('user');
 
     expect($this->admin->fresh()->role)->toBe(UserRole::Admin);
+});
+
+/**
+ * @return array<string, mixed>
+ */
+function userListRow(mixed $rows, User $user): array
+{
+    foreach ($rows as $row) {
+        if ($row['id'] === $user->id) {
+            return $row;
+        }
+    }
+
+    throw new RuntimeException('User row not listed.');
+}
+
+it('marks an operator-org admin without the flag as effective super-admin', function () {
+    $this->actingAs($this->admin);
+
+    $row = userListRow($this->get('/admin/users')->viewData('page')['props']['users'], $this->admin);
+
+    expect($row['is_effective_super_admin'])->toBeTrue()
+        ->and($row['is_super_admin'])->toBeFalse();
+});
+
+it('does not mark an admin of another organization', function () {
+    $other = User::factory()->for(Organization::factory()->create())->create(['role' => UserRole::Admin]);
+
+    $row = userListRow($this->actingAs($this->admin)->get('/admin/users')->viewData('page')['props']['users'], $other);
+
+    expect($row['is_effective_super_admin'])->toBeFalse();
+});
+
+it('lists users without a query per row', function () {
+    $this->actingAs($this->admin);
+    $count = function (): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->get('/admin/users')->assertOk();
+
+        return count(DB::getQueryLog());
+    };
+
+    User::factory()->for($this->operator)->create(['role' => UserRole::Admin]);
+    $count(); // warm-up: first request pays one-off queries (settings, caches)
+    $few = $count();
+
+    User::factory()->count(3)->for(Organization::factory()->create())->create();
+    $many = $count();
+
+    expect(User::humans()->count())->toBeGreaterThan(4)
+        ->and($many)->toBe($few);
 });
