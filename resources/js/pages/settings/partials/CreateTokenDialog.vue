@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { createRevealHandoff, revealHandoffKey } from '@/pages/admin/webhooks/revealHandoff';
 import { useForm } from '@inertiajs/vue3';
 import { Button, Callout, Dialog, FormField, Input, SearchSelect, SegmentedChoice } from '@noix-dev/brix-vue';
 import { DatePicker } from '@noix-dev/brix-vue/date-picker';
-import { computed, ref, watch } from 'vue';
+import { computed, inject, onBeforeUnmount, ref, watch } from 'vue';
 import {
     abilityAfterScopeChange,
     abilityHint,
@@ -86,6 +87,10 @@ function setName(value: string | number | undefined) {
     form.name = value === undefined ? '' : String(value);
 }
 
+// The page shows the new secret once this dialog is gone, so its return focus must not win.
+const handoff = inject(revealHandoffKey, null) ?? createRevealHandoff(() => undefined);
+onBeforeUnmount(() => handoff.release());
+
 function close() {
     if (!form.processing) {
         emit('update:open', false);
@@ -94,6 +99,7 @@ function close() {
 
 function submit() {
     createError.value = null;
+    handoff.hold();
 
     form.transform((d) => ({
         name: d.name,
@@ -127,6 +133,7 @@ function submit() {
         size="md"
         initial-focus="first-field"
         :persistent="form.processing"
+        @close-auto-focus="handoff.release"
         @update:open="(value: boolean) => (value ? emit('update:open', true) : close())"
     >
         <form id="create-token-form" class="flex flex-col gap-4" @submit.prevent="submit">

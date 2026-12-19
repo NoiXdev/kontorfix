@@ -5,6 +5,7 @@ import { useTableState, type ColumnDef } from '@/composables/useTableState';
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { settingsCrumbs } from '@/lib/settingsNav';
+import { createRevealHandoff, revealHandoffKey } from '@/pages/admin/webhooks/revealHandoff';
 import { type SharedData } from '@/types';
 import { Head, usePage } from '@inertiajs/vue3';
 import {
@@ -22,7 +23,7 @@ import {
     type TableSort,
 } from '@noix-dev/brix-vue';
 import { Plus, Trash2 } from 'lucide-vue-next';
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, provide, ref, watch } from 'vue';
 import {
     API_KEY_STATUS_DEFAULT,
     API_KEYS_COPY as COPY,
@@ -50,9 +51,14 @@ async function showReveal() {
     reveal.value?.show();
 }
 
+// The new secret comes from the create dialog, so its scroll-and-focus waits until the dialog is
+// gone (`revealHandoff`): the dialog's focus trap and return focus would win otherwise.
+const handoff = createRevealHandoff(() => void showReveal());
+provide(revealHandoffKey, handoff);
+
 watch(plainApiKey, (value) => {
     if (value !== null) {
-        void showReveal();
+        handoff.request();
     }
 });
 
