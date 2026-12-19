@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+    CONSOLE_SEARCH_PLACEHOLDER,
     createSearchRunner,
     fetchSearch,
     hitDestination,
@@ -13,6 +15,23 @@ import {
 const pkg = { id: 'p1', name: 'acme/tool', type: 'composer' as const };
 const reg = { id: 'r1', name: 'Main', slug: 'main', url_path: '/acme/main' };
 const cust = { id: 'c1', name: 'Acme', is_operator: false };
+
+describe('CONSOLE_SEARCH_PLACEHOLDER (G1-14)', () => {
+    it('names what the search finds, in the old palette hint', () => {
+        expect(CONSOLE_SEARCH_PLACEHOLDER).toBe('Pakete, Registries, Kunden suchen\u2026');
+    });
+
+    it('names each section heading the search returns', () => {
+        expect(CONSOLE_SEARCH_PLACEHOLDER).toContain('Pakete');
+        expect(CONSOLE_SEARCH_PLACEHOLDER).toContain('Registries');
+        expect(CONSOLE_SEARCH_PLACEHOLDER).toContain('Kunden');
+    });
+
+    it('is handed to the result window through a LabelScope in ConsoleSearch.vue', () => {
+        const source = readFileSync('resources/js/components/kontorfix/ConsoleSearch.vue', 'utf8');
+        expect(source).toMatch(/<LabelScope[^>]*:labels="\{ resultWindowPlaceholder: CONSOLE_SEARCH_PLACEHOLDER \}"/);
+    });
+});
 
 describe('searchSections', () => {
     it('leaves out empty sections', () => {

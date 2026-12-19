@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { createSearchRunner, fetchSearch, hitDestination, isSearchShortcut, type SearchState } from '@/lib/consoleSearch';
+import LabelScope from '@/components/kontorfix/LabelScope.vue';
+import {
+    CONSOLE_SEARCH_PLACEHOLDER,
+    createSearchRunner,
+    fetchSearch,
+    hitDestination,
+    isSearchShortcut,
+    type SearchState,
+} from '@/lib/consoleSearch';
 import { router } from '@inertiajs/vue3';
 import { ResultWindow } from '@noix-dev/brix-vue';
 import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
@@ -43,15 +51,17 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <ResultWindow
-        v-model:open="open"
-        v-model:query="query"
-        :sections="state.sections"
-        :pending="state.pending"
-        :failed="state.failed"
-        :min-query="1"
-        @search="runner.run"
-        @select="select"
-        @retry="runner.retry"
-    />
+    <LabelScope :labels="{ resultWindowPlaceholder: CONSOLE_SEARCH_PLACEHOLDER }">
+        <ResultWindow
+            v-model:open="open"
+            v-model:query="query"
+            :sections="state.sections"
+            :pending="state.pending"
+            :failed="state.failed"
+            :min-query="1"
+            @search="runner.run"
+            @select="select"
+            @retry="runner.retry"
+        />
+    </LabelScope>
 </template>

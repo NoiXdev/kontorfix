@@ -1,6 +1,9 @@
 import type { ResultSection } from '@noix-dev/brix-vue';
 import { Boxes, Building2, Package } from 'lucide-vue-next';
 
+// The search window's placeholder: it names the three sections the search returns, as the old palette hint did.
+export const CONSOLE_SEARCH_PLACEHOLDER = 'Pakete, Registries, Kunden suchen…';
+
 export interface PackageHit {
     id: string;
     name: string;
