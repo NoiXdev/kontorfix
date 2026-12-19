@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import AppLayout from '@/layouts/AppLayout.vue';
 import { TOKEN_EXPIRY_CHOICES, withExpiry, type TokenExpiryChoice } from '@/pages/portal/portalTokens';
-import { type BreadcrumbItem } from '@/types';
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { type BreadcrumbItem, type SharedData } from '@/types';
+import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { Button, PageHeader } from '@noix-dev/brix-vue';
 import { provide, ref } from 'vue';
 import Form from './Form.vue';
@@ -37,6 +37,8 @@ const form = useForm<TokenFormData>({
     ability: 'read',
 });
 
+const page = usePage<SharedData>();
+
 provide(tokenFormKey, form);
 
 // Kept beside the form so „Nie“ posts exactly the payload it always did (V58).
@@ -44,7 +46,7 @@ const expiry = ref<TokenExpiryChoice>(TOKEN_EXPIRY_CHOICES[0].value);
 
 function submit() {
     const chosen = expiry.value;
-    form.transform((data) => withExpiry(data, chosen, new Date())).post(route('admin.tokens.store'));
+    form.transform((data) => withExpiry(data, chosen, page.props.serverToday)).post(route('admin.tokens.store'));
 }
 </script>
 

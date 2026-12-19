@@ -38,6 +38,7 @@ const props = defineProps<{
     apiKeys: ApiKeyRow[];
     maxTtlDays: number;
     maxExpiresOn: string | null;
+    minExpiresOn: string;
 }>();
 
 // --- The one-time reveal: held after the flash is gone, until „Schließen“ or the page is left. ---
@@ -238,7 +239,7 @@ function askRevoke(row: ApiKeyRow) {
                 </div>
             </SettingsCard>
 
-            <CreateApiKeyDialog v-model:open="createOpen" :max-ttl-days="maxTtlDays" :max-expires-on="maxExpiresOn" />
+            <CreateApiKeyDialog v-model:open="createOpen" :max-ttl-days="maxTtlDays" :max-expires-on="maxExpiresOn" :min-expires-on="minExpiresOn" />
             <RevokeApiKeyDialog v-model:open="revokeOpen" :target="revokeTarget" />
         </SettingsLayout>
     </AppLayout>

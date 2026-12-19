@@ -201,31 +201,17 @@ export function tokenExpiryHint(ttlDays: number): string {
     return ttlDays > 0 ? `Frühestens morgen. Leer lassen: läuft nach ${ttlDays} Tagen ab.` : NO_EXPIRY_HINT;
 }
 
-function isoDay(d: Date): string {
-    const pad = (n: number) => String(n).padStart(2, '0');
-
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-/** `today` plus `days` calendar days as `YYYY-MM-DD`, on the local calendar. */
-export function addDays(today: Date, days: number): string {
-    return isoDay(new Date(today.getFullYear(), today.getMonth(), today.getDate() + days));
-}
-
-export function tomorrow(today: Date): string {
-    return addDays(today, 1);
-}
-
 /**
  * The key form's date field. A ceiling (`maxExpiresOn`, the server's last allowed day) makes the
- * field required, bounds the calendar and pre-fills it; the client does no ceiling arithmetic.
+ * field required, bounds the calendar and pre-fills it; the client does no date arithmetic. The
+ * earliest day (`minExpiresOn`) is the server's tomorrow.
  */
 export function keyExpiry(
     maxTtlDays: number,
     maxExpiresOn: string | null,
-    today: Date,
+    minExpiresOn: string,
 ): { required: boolean; min: string; max: string; preset: string; hint: string } {
-    const min = tomorrow(today);
+    const min = minExpiresOn;
 
     if (maxExpiresOn === null) {
         return { required: false, min, max: '', preset: '', hint: NO_EXPIRY_HINT };

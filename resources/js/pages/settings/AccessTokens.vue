@@ -42,6 +42,7 @@ const props = defineProps<{
     groups: TokenGroup[];
     home: TokenHome | null;
     tokenTtlDays: number;
+    minExpiresOn: string;
 }>();
 
 // --- The one-time reveal: held after the flash is gone, until „Schließen“ or the page is left. ---
@@ -237,7 +238,7 @@ function askRevoke(row: TokenRow) {
                 </div>
             </SettingsCard>
 
-            <CreateTokenDialog v-if="home !== null" v-model:open="createOpen" :home="home" :groups="groups" :ttl-days="tokenTtlDays" />
+            <CreateTokenDialog v-if="home !== null" v-model:open="createOpen" :home="home" :groups="groups" :ttl-days="tokenTtlDays" :min-expires-on="minExpiresOn" />
             <RevokeTokenDialog v-model:open="revokeOpen" :target="revokeTarget" />
         </SettingsLayout>
     </AppLayout>

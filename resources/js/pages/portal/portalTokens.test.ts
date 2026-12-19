@@ -30,34 +30,24 @@ describe('TOKEN_EXPIRY_CHOICES', () => {
 
 describe('expiresAtFor', () => {
     it('is null for never', () => {
-        expect(expiresAtFor('never', new Date(2026, 11, 15))).toBeNull();
+        expect(expiresAtFor('never', '2026-12-19')).toBeNull();
     });
 
-    it('adds the days to today', () => {
-        expect(expiresAtFor('30', new Date(2026, 11, 15))).toBe('2027-01-14');
+    it('adds the days to the server day', () => {
+        expect(expiresAtFor('30', '2026-12-19')).toBe('2027-01-18');
+        expect(expiresAtFor('7' as never, '2026-12-31')).toBe('2027-01-07');
     });
 
-    it('crosses a month end', () => {
-        expect(expiresAtFor('30', new Date(2026, 0, 15))).toBe('2026-02-14');
-        expect(expiresAtFor('30', new Date(2026, 0, 31))).toBe('2026-03-02');
-    });
-
-    it('crosses a leap day', () => {
-        expect(expiresAtFor('365', new Date(2027, 11, 15))).toBe('2028-12-14');
-        expect(expiresAtFor('90', new Date(2028, 0, 1))).toBe('2028-03-31');
-    });
-
-    it('pads month and day', () => {
-        expect(expiresAtFor('90', new Date(2026, 5, 1))).toBe('2026-08-30');
-    });
-
-    it('does not depend on the time of day', () => {
-        expect(expiresAtFor('30', new Date(2026, 11, 15, 23, 59, 59))).toBe('2027-01-14');
+    it('carries over month and year ends', () => {
+        expect(expiresAtFor('30', '2026-01-15')).toBe('2026-02-14');
+        expect(expiresAtFor('30', '2026-01-31')).toBe('2026-03-02');
+        expect(expiresAtFor('365', '2027-12-15')).toBe('2028-12-14');
+        expect(expiresAtFor('90', '2028-01-01')).toBe('2028-03-31');
     });
 });
 
 describe('withExpiry', () => {
-    const today = new Date(2026, 11, 15);
+    const today = '2026-12-15';
 
     it('leaves the payload without an expires_at key for never', () => {
         const data = { name: 'ci', ability: 'read' };

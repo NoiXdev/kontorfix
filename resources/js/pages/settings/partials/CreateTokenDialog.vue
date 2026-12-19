@@ -12,7 +12,6 @@ import {
     tokenAbilityChoices,
     tokenExpiryHint,
     TOKENS_COPY,
-    tomorrow,
     type TokenAbility,
     type TokenGroup,
     type TokenHome,
@@ -29,6 +28,7 @@ const props = defineProps<{
     home: TokenHome | null;
     groups: TokenGroup[];
     ttlDays: number;
+    minExpiresOn: string;
 }>();
 
 const emit = defineEmits<{
@@ -48,7 +48,6 @@ const form = useForm<{ name: string; group_id: string; ability: TokenAbility; ex
 });
 
 const createError = ref<string | null>(null);
-const earliest = ref(tomorrow(new Date()));
 
 const scope = computed(() => options.value.find((o) => o.value === form.group_id) ?? null);
 const mayPublish = computed(() => scope.value?.mayPublish ?? false);
@@ -63,13 +62,12 @@ function reset() {
     createError.value = null;
 }
 
-// Each opening starts clean and takes today's date again, so a dialog left over midnight is right.
+// Each opening starts clean.
 watch(
     () => props.open,
     (open) => {
         if (open) {
             reset();
-            earliest.value = tomorrow(new Date());
         }
     },
 );
@@ -171,7 +169,7 @@ function submit() {
             </FormField>
 
             <FormField v-slot="{ attrs }" id="token_expires_at" :label="COPY.expires" :error="form.errors.expires_at" :hint="tokenExpiryHint(props.ttlDays)">
-                <DatePicker v-bind="attrs" v-model="form.expires_at" :min="earliest" />
+                <DatePicker v-bind="attrs" v-model="form.expires_at" :min="minExpiresOn" />
             </FormField>
         </form>
 

@@ -21,26 +21,26 @@ export const TOKEN_EXPIRY_CHOICES: readonly { value: TokenExpiryChoice; label: s
  * The `expires_at` the form sends: null for "never" (the field is then left out), otherwise
  * the day `choice` days after `today` as `YYYY-MM-DD`.
  *
- * `today` is a parameter so the result is deterministic. The day is built from the local
- * year, month and day with `new Date(y, m, d + n)`, which normalizes month and year
- * overflow, so the time of day and the timezone offset cannot move it.
+ * `today` is the server's day (`serverToday`), so the browser's clock and zone play no part. The
+ * arithmetic runs in UTC, where `Date.UTC` normalizes month and year overflow and no daylight
+ * saving shift can move the day.
  */
-export function expiresAtFor(choice: TokenExpiryChoice, today: Date): string | null {
+export function expiresAtFor(choice: TokenExpiryChoice, today: string): string | null {
     if (choice === 'never') {
         return null;
     }
 
-    const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() + Number(choice));
-    const pad = (n: number): string => String(n).padStart(2, '0');
+    const [year, month, date] = today.split('-').map(Number);
+    const day = new Date(Date.UTC(year, month - 1, date + Number(choice)));
 
-    return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+    return day.toISOString().slice(0, 10);
 }
 
 /**
  * `data` as the token form posts it: unchanged for "never", so that choice sends exactly the
  * payload it always did with no `expires_at` key at all, otherwise with `expires_at` added.
  */
-export function withExpiry<T extends object>(data: T, choice: TokenExpiryChoice, today: Date): T | (T & { expires_at: string }) {
+export function withExpiry<T extends object>(data: T, choice: TokenExpiryChoice, today: string): T | (T & { expires_at: string }) {
     const expiresAt = expiresAtFor(choice, today);
 
     return expiresAt === null ? data : { ...data, expires_at: expiresAt };

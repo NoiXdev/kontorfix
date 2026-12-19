@@ -16,6 +16,7 @@ const props = defineProps<{
     open: boolean;
     maxTtlDays: number;
     maxExpiresOn: string | null;
+    minExpiresOn: string;
 }>();
 
 const emit = defineEmits<{
@@ -31,7 +32,7 @@ const form = useForm<{ name: string; permission: KeyPermission; expires_at: stri
 });
 
 const createError = ref<string | null>(null);
-const expiry = ref(keyExpiry(props.maxTtlDays, props.maxExpiresOn, new Date()));
+const expiry = ref(keyExpiry(props.maxTtlDays, props.maxExpiresOn, props.minExpiresOn));
 
 function reset() {
     form.reset();
@@ -39,13 +40,13 @@ function reset() {
     createError.value = null;
 }
 
-// Each opening starts clean and takes today's date again, so a dialog left over midnight is right.
+// Each opening starts clean and takes the server's earliest day again.
 watch(
     () => props.open,
     (open) => {
         if (open) {
             reset();
-            expiry.value = keyExpiry(props.maxTtlDays, props.maxExpiresOn, new Date());
+            expiry.value = keyExpiry(props.maxTtlDays, props.maxExpiresOn, props.minExpiresOn);
             form.expires_at = expiry.value.preset;
         }
     },

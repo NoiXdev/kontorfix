@@ -215,7 +215,7 @@ function createAndInsert() {
     pendingName.value = form.name;
     awaitingToken.value = true;
     const chosen = expiry.value;
-    form.transform((data) => withExpiry({ ...data, ...(props.storePayload ?? {}) }, chosen, new Date())).post(
+    form.transform((data) => withExpiry({ ...data, ...(props.storePayload ?? {}) }, chosen, page.props.serverToday)).post(
         route(props.storeRoute, props.storeRouteParams),
         {
             preserveScroll: true,

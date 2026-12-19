@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
     abilityAfterScopeChange,
     abilityHint,
-    addDays,
     API_KEY_STATUS_DEFAULT,
     API_KEYS_COPY,
     apiKeyStatusMatches,
@@ -17,7 +16,6 @@ import {
     tokenExpiryHint,
     TOKENS_COPY,
     tokenScopeLabel,
-    tomorrow,
 } from './access';
 
 const groups = [
@@ -101,32 +99,18 @@ describe('tokenExpiryHint', () => {
     });
 });
 
-describe('tomorrow and addDays', () => {
-    it('rolls over the year on the local calendar', () => {
-        expect(tomorrow(new Date('2026-12-31T23:30:00'))).toBe('2027-01-01');
-    });
-
-    it('knows leap days', () => {
-        expect(addDays(new Date('2028-02-28T10:00:00'), 1)).toBe('2028-02-29');
-    });
-
-    it('adds several days', () => {
-        expect(addDays(new Date('2026-12-19T10:00:00'), 90)).toBe('2027-03-19');
-    });
-});
-
 describe('keyExpiry', () => {
-    const today = new Date('2026-12-19T10:00:00');
+    const min = '2026-12-20';
 
     it('pins max and preset to the ceiling the server sent', () => {
-        const e = keyExpiry(90, '2027-03-19', today);
+        const e = keyExpiry(90, '2027-03-19', min);
 
         expect(e).toMatchObject({ required: true, min: '2026-12-20', max: '2027-03-19', preset: '2027-03-19' });
         expect(e.hint).toBe('Pflichtfeld. Höchstens 90 Tage, also bis spätestens 19.03.2027. Das ist die Höchstdauer dieser Instanz.');
     });
 
     it('has no bounds without a ceiling', () => {
-        const e = keyExpiry(0, null, today);
+        const e = keyExpiry(0, null, min);
 
         expect(e).toEqual({ required: false, min: '2026-12-20', max: '', preset: '', hint: 'Frühestens morgen. Leer lassen: läuft nicht ab.' });
     });

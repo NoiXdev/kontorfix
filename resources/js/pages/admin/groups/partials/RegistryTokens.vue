@@ -86,7 +86,7 @@ function mint() {
     const chosen = expiry.value;
     awaitingToken.value = true;
 
-    form.transform((data) => withExpiry(data, chosen, new Date())).post(route('admin.tokens.store'), {
+    form.transform((data) => withExpiry(data, chosen, page.props.serverToday)).post(route('admin.tokens.store'), {
         preserveScroll: true,
         onSuccess: () => {
             form.reset('name');

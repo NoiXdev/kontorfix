@@ -278,7 +278,7 @@ function submitToken() {
     const chosen = expiry.value;
 
     tokenForm
-        .transform((data) => withExpiry(data, chosen, new Date()))
+        .transform((data) => withExpiry(data, chosen, page.props.serverToday))
         .post(route('portal.tokens.store', props.orgSlug), {
             preserveScroll: true,
             onSuccess: () => {
