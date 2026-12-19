@@ -20,13 +20,19 @@ it('encrypts history on plain localhost', function (string $url) {
 })->with([
     'localhost' => 'http://localhost/settings/api-keys',
     'loopback v4' => 'http://127.0.0.1/settings/api-keys',
+    'loopback v6' => 'http://[::1]/settings/api-keys',
+    'localhost subdomain' => 'http://foo.localhost/settings/api-keys',
 ]);
 
-it('does not encrypt history over plain http on another host', function () {
-    $response = $this->actingAs(User::factory()->create())->get('http://kontorfix.example/settings/api-keys')->assertOk();
+it('does not encrypt history over plain http on another host', function (string $url) {
+    $response = $this->actingAs(User::factory()->create())->get($url)->assertOk();
 
     expect($response->viewData('page')['encryptHistory'] ?? false)->toBeFalse();
-});
+})->with([
+    'another host' => 'http://kontorfix.example/settings/api-keys',
+    // Ends in "localhost" but is not a `.localhost` name.
+    'lookalike' => 'http://evil-localhost.com/settings/api-keys',
+]);
 
 it('encrypts history on every page that flashes a secret', function (string $page) {
     $operator = Organization::factory()->create(['is_operator' => true]);
