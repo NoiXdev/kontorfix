@@ -29,6 +29,7 @@ class ProfileController extends Controller
         return Inertia::render('settings/Profile', [
             'mustVerifyEmail' => $request->user() instanceof MustVerifyEmail,
             'status' => $request->session()->get('status'),
+            'isLastSuperAdmin' => $request->user()->isLastSuperAdmin(),
         ]);
     }
 
@@ -102,7 +103,7 @@ class ProfileController extends Controller
 
         // The last human super-admin would leave the console unreachable. Checked after the
         // password so a wrong password is still reported on `password`.
-        if ($user->isSuperAdmin() && User::effectiveHumanSuperAdminCount() <= 1) {
+        if ($user->isLastSuperAdmin()) {
             throw ValidationException::withMessages([
                 'user' => 'Der letzte Super-Admin kann nicht gelöscht werden.',
             ]);

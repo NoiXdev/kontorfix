@@ -7,12 +7,13 @@ import { type SharedData, type User } from '@/types';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { Badge, Button, Callout, Input, SaveBar, SettingsCard, SettingsRow } from '@noix-dev/brix-vue';
 import { computed, ref } from 'vue';
-import { DELETE_COPY, emailChanged, PROFILE_COPY as COPY, proofPayload } from './account';
+import { DELETE_COPY, deleteRow, emailChanged, PROFILE_COPY as COPY, proofPayload } from './account';
 import PasswordProofDialog from './partials/PasswordProofDialog.vue';
 
-defineProps<{
+const props = defineProps<{
     mustVerifyEmail: boolean;
     status?: string;
+    isLastSuperAdmin: boolean;
     className?: string;
 }>();
 
@@ -55,6 +56,8 @@ function discard() {
     form.reset();
     form.clearErrors();
 }
+
+const deleteRowView = computed(() => deleteRow(props.isLastSuperAdmin));
 
 // Account delete. The dialog stays open on an error; the password is emptied after every try.
 const deleteOpen = ref(false);
@@ -126,8 +129,8 @@ function destroy() {
             </form>
 
             <SettingsCard class="border-destructive" :title="DELETE_COPY.card" :description="DELETE_COPY.lead">
-                <SettingsRow :label="DELETE_COPY.row" :hint="DELETE_COPY.rowHint" align="end">
-                    <Button type="button" variant="destructive" @click="openDelete">{{ DELETE_COPY.open }}</Button>
+                <SettingsRow :label="DELETE_COPY.row" :hint="deleteRowView.hint" align="end">
+                    <Button type="button" variant="destructive" :disabled="deleteRowView.disabled" @click="openDelete">{{ DELETE_COPY.open }}</Button>
                 </SettingsRow>
             </SettingsCard>
 

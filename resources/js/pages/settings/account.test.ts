@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emailChanged, passwordErrorPlan, proofPayload } from './account';
+import { DELETE_COPY, deleteRow, emailChanged, passwordErrorPlan, proofPayload } from './account';
 
 describe('emailChanged', () => {
     it('ignores case and surrounding spaces, like ConfirmPasswordOnEmailChange', () => {
@@ -43,5 +43,16 @@ describe('passwordErrorPlan', () => {
 
     it('does nothing without errors', () => {
         expect(passwordErrorPlan({})).toEqual({ reset: [], focus: null });
+    });
+});
+
+describe('deleteRow', () => {
+    it('disables the row and shows the refusal for the last super-admin', () => {
+        expect(deleteRow(true)).toEqual({ disabled: true, hint: 'Der letzte Super-Admin kann nicht gelöscht werden.' });
+        expect(deleteRow(true).hint).toBe(DELETE_COPY.lastSuperAdmin);
+    });
+
+    it('keeps the row open for everyone else', () => {
+        expect(deleteRow(false)).toEqual({ disabled: false, hint: DELETE_COPY.rowHint });
     });
 });

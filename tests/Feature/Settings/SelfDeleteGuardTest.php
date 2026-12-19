@@ -47,3 +47,32 @@ it('checks the password first', function () {
         ->assertSessionHasErrors('password')
         ->assertSessionDoesntHaveErrors('user');
 });
+
+it('tells the profile page that the user is the last super-admin', function () {
+    $user = guardSuperAdmin();
+
+    $this->actingAs($user)->get('/settings/profile')
+        ->assertInertia(fn ($page) => $page->where('isLastSuperAdmin', true));
+});
+
+it('does not for a plain user or one of two super-admins', function () {
+    $plain = User::factory()->create();
+    $this->actingAs($plain)->get('/settings/profile')
+        ->assertInertia(fn ($page) => $page->where('isLastSuperAdmin', false));
+
+    $user = guardSuperAdmin();
+    guardSuperAdmin();
+    $this->actingAs($user)->get('/settings/profile')
+        ->assertInertia(fn ($page) => $page->where('isLastSuperAdmin', false));
+});
+
+it('counts a robot super-admin out of the prop too', function () {
+    $user = guardSuperAdmin();
+    User::factory()->robot()->create(['role' => 'member', 'is_super_admin' => true]);
+
+    $this->actingAs($user)->get('/settings/profile')
+        ->assertInertia(fn ($page) => $page->where('isLastSuperAdmin', true));
+
+    $this->actingAs($user)->delete('/settings/profile', ['password' => 'password'])
+        ->assertSessionHasErrors(['user' => LAST_SUPER_ADMIN_MESSAGE]);
+});

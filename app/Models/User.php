@@ -344,6 +344,15 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             ->filter(fn (self $user): bool => $user->isSuperAdmin())->count();
     }
 
+    /**
+     * Whether this user is the last human with effective super-admin reach. The one rule behind
+     * the profile page's disabled delete row and the refusal in `ProfileController::destroy`.
+     */
+    public function isLastSuperAdmin(): bool
+    {
+        return $this->isSuperAdmin() && static::effectiveHumanSuperAdminCount() <= 1;
+    }
+
     public function hasOpenInvitation(): bool
     {
         return $this->invitation_sent_at !== null;

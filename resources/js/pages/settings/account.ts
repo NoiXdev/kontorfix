@@ -57,7 +57,16 @@ export const DELETE_COPY = {
     description: 'Ihr Konto und alle zugehörigen Daten werden endgültig gelöscht. Geben Sie zur Bestätigung Ihr Passwort ein.',
     confirm: 'Konto löschen',
     refused: 'Nicht gelöscht',
+    // The server's own refusal text (ProfileController::destroy), shown before the user tries.
+    lastSuperAdmin: 'Der letzte Super-Admin kann nicht gelöscht werden.',
 };
+
+/** The delete row: disabled, with the refusal as its hint, for the last super-admin. */
+export function deleteRow(isLastSuperAdmin: boolean): { disabled: boolean; hint: string } {
+    return isLastSuperAdmin
+        ? { disabled: true, hint: DELETE_COPY.lastSuperAdmin }
+        : { disabled: false, hint: DELETE_COPY.rowHint };
+}
 
 export type PasswordField = 'current_password' | 'password' | 'password_confirmation';
 
