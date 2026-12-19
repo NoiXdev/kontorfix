@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\StoreApiKeyRequest;
 use App\Http\Resources\Api\ApiKeyResource;
 use App\Models\ApiKey;
+use App\Support\ExpiryDate;
 use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,7 +35,7 @@ class ApiKeyController extends Controller
             $request->user(),
             $request->validated('name'),
             $request->enum('permission', ApiKeyPermission::class),
-            $request->date('expires_at'),
+            ExpiryDate::fromInput($request->input('expires_at')),
         );
 
         $key->plain_text = $plain;

@@ -107,6 +107,7 @@ export interface SharedData {
     };
     registrationEnabled?: boolean;
     appVersion?: string;
+    serverToday: string;
     scope?: OrgScope | null;
     portal?: PortalContext | null;
     registryTypeMeta?: RegistryTypeMeta[];

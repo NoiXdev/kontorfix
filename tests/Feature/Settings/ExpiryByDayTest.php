@@ -1,0 +1,114 @@
+<?php
+
+use App\Enums\ApiKeyPermission;
+use App\Models\ApiKey;
+use App\Models\Organization;
+use App\Models\RegistryToken;
+use App\Models\User;
+use App\Support\ExpiryDate;
+
+// A date-only expiry is the END of that day, the earliest day is tomorrow, and API-key
+// ceilings compare by day. The clock is frozen at 23:30 UTC, where a day-rollover bug bites.
+beforeEach(function () {
+    $this->travelTo('2026-12-19 23:30:00');
+    $this->withSession(['auth.password_confirmed_at' => now()->timestamp]);
+});
+
+it('refuses today and accepts tomorrow as end of day on a settings token', function () {
+    $me = User::factory()->create(['organization_id' => Organization::factory()->create()->id]);
+
+    $this->actingAs($me)->post('/settings/tokens', ['name' => 'a', 'ability' => 'read', 'expires_at' => '2026-12-19'])
+        ->assertSessionHasErrors(['expires_at' => 'Das Ablaufdatum muss frühestens morgen sein.']);
+
+    $this->actingAs($me)->post('/settings/tokens', ['name' => 'b', 'ability' => 'read', 'expires_at' => '2026-12-20'])
+        ->assertSessionHasNoErrors();
+    expect(RegistryToken::firstWhere('name', 'b')->expires_at->format('Y-m-d H:i:s'))->toBe('2026-12-20 23:59:59');
+});
+
+it('takes a full timestamp one hour ahead as given', function () {
+    $me = User::factory()->create(['organization_id' => Organization::factory()->create()->id]);
+
+    $this->actingAs($me)->post('/settings/tokens', [
+        'name' => 'c', 'ability' => 'read', 'expires_at' => '2026-12-20T00:30:00+00:00',
+    ])->assertSessionHasNoErrors();
+    expect(RegistryToken::firstWhere('name', 'c')->expires_at->format('Y-m-d H:i:s'))->toBe('2026-12-20 00:30:00');
+
+    $this->actingAs($me)->post('/settings/tokens', [
+        'name' => 'd', 'ability' => 'read', 'expires_at' => '2026-12-19T22:00:00+00:00',
+    ])->assertSessionHasErrors(['expires_at' => 'Das Ablaufdatum muss in der Zukunft liegen.']);
+});
+
+it('applies the same rule through the REST API key route', function () {
+    [, $plain] = ApiKey::issue($me = User::factory()->create(), 'parent', ApiKeyPermission::Write);
+
+    $this->withToken($plain)->postJson('/api/v1/me/api-keys', [
+        'name' => 'x', 'permission' => 'read', 'expires_at' => '2026-12-19',
+    ])->assertStatus(422)->assertJsonValidationErrors('expires_at');
+
+    $this->withToken($plain)->postJson('/api/v1/me/api-keys', [
+        'name' => 'y', 'permission' => 'read', 'expires_at' => '2026-12-20',
+    ])->assertCreated();
+    expect($me->apiKeys()->firstWhere('name', 'y')->expires_at->format('Y-m-d H:i:s'))->toBe('2026-12-20 23:59:59');
+});
+
+it('accepts the ceiling day and refuses the day after', function () {
+    config(['kontorfix.api_key_max_ttl_days' => 30]);
+    $me = User::factory()->create();
+
+    $this->actingAs($me)->post('/settings/api-keys', ['name' => 'ok', 'permission' => 'read', 'expires_at' => '2027-01-18'])
+        ->assertSessionHasNoErrors();
+    $this->actingAs($me)->post('/settings/api-keys', ['name' => 'no', 'permission' => 'read', 'expires_at' => '2027-01-19'])
+        ->assertSessionHasErrors('expires_at');
+});
+
+it('lets a successor pick its parents last shown day, stored at 00:00, and no later', function () {
+    [, $plain] = ApiKey::issue(User::factory()->create(), 'parent', ApiKeyPermission::Write, now()->addDays(7)->startOfDay());
+
+    $this->withToken($plain)->postJson('/api/v1/me/api-keys', [
+        'name' => 'ok', 'permission' => 'write', 'expires_at' => '2026-12-26',
+    ])->assertCreated();
+    $this->withToken($plain)->postJson('/api/v1/me/api-keys', [
+        'name' => 'no', 'permission' => 'write', 'expires_at' => '2026-12-27',
+    ])->assertStatus(422)->assertJsonValidationErrors('expires_at');
+});
+
+it('compares the 90-day successor fallback by day', function () {
+    [, $plain] = ApiKey::issue(User::factory()->create(), 'parent', ApiKeyPermission::Write);
+
+    $this->withToken($plain)->postJson('/api/v1/me/api-keys', [
+        'name' => 'ok', 'permission' => 'write', 'expires_at' => '2027-03-19',
+    ])->assertCreated();
+    $this->withToken($plain)->postJson('/api/v1/me/api-keys', [
+        'name' => 'no', 'permission' => 'write', 'expires_at' => '2027-03-20',
+    ])->assertStatus(422);
+});
+
+it('ends a robot key issued under a ceiling at the end of the ceiling day', function () {
+    config(['kontorfix.api_key_max_ttl_days' => 30]);
+    $op = Organization::factory()->create(['is_operator' => true]);
+    $admin = User::factory()->create(['organization_id' => $op->id, 'role' => 'admin']);
+    $robot = User::factory()->create(['organization_id' => $op->id, 'account_type' => 'robot', 'email' => null]);
+
+    $this->actingAs($admin)->post("/admin/robots/{$robot->id}/keys", ['name' => 'k', 'permission' => 'read'])
+        ->assertSessionHasNoErrors();
+    expect($robot->apiKeys()->first()->expires_at->format('Y-m-d H:i:s'))
+        ->toBe(now()->addDays(30)->endOfDay()->format('Y-m-d H:i:s'));
+});
+
+it('leaves an old row stored at midnight untouched', function () {
+    $me = User::factory()->create();
+    [$key] = ApiKey::issue($me, 'old', ApiKeyPermission::Read, now()->addDays(3)->startOfDay());
+
+    expect($key->fresh()->expires_at->format('H:i:s'))->toBe('00:00:00');
+});
+
+it('passes minExpiresOn and serverToday', function () {
+    $me = User::factory()->create(['organization_id' => Organization::factory()->create()->id]);
+
+    foreach (['/settings/tokens', '/settings/api-keys'] as $url) {
+        $this->actingAs($me)->get($url)->assertInertia(fn ($p) => $p
+            ->where('minExpiresOn', ExpiryDate::minDay())
+            ->where('serverToday', ExpiryDate::today()));
+    }
+    expect(ExpiryDate::minDay())->toBe('2026-12-20');
+});

@@ -4,8 +4,11 @@ namespace App\Http\Requests\Api;
 
 use App\Enums\ApiKeyPermission;
 use App\Models\ApiKey;
+use App\Rules\ExpiresInFuture;
+use App\Support\ExpiryDate;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 
 /**
@@ -47,7 +50,7 @@ class StoreApiKeyRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:190'],
             'permission' => ['required', Rule::enum(ApiKeyPermission::class)],
-            'expires_at' => ['nullable', 'date', 'after:now'],
+            'expires_at' => ['nullable', 'date', new ExpiresInFuture],
         ];
     }
 
@@ -70,7 +73,7 @@ class StoreApiKeyRequest extends FormRequest
 
         $latest = now()->addDays($days);
 
-        if ($this->date('expires_at') === null || $this->date('expires_at')->gt($latest)) {
+        if ($this->exceedsByDay($latest)) {
             $validator->errors()->add(
                 'expires_at',
                 "Ein API-Key darf höchstens {$days} Tage gültig sein (spätestens {$latest->toDateString()}).",
@@ -116,8 +119,21 @@ class StoreApiKeyRequest extends FormRequest
                 ."(spätestens {$ceiling->toDateString()}) — auch wenn der ausstellende Key unbegrenzt gültig ist.";
         }
 
-        if ($this->date('expires_at') === null || $this->date('expires_at')->gt($ceiling)) {
+        if ($this->exceedsByDay($ceiling)) {
             $validator->errors()->add('expires_at', $message);
         }
+    }
+
+    /**
+     * Ceilings compare by calendar day: the form shows a parent's (or the instance's) last
+     * day, and a successor picking exactly that day must pass whatever time of day either
+     * side is stored at. A missing expiry always exceeds a ceiling.
+     */
+    private function exceedsByDay(Carbon $ceiling): bool
+    {
+        $requested = ExpiryDate::fromInput($this->input('expires_at'));
+
+        return $requested === null
+            || $requested->copy()->timezone(config('app.timezone'))->toDateString() > $ceiling->toDateString();
     }
 }

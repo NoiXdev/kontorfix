@@ -8,6 +8,7 @@ use App\Http\Requests\Api\StoreApiKeyRequest;
 use App\Http\Resources\Api\ApiKeyResource;
 use App\Models\ApiKey;
 use App\Models\User;
+use App\Support\ExpiryDate;
 use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Http\JsonResponse;
 
@@ -34,7 +35,7 @@ class RobotApiKeyController extends Controller
             $user,
             $request->validated('name'),
             $request->enum('permission', ApiKeyPermission::class),
-            $request->date('expires_at'),
+            ExpiryDate::fromInput($request->input('expires_at')),
         );
 
         $key->plain_text = $plain;

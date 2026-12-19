@@ -150,7 +150,7 @@ it('names every top-level prop the customer page controller sends identically to
     // controller, not the global middleware. Excluded by name rather than by guessing which
     // page-specific keys happen not to be props (there are none on this page: every
     // `OrganizationController::show()` key below is bound in Show.vue's defineProps).
-    $globallyShared = ['errors', 'name', 'appVersion', 'registryTypeMeta', 'notificationEventMeta', 'registrationEnabled', 'auth', 'scope', 'portal', 'flash'];
+    $globallyShared = ['errors', 'name', 'appVersion', 'serverToday', 'registryTypeMeta', 'notificationEventMeta', 'registrationEnabled', 'auth', 'scope', 'portal', 'flash'];
     $pageOwnKeys = array_values(array_diff($payloadKeys, $globallyShared));
 
     $vueSource = file_get_contents(resource_path('js/pages/admin/organizations/Show.vue'));

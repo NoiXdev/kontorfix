@@ -107,7 +107,7 @@ class RobotController extends Controller
             $user,
             $validated['name'],
             ApiKeyPermission::from($validated['permission']),
-            $days > 0 ? now()->addDays($days) : null,
+            $days > 0 ? now()->addDays($days)->endOfDay() : null,
         );
 
         return back()

@@ -11,6 +11,7 @@ use App\Http\Resources\Api\RegistryTokenResource;
 use App\Models\Group;
 use App\Models\Organization;
 use App\Models\RegistryToken;
+use App\Support\ExpiryDate;
 use Dedoc\Scramble\Attributes\Group as ApiGroup;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -56,7 +57,7 @@ class RegistryTokenController extends Controller
             $request->validated('name'),
             $request->validated('group_id') ? Group::findOrFail($request->validated('group_id')) : null,
             $request->enum('ability', TokenAbility::class) ?? TokenAbility::Read,
-            $request->date('expires_at'),
+            ExpiryDate::fromInput($request->input('expires_at')),
         );
 
         $token->plain_text = $plain;

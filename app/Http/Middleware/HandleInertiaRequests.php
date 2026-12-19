@@ -9,6 +9,7 @@ use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\Portal\PortalContext;
 use App\Services\Scope\OrgScope;
+use App\Support\ExpiryDate;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -48,6 +49,9 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'name' => config('app.name'),
             'appVersion' => config('app.version'),
+            // The server's today (app timezone), so a date picker never offers a day the
+            // server would refuse for being in the past.
+            'serverToday' => ExpiryDate::today(),
             // Single source of truth for registry-type metadata (labels, publish-based).
             'registryTypeMeta' => PackageType::metadata(),
             // Single source of truth for the failure-digest event checkboxes, exactly as

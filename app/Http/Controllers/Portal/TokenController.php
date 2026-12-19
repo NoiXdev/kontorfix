@@ -8,6 +8,7 @@ use App\Http\Requests\Portal\StorePortalTokenRequest;
 use App\Models\Group;
 use App\Models\RegistryToken;
 use App\Services\Portal\PortalContext;
+use App\Support\ExpiryDate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -83,7 +84,7 @@ class TokenController extends Controller
             $request->validated('name'),
             $group,
             $ability,
-            $request->date('expires_at'),
+            ExpiryDate::fromInput($request->input('expires_at')),
             $request->user(),
         );
 

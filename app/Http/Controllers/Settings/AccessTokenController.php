@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\StoreAccessTokenRequest;
 use App\Models\Group;
 use App\Models\RegistryToken;
+use App\Support\ExpiryDate;
 use App\Support\HistoryEncryption;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,6 +28,7 @@ class AccessTokenController extends Controller
         $user->loadMissing('organizations');
 
         return Inertia::render('settings/AccessTokens', [
+            'minExpiresOn' => ExpiryDate::minDay(),
             'tokens' => RegistryToken::query()
                 ->notRevoked()
                 ->where('user_id', $user->id)
@@ -88,7 +90,7 @@ class AccessTokenController extends Controller
             $request->validated('name'),
             $group,
             $ability,
-            $request->date('expires_at'),
+            ExpiryDate::fromInput($request->input('expires_at')),
             $user,
         );
 

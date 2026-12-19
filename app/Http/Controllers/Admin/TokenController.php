@@ -12,6 +12,7 @@ use App\Models\Group;
 use App\Models\Organization;
 use App\Models\RegistryToken;
 use App\Services\Scope\OrgScope;
+use App\Support\ExpiryDate;
 use App\Support\HistoryEncryption;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -85,7 +86,7 @@ class TokenController extends Controller
             $request->validated('name'),
             $request->validated('group_id') ? Group::findOrFail($request->validated('group_id')) : null,
             $request->enum('ability', TokenAbility::class) ?? TokenAbility::Read,
-            $request->date('expires_at'),
+            ExpiryDate::fromInput($request->input('expires_at')),
         );
 
         // This endpoint has two callers, and only one of them may stay where it is.

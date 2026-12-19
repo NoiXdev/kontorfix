@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Admin;
 
 use App\Enums\TokenAbility;
+use App\Rules\ExpiresInFuture;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -28,7 +29,7 @@ class StoreTokenRequest extends FormRequest
             ],
             'ability' => ['nullable', Rule::enum(TokenAbility::class)],
             // Optional lifetime. Omitting it keeps the token open-ended.
-            'expires_at' => ['nullable', 'date', 'after:now'],
+            'expires_at' => ['nullable', 'date', new ExpiresInFuture],
         ];
     }
 }

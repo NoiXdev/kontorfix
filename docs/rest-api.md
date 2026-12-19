@@ -58,6 +58,10 @@ Authorization: Bearer kfxapi_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
   `POST /api/v1/users/{user}/api-keys`.
 - **For yourself:** `POST /api/v1/me/api-keys`.
 
+`expires_at` (API keys and registry tokens) accepts `YYYY-MM-DD` (valid until the end of that day,
+server time zone, earliest tomorrow) or a full ISO 8601 timestamp (taken as given, must be in the
+future).
+
 ## Rate limits
 
 Two tiers protect the API:

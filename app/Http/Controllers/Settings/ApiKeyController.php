@@ -6,6 +6,7 @@ use App\Enums\ApiKeyPermission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\StoreApiKeyRequest;
 use App\Models\ApiKey;
+use App\Support\ExpiryDate;
 use App\Support\HistoryEncryption;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,6 +24,7 @@ class ApiKeyController extends Controller
         $days = (int) config('kontorfix.api_key_max_ttl_days', 0);
 
         return Inertia::render('settings/ApiKeys', [
+            'minExpiresOn' => ExpiryDate::minDay(),
             'maxTtlDays' => $days,
             // The last allowed day by the server's clock (the same now() StoreApiKeyRequest
             // clamps against), so the client does no ceiling arithmetic of its own.
@@ -60,7 +62,7 @@ class ApiKeyController extends Controller
             $request->user(),
             $request->validated('name'),
             $request->enum('permission', ApiKeyPermission::class),
-            $request->date('expires_at'),
+            ExpiryDate::fromInput($request->input('expires_at')),
         );
 
         return back()->with('plainApiKey', $plain)->with('success', "API-Key {$key->name} erstellt.");
