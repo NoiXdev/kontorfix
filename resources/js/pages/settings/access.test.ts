@@ -15,8 +15,8 @@ import {
     scopeOptions,
     tokenAbilityChoices,
     tokenExpiryHint,
-    tokenScopeLabel,
     TOKENS_COPY,
+    tokenScopeLabel,
     tomorrow,
 } from './access';
 

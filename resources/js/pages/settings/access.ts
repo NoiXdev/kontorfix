@@ -96,6 +96,9 @@ export const API_KEYS_COPY = {
     lead: 'Persönliche API-Keys für die REST-API, zum Lesen oder Schreiben.',
     create: 'API-Key erstellen',
     search: 'Name suchen …',
+    searchLabel: 'Nach Name suchen',
+    filterLabel: 'API-Keys filtern',
+    reset: 'Zurücksetzen',
     count: (n: number) => `${n} ${n === 1 ? 'API-Key' : 'API-Keys'}`,
     countFiltered: (shown: number, total: number) => `${shown} von ${total}`,
     columns: { name: 'Name', permission: 'Berechtigung', lastUsed: 'Zuletzt genutzt', expires: 'Ablauf' },
@@ -121,6 +124,7 @@ export const API_KEYS_COPY = {
         title: 'Neuer API-Key erstellt',
         label: 'API-Key',
         hint: 'Dieser API-Key wird nur einmal angezeigt. Bewahren Sie ihn sicher auf.',
+        dismiss: 'Schließen',
     },
     dialog: {
         title: 'API-Key erstellen',

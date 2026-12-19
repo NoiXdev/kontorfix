@@ -1,94 +1,75 @@
 <script setup lang="ts">
-import HeadingSmall from '@/components/HeadingSmall.vue';
-import InputError from '@/components/InputError.vue';
-import DataTable from '@/components/kontorfix/DataTable.vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { SearchableSelect } from '@/components/ui/searchable-select';
+import SecretReveal from '@/components/kontorfix/SecretReveal.vue';
+import { useHeldFlash } from '@/composables/useHeldFlash';
 import { useTableState, type ColumnDef } from '@/composables/useTableState';
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
-import { type BreadcrumbItem, type SharedData } from '@/types';
-import { Head, router, useForm, usePage } from '@inertiajs/vue3';
-import { Copy, Plus, Trash2 } from 'lucide-vue-next';
-import { computed, ref, watch } from 'vue';
-
-interface ApiKeyRow {
-    id: string;
-    name: string;
-    permission: 'read' | 'write';
-    last_used_at: string | null;
-    // Raw ISO timestamp, sort-only — `last_used_at` is a relative string ("vor 3 Tagen")
-    // that Date.parse cannot read.
-    last_used_at_iso: string | null;
-    // `expires_at` arrives as an ISO date string (toDateString()), which Date.parse reads
-    // directly — no sort-only twin needed here.
-    expires_at: string | null;
-    // A revoked key keeps its row (see the migration): it can no longer authenticate, but
-    // the owner can still see that it existed and was withdrawn — which a hard delete, the
-    // previous behaviour, made impossible.
-    revoked: boolean;
-    revoked_at: string | null;
-}
+import { settingsCrumbs } from '@/lib/settingsNav';
+import { type SharedData } from '@/types';
+import { Head, usePage } from '@inertiajs/vue3';
+import {
+    Badge,
+    Button,
+    DataTable,
+    EmptyState,
+    FilterBar,
+    RelativeTime,
+    ResultCount,
+    SearchField,
+    SelectField,
+    SettingsCard,
+    type DataTableColumn,
+    type TableSort,
+} from '@noix-dev/brix-vue';
+import { Plus, Trash2 } from 'lucide-vue-next';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import {
+    API_KEY_STATUS_DEFAULT,
+    API_KEYS_COPY as COPY,
+    apiKeyStatusMatches,
+    expiryCell,
+    type ApiKeyRow,
+} from './access';
+import CreateApiKeyDialog from './partials/CreateApiKeyDialog.vue';
+import RevokeApiKeyDialog from './partials/RevokeApiKeyDialog.vue';
 
 const props = defineProps<{
     apiKeys: ApiKeyRow[];
+    maxTtlDays: number;
+    maxExpiresOn: string | null;
 }>();
 
-const breadcrumbItems: BreadcrumbItem[] = [
-    {
-        title: 'API-Keys',
-        href: '/settings/api-keys',
-    },
-];
-
+// --- The one-time reveal: held after the flash is gone, until „Schließen“ or the page is left. ---
+// The revoke visit keeps the page's state, so revoking another row leaves the held key in place.
 const page = usePage<SharedData>();
-const plainApiKey = computed(() => page.props.flash?.plainApiKey ?? null);
+const { held: plainApiKey, clear: clearKey } = useHeldFlash(() => page.props.flash?.plainApiKey ?? null);
+const reveal = ref<InstanceType<typeof SecretReveal> | null>(null);
 
-const keyCalloutDismissed = ref(false);
-watch(plainApiKey, (value) => {
-    if (value) {
-        keyCalloutDismissed.value = false;
-    }
-});
-
-const showKeyCallout = computed(() => !!plainApiKey.value && !keyCalloutDismissed.value);
-
-const keyCopied = ref(false);
-
-async function copyKey() {
-    if (!plainApiKey.value) {
-        return;
-    }
-
-    try {
-        await navigator.clipboard.writeText(plainApiKey.value);
-        keyCopied.value = true;
-        setTimeout(() => (keyCopied.value = false), 2000);
-    } catch {
-        // Clipboard API not available (insecure context) — the key can be selected manually.
-        keyCopied.value = false;
-    }
+async function showReveal() {
+    await nextTick();
+    reveal.value?.show();
 }
 
-const form = useForm({
-    name: '',
-    permission: 'read' as 'read' | 'write',
-    expires_at: '',
+watch(plainApiKey, (value) => {
+    if (value !== null) {
+        void showReveal();
+    }
 });
 
-const permissionOptions = [
-    { value: 'read', label: 'Lesen' },
-    { value: 'write', label: 'Schreiben' },
-];
+onMounted(() => {
+    if (plainApiKey.value !== null) {
+        void showReveal();
+    }
+});
 
+// --- The table ---
 const columns: ColumnDef<ApiKeyRow>[] = [
-    { key: 'name', label: 'Name' },
-    { key: 'permission', label: 'Berechtigung' },
-    { key: 'last_used_at', label: 'Zuletzt genutzt', sortAs: 'date', sortValue: (row) => row.last_used_at_iso },
-    { key: 'expires_at', label: 'Ablauf', sortAs: 'date' },
-    { key: 'actions', label: 'Aktion', sortable: false },
+    { key: 'name', label: COPY.columns.name },
+    { key: 'permission', label: COPY.columns.permission },
+    // `last_used_at` is a relative string; the ISO value sorts.
+    { key: 'last_used_at', label: COPY.columns.lastUsed, sortAs: 'date', sortValue: (row) => row.last_used_at_iso },
+    // A revoked key sorts by the day it was revoked, where an active one has its expiry.
+    { key: 'expires_at', label: COPY.columns.expires, sortAs: 'date', sortValue: (row) => (row.status === 'revoked' ? row.revoked_at_iso : row.expires_at) },
 ];
 
 const table = useTableState<ApiKeyRow>({
@@ -97,143 +78,165 @@ const table = useTableState<ApiKeyRow>({
     searchKeys: ['name'],
     defaultSort: { key: 'name', direction: 'asc' },
     filters: {
+        // „Alle“ is the default, so a key revoked a moment ago stays in view.
+        status: {
+            label: COPY.filters.status,
+            default: API_KEY_STATUS_DEFAULT,
+            options: COPY.filters.statusOptions,
+            match: (row, value) => apiKeyStatusMatches(row, value),
+        },
         permission: {
-            label: 'Berechtigung',
-            options: permissionOptions,
+            label: COPY.filters.permission,
+            options: COPY.permissionChoices,
             match: (row, value) => row.permission === value,
         },
     },
 });
 
-function submit() {
-    form.transform((d) => ({ ...d, expires_at: d.expires_at || null })).post(route('api-keys.store'), {
-        preserveScroll: true,
-        onSuccess: () => form.reset('name'),
-    });
+const headColumns: DataTableColumn[] = columns.map((column) => ({ key: column.key, label: column.label, sortable: true }));
+
+const sort = computed<TableSort>(() => (table.sortKey.value === null ? null : { column: table.sortKey.value, direction: table.sortDirection.value }));
+
+function pressSort(next: TableSort) {
+    if (next !== null) {
+        table.toggleSort(next.column);
+    }
 }
 
-function permissionLabel(permission: 'read' | 'write') {
-    return permission === 'write' ? 'Schreiben' : 'Lesen';
+const statusFilter = computed({
+    get: () => table.filterValues.status.value,
+    set: (value: string) => table.setFilter('status', value),
+});
+
+// brix's select cannot hold an empty value, so "all" stands for the cleared filter.
+const permissionChoices = [{ value: 'all', label: COPY.filters.all }, ...COPY.permissionChoices];
+const permissionFilter = computed({
+    get: () => table.filterValues.permission.value || 'all',
+    set: (value: string) => table.setFilter('permission', value === 'all' ? '' : value),
+});
+
+const countLabel = computed(() =>
+    table.matchCount.value !== table.totalCount.value ? COPY.countFiltered(table.matchCount.value, table.totalCount.value) : COPY.count(table.totalCount.value),
+);
+
+// A revoked row is greyed inside each cell: brix's DataTable has no row class.
+function greyed(row: ApiKeyRow): string {
+    return row.status === 'revoked' ? 'text-muted-foreground' : '';
 }
 
-function destroyApiKey(id: string) {
-    router.delete(route('api-keys.destroy', id), {
-        preserveScroll: true,
-        onBefore: () => confirm('API-Key wirklich widerrufen?'),
-    });
+// --- Create and revoke ---
+const createOpen = ref(false);
+const revokeOpen = ref(false);
+const revokeTarget = ref<ApiKeyRow | null>(null);
+
+function askRevoke(row: ApiKeyRow) {
+    revokeTarget.value = row;
+    revokeOpen.value = true;
 }
 </script>
 
 <template>
-    <AppLayout :breadcrumbs="breadcrumbItems">
-        <Head title="API-Keys" />
+    <Head :title="COPY.title" />
 
-        <SettingsLayout>
-            <div class="space-y-6">
-                <HeadingSmall title="API-Keys" description="Persönliche API-Keys für die REST-API (read/write)." />
+    <AppLayout :breadcrumbs="settingsCrumbs('/settings/api-keys')">
+        <SettingsLayout wide>
+            <SecretReveal
+                v-if="plainApiKey !== null"
+                :key="plainApiKey"
+                ref="reveal"
+                :title="COPY.reveal.title"
+                :value="plainApiKey"
+                :note="COPY.reveal.hint"
+                :copy-label="COPY.reveal.label"
+                :dismiss-label="COPY.reveal.dismiss"
+                @close="clearKey"
+            />
 
-                <div v-if="showKeyCallout" class="rounded-xl border border-copper/30 bg-copper/10 p-4">
-                    <div class="flex items-start justify-between gap-4">
-                        <div class="min-w-0 flex-1 space-y-2">
-                            <p class="font-medium text-copper-hi">Neuer API-Key erstellt</p>
-                            <p class="rounded-md border border-copper/20 bg-background/60 px-3 py-2 font-mono text-sm break-all select-all">
-                                {{ plainApiKey }}
-                            </p>
-                            <p class="text-sm text-muted-foreground">Dieser API-Key wird nur einmal angezeigt. Bewahren Sie ihn sicher auf.</p>
-                        </div>
-                        <div class="flex shrink-0 items-center gap-2">
-                            <Button variant="outline" size="sm" @click="copyKey">
-                                <Copy class="size-4" />
-                                {{ keyCopied ? 'Kopiert!' : 'Kopieren' }}
-                            </Button>
-                            <Button variant="ghost" size="sm" @click="keyCalloutDismissed = true">Schließen</Button>
-                        </div>
-                    </div>
+            <SettingsCard :title="COPY.card" :description="COPY.lead" class="relative">
+                <!-- brix's SettingsCard has no slot for an action beside the title, so the button sits in its corner. -->
+                <div v-if="apiKeys.length > 0" class="absolute end-3.5 top-2.5">
+                    <Button size="sm" @click="createOpen = true">
+                        <Plus class="size-4" />
+                        {{ COPY.create }}
+                    </Button>
                 </div>
 
-                <form
-                    class="grid gap-4 rounded-xl border border-sidebar-border/70 p-4 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end dark:border-sidebar-border"
-                    @submit.prevent="submit"
-                >
-                    <div class="grid gap-2">
-                        <Label for="api_key_name">Name</Label>
-                        <Input id="api_key_name" v-model="form.name" placeholder="deploy" autocomplete="off" />
-                        <InputError :message="form.errors.name" />
-                    </div>
+                <div class="flex flex-col gap-3 px-[18px] pb-[18px]">
+                    <EmptyState v-if="apiKeys.length === 0" size="block" :title="COPY.empty" :description="COPY.emptyHint">
+                        <template #actions>
+                            <Button @click="createOpen = true">
+                                <Plus class="size-4" />
+                                {{ COPY.create }}
+                            </Button>
+                        </template>
+                    </EmptyState>
 
-                    <div class="grid gap-2">
-                        <Label for="api_key_permission">Berechtigung</Label>
-                        <SearchableSelect
-                            id="api_key_permission"
-                            v-model="form.permission"
-                            :options="[
-                                { value: 'read', label: 'Lesen' },
-                                { value: 'write', label: 'Schreiben' },
-                            ]"
-                        />
-                        <InputError :message="form.errors.permission" />
-                    </div>
+                    <template v-else>
+                        <FilterBar :label="COPY.filterLabel">
+                            <template #search>
+                                <SearchField
+                                    :model-value="table.search.value"
+                                    :placeholder="COPY.search"
+                                    :aria-label="COPY.searchLabel"
+                                    @update:model-value="(value) => table.setSearch(value ?? '')"
+                                />
+                            </template>
+                            <SelectField v-model="statusFilter" :options="COPY.filters.statusOptions" :aria-label="COPY.filters.status" class="w-44" />
+                            <SelectField v-model="permissionFilter" :options="permissionChoices" :aria-label="COPY.filters.permission" class="w-44" />
+                            <template #actions>
+                                <Button v-if="table.hasActiveFilters.value" variant="ghost" size="sm" @click="table.reset()">{{ COPY.reset }}</Button>
+                            </template>
+                            <template #count>
+                                <ResultCount :shown="table.matchCount.value" :total="table.totalCount.value" :label="countLabel" />
+                            </template>
+                        </FilterBar>
 
-                    <div class="grid gap-2">
-                        <Label for="api_key_expires_at">Ablauf</Label>
-                        <input
-                            id="api_key_expires_at"
-                            v-model="form.expires_at"
-                            type="date"
-                            class="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden"
-                        />
-                        <InputError :message="form.errors.expires_at" />
-                    </div>
-
-                    <Button type="submit" :disabled="form.processing">
-                        <Plus class="size-4" />
-                        API-Key erstellen
-                    </Button>
-                </form>
-
-                <DataTable :columns="columns" :state="table" empty-message="Noch keine API-Keys erstellt.">
-                    <template #filters>
-                        <SearchableSelect
-                            :model-value="table.filterValues.permission.value"
-                            :options="permissionOptions"
-                            placeholder="Berechtigung"
-                            class="w-40"
-                            @update:model-value="(v) => table.setFilter('permission', String(v))"
-                        />
-                    </template>
-
-                    <template #default="{ rows }">
-                        <tr
-                            v-for="apiKey in rows"
-                            :key="apiKey.id"
-                            class="border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border"
+                        <DataTable
+                            :columns="headColumns"
+                            :rows="table.visibleRows.value"
+                            :row-key="(key: ApiKeyRow) => key.id"
+                            :row-label="(key: ApiKeyRow) => key.name"
+                            :sort="sort"
+                            sort-cycle="asc-desc"
+                            :column-menu="false"
+                            :empty-text="COPY.noMatch"
+                            :aria-label="COPY.card"
+                            @update:sort="pressSort"
                         >
-                            <td class="px-4 py-3 font-mono" :class="{ 'text-muted-foreground line-through': apiKey.revoked }">
-                                {{ apiKey.name }}
-                            </td>
-                            <td class="px-4 py-3" :class="{ 'text-muted-foreground': apiKey.revoked }">
-                                {{ permissionLabel(apiKey.permission) }}
-                            </td>
-                            <td class="px-4 py-3 text-muted-foreground">{{ apiKey.last_used_at ?? 'nie' }}</td>
-                            <td class="px-4 py-3 text-muted-foreground">
-                                <span v-if="apiKey.revoked" class="text-destructive">widerrufen {{ apiKey.revoked_at }}</span>
-                                <span v-else>{{ apiKey.expires_at ?? '—' }}</span>
-                            </td>
-                            <td class="px-4 py-3">
-                                <Button
-                                    v-if="!apiKey.revoked"
-                                    variant="ghost"
-                                    size="icon"
-                                    aria-label="API-Key widerrufen"
-                                    @click="destroyApiKey(apiKey.id)"
-                                >
+                            <template #cell:name="{ row }">
+                                <span class="font-mono" :class="row.status === 'revoked' ? 'text-muted-foreground line-through' : ''">{{ row.name }}</span>
+                            </template>
+                            <template #cell:permission="{ row }">
+                                <Badge :tone="row.permission === 'write' && row.status !== 'revoked' ? 'info' : 'neutral'">
+                                    {{ COPY.permissionChoices.find((c) => c.value === row.permission)?.label }}
+                                </Badge>
+                            </template>
+                            <template #cell:last_used_at="{ row }">
+                                <RelativeTime v-if="row.last_used_at_iso !== null" :datetime="row.last_used_at_iso" :focusable="false" class="text-muted-foreground" />
+                                <span v-else class="text-muted-foreground">{{ COPY.lastUsedNever }}</span>
+                            </template>
+                            <template #cell:expires_at="{ row }">
+                                <span v-if="row.status === 'revoked'" class="inline-flex items-center gap-1.5">
+                                    <Badge tone="neutral">{{ COPY.revoked }}</Badge>
+                                    <RelativeTime v-if="row.revoked_at_iso !== null" :datetime="row.revoked_at_iso" :focusable="false" class="text-muted-foreground" />
+                                </span>
+                                <span v-else class="inline-flex items-center gap-1.5">
+                                    <Badge v-if="expiryCell(row).badge === 'expired'" tone="danger">{{ COPY.expired }}</Badge>
+                                    <span :class="row.expires_at === null || expiryCell(row).badge === 'expired' ? 'text-muted-foreground' : greyed(row)">{{ expiryCell(row).text }}</span>
+                                </span>
+                            </template>
+                            <template #actions="{ row }">
+                                <Button v-if="row.status !== 'revoked'" variant="ghost" size="icon" :aria-label="COPY.revokeLabel(row.name)" @click="askRevoke(row)">
                                     <Trash2 class="size-4 text-destructive" />
                                 </Button>
-                            </td>
-                        </tr>
+                            </template>
+                        </DataTable>
                     </template>
-                </DataTable>
-            </div>
+                </div>
+            </SettingsCard>
+
+            <CreateApiKeyDialog v-model:open="createOpen" :max-ttl-days="maxTtlDays" :max-expires-on="maxExpiresOn" />
+            <RevokeApiKeyDialog v-model:open="revokeOpen" :target="revokeTarget" />
         </SettingsLayout>
     </AppLayout>
 </template>
