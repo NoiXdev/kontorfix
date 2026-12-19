@@ -51,6 +51,9 @@ export const TOKENS_COPY = {
     lead: 'Persönliche Tokens zum Laden und Veröffentlichen von Paketen, für alle Registries Ihrer Organisation oder für eine einzelne.',
     create: 'Token erstellen',
     search: 'Name suchen …',
+    searchLabel: 'Nach Name suchen',
+    filterLabel: 'Tokens filtern',
+    reset: 'Zurücksetzen',
     count: (n: number) => `${n} ${n === 1 ? 'Token' : 'Tokens'}`,
     countFiltered: (shown: number, total: number) => `${shown} von ${total}`,
     columns: { name: 'Name', scope: 'Geltungsbereich', right: 'Recht', expires: 'Gültig bis', lastUsed: 'Zuletzt genutzt' },
@@ -69,6 +72,7 @@ export const TOKENS_COPY = {
         title: 'Neuer Token erstellt',
         label: 'Token',
         hint: 'Dieser Token wird nur einmal angezeigt. Bewahren Sie ihn sicher auf.',
+        dismiss: 'Schließen',
     },
     dialog: {
         title: 'Token erstellen',

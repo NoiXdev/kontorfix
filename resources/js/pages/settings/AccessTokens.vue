@@ -1,67 +1,84 @@
 <script setup lang="ts">
-import HeadingSmall from '@/components/HeadingSmall.vue';
-import InputError from '@/components/InputError.vue';
-import DataTable from '@/components/kontorfix/DataTable.vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { SearchableSelect } from '@/components/ui/searchable-select';
-import { useTableState, type ColumnDef } from '@/composables/useTableState';
+import SecretReveal from '@/components/kontorfix/SecretReveal.vue';
+import { useHeldFlash } from '@/composables/useHeldFlash';
+import { FILTER_ALL, useTableState, type ColumnDef } from '@/composables/useTableState';
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
-import { type BreadcrumbItem, type SharedData } from '@/types';
-import { Head, router, useForm, usePage } from '@inertiajs/vue3';
-import { Copy, Plus, Trash2 } from 'lucide-vue-next';
-import { computed, ref, watch } from 'vue';
-
-interface TokenRow {
-    id: string;
-    name: string;
-    ability: 'read' | 'publish';
-    group: string | null;
-    last_used_at: string | null;
-    // Raw ISO timestamp, sort-only — `last_used_at` is a relative string ("vor 3 Tagen")
-    // that Date.parse cannot read.
-    last_used_at_iso: string | null;
-    expires_at: string | null;
-}
+import { settingsCrumbs } from '@/lib/settingsNav';
+import { abilityLabel } from '@/pages/portal/portalTokens';
+import { type SharedData } from '@/types';
+import { Head, usePage } from '@inertiajs/vue3';
+import {
+    Badge,
+    Button,
+    Callout,
+    DataTable,
+    EmptyState,
+    FilterBar,
+    RelativeTime,
+    ResultCount,
+    SearchField,
+    SelectField,
+    SettingsCard,
+    type DataTableColumn,
+    type TableSort,
+} from '@noix-dev/brix-vue';
+import { Plus, Trash2 } from 'lucide-vue-next';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import {
+    expiryCell,
+    tokenScopeLabel,
+    TOKENS_COPY as COPY,
+    type TokenGroup,
+    type TokenHome,
+    type TokenRow,
+} from './access';
+import CreateTokenDialog from './partials/CreateTokenDialog.vue';
+import RevokeTokenDialog from './partials/RevokeTokenDialog.vue';
 
 const props = defineProps<{
     tokens: TokenRow[];
-    groups: { id: string; name: string }[];
+    groups: TokenGroup[];
+    home: TokenHome | null;
+    tokenTtlDays: number;
 }>();
 
-const breadcrumbItems: BreadcrumbItem[] = [
-    {
-        title: 'Zugriffstokens',
-        href: '/settings/tokens',
-    },
+// --- The one-time reveal: held after the flash is gone, until „Schließen“ or the page is left. ---
+// The revoke visit keeps the page's state, so revoking another row leaves the held token in place.
+const page = usePage<SharedData>();
+const { held: plainTextToken, clear: clearToken } = useHeldFlash(() => page.props.flash?.plainTextToken ?? null);
+const reveal = ref<InstanceType<typeof SecretReveal> | null>(null);
+
+async function showReveal() {
+    await nextTick();
+    reveal.value?.show();
+}
+
+watch(plainTextToken, (value) => {
+    if (value !== null) {
+        void showReveal();
+    }
+});
+
+onMounted(() => {
+    if (plainTextToken.value !== null) {
+        void showReveal();
+    }
+});
+
+// --- The table ---
+const columns: ColumnDef<TokenRow>[] = [
+    { key: 'name', label: COPY.columns.name },
+    { key: 'scope', label: COPY.columns.scope, sortValue: (row) => tokenScopeLabel(row) },
+    { key: 'ability', label: COPY.columns.right },
+    { key: 'expires_at', label: COPY.columns.expires, sortAs: 'date' },
+    // `last_used_at` is a relative string; the ISO value sorts.
+    { key: 'last_used_at', label: COPY.columns.lastUsed, sortAs: 'date', sortValue: (row) => row.last_used_at_iso },
 ];
 
-const page = usePage<SharedData>();
-const plainTextToken = computed(() => page.props.flash?.plainTextToken ?? null);
-
-// Publish tokens are organization write credentials and are admin/maintainer-only on the
-// server (RegistryTokenPolicy::create). Do not offer the option to plain members.
-//
-// The explicit return type keeps `value` as the literal `'read' | 'publish'` union (what
-// `form.ability` is actually typed as) rather than the widened `string` a plain object
-// literal would infer — `SearchableSelect`'s `v-model` needs the two to line up exactly.
-const abilityOptions = computed((): { value: 'read' | 'publish'; label: string }[] =>
-    page.props.auth.can?.console
-        ? [
-              { value: 'read', label: 'Lesen' },
-              { value: 'publish', label: 'Veröffentlichen' },
-          ]
-        : [{ value: 'read', label: 'Lesen' }],
-);
-
-const columns: ColumnDef<TokenRow>[] = [
-    { key: 'name', label: 'Name' },
-    { key: 'group', label: 'Geltungsbereich' },
-    { key: 'ability', label: 'Recht' },
-    { key: 'last_used_at', label: 'Zuletzt genutzt', sortAs: 'date', sortValue: (row) => row.last_used_at_iso },
-    { key: 'actions', label: 'Aktion', sortable: false },
+const abilityOptions = [
+    { value: 'read', label: abilityLabel('read') },
+    { value: 'publish', label: abilityLabel('publish') },
 ];
 
 const table = useTableState<TokenRow>({
@@ -71,166 +88,149 @@ const table = useTableState<TokenRow>({
     defaultSort: { key: 'name', direction: 'asc' },
     filters: {
         ability: {
-            label: 'Recht',
-            options: abilityOptions.value,
+            label: COPY.filters.right,
+            options: abilityOptions,
             match: (row, value) => row.ability === value,
         },
     },
 });
 
-const tokenCalloutDismissed = ref(false);
-watch(plainTextToken, (value) => {
-    if (value) {
-        tokenCalloutDismissed.value = false;
+// Prose cells wrap instead of widening the table: brix cells default to `whitespace-nowrap`.
+const headColumns: DataTableColumn[] = columns.map((column) => ({
+    key: column.key,
+    label: column.label,
+    sortable: true,
+    ...(column.key === 'scope' ? { cellClass: 'whitespace-normal [overflow-wrap:break-word]' } : {}),
+}));
+
+const sort = computed<TableSort>(() => (table.sortKey.value === null ? null : { column: table.sortKey.value, direction: table.sortDirection.value }));
+
+function pressSort(next: TableSort) {
+    if (next !== null) {
+        table.toggleSort(next.column);
     }
+}
+
+// brix's select cannot hold an empty value, so "all" stands for the cleared filter.
+const abilityChoices = [{ value: FILTER_ALL, label: COPY.filters.all }, ...abilityOptions];
+const abilityFilter = computed({
+    get: () => table.filterValues.ability.value || FILTER_ALL,
+    set: (value: string) => table.setFilter('ability', value === FILTER_ALL ? '' : value),
 });
 
-const showTokenCallout = computed(() => !!plainTextToken.value && !tokenCalloutDismissed.value);
+const countLabel = computed(() =>
+    table.matchCount.value !== table.totalCount.value ? COPY.countFiltered(table.matchCount.value, table.totalCount.value) : COPY.count(table.totalCount.value),
+);
 
-const tokenCopied = ref(false);
+// --- Create and revoke ---
+const createOpen = ref(false);
+const revokeOpen = ref(false);
+const revokeTarget = ref<TokenRow | null>(null);
 
-async function copyToken() {
-    if (!plainTextToken.value) {
-        return;
-    }
-
-    try {
-        await navigator.clipboard.writeText(plainTextToken.value);
-        tokenCopied.value = true;
-        setTimeout(() => (tokenCopied.value = false), 2000);
-    } catch {
-        // Clipboard API not available (insecure context) — the token can be selected manually.
-        tokenCopied.value = false;
-    }
-}
-
-const form = useForm({
-    name: '',
-    group_id: '',
-    ability: 'read' as 'read' | 'publish',
-    expires_at: '',
-});
-
-function submit() {
-    form.transform((d) => ({ ...d, group_id: d.group_id || null, expires_at: d.expires_at || null })).post(route('tokens.store'), {
-        preserveScroll: true,
-        onSuccess: () => form.reset('name', 'expires_at'),
-    });
-}
-
-// Empty means open-ended; the earliest selectable expiry is tomorrow.
-const earliestExpiry = computed(() => new Date(Date.now() + 86400000).toISOString().slice(0, 10));
-
-function abilityLabel(ability: 'read' | 'publish') {
-    return ability === 'publish' ? 'Veröffentlichen' : 'Lesen';
-}
-
-function destroyToken(id: string) {
-    router.delete(route('tokens.destroy', id), {
-        preserveScroll: true,
-        onBefore: () => confirm('Token wirklich widerrufen?'),
-    });
+function askRevoke(row: TokenRow) {
+    revokeTarget.value = row;
+    revokeOpen.value = true;
 }
 </script>
 
 <template>
-    <AppLayout :breadcrumbs="breadcrumbItems">
-        <Head title="Zugriffstokens" />
+    <Head :title="COPY.title" />
 
-        <SettingsLayout>
-            <div class="space-y-6">
-                <HeadingSmall title="Zugriffstokens" description="Persönliche Tokens für Composer/npm — global oder auf eine Registry beschränkt." />
+    <AppLayout :breadcrumbs="settingsCrumbs('/settings/tokens')">
+        <SettingsLayout wide>
+            <SecretReveal
+                v-if="plainTextToken !== null"
+                :key="plainTextToken"
+                ref="reveal"
+                :title="COPY.reveal.title"
+                :value="plainTextToken"
+                :note="COPY.reveal.hint"
+                :copy-label="COPY.reveal.label"
+                :dismiss-label="COPY.reveal.dismiss"
+                @close="clearToken"
+            />
 
-                <div v-if="showTokenCallout" class="rounded-xl border border-copper/30 bg-copper/10 p-4">
-                    <div class="flex items-start justify-between gap-4">
-                        <div class="min-w-0 flex-1 space-y-2">
-                            <p class="font-medium text-copper-hi">Neuer Token erstellt</p>
-                            <p class="rounded-md border border-copper/20 bg-background/60 px-3 py-2 font-mono text-sm break-all select-all">
-                                {{ plainTextToken }}
-                            </p>
-                            <p class="text-sm text-muted-foreground">Dieser Token wird nur einmal angezeigt. Bewahren Sie ihn sicher auf.</p>
-                        </div>
-                        <div class="flex shrink-0 items-center gap-2">
-                            <Button variant="outline" size="sm" @click="copyToken">
-                                <Copy class="size-4" />
-                                {{ tokenCopied ? 'Kopiert!' : 'Kopieren' }}
-                            </Button>
-                            <Button variant="ghost" size="sm" @click="tokenCalloutDismissed = true">Schließen</Button>
-                        </div>
-                    </div>
+            <SettingsCard :title="COPY.card" :description="COPY.lead" class="relative">
+                <!-- brix's SettingsCard has no slot for an action beside the title, so the button sits in its corner. -->
+                <div v-if="home !== null && tokens.length > 0" class="absolute end-3.5 top-2.5">
+                    <Button size="sm" @click="createOpen = true">
+                        <Plus class="size-4" />
+                        {{ COPY.create }}
+                    </Button>
                 </div>
 
-                <form
-                    class="grid gap-4 rounded-xl border border-sidebar-border/70 p-4 sm:grid-cols-[1fr_1fr_auto_auto_auto] sm:items-end dark:border-sidebar-border"
-                    @submit.prevent="submit"
-                >
-                    <div class="grid gap-2">
-                        <Label for="token_name">Name</Label>
-                        <Input id="token_name" v-model="form.name" placeholder="ci-token" autocomplete="off" />
-                        <InputError :message="form.errors.name" />
-                    </div>
+                <div class="flex flex-col gap-3 px-[18px] pb-[18px]">
+                    <Callout v-if="home === null" tone="neutral" :title="COPY.noHome.title">{{ COPY.noHome.body }}</Callout>
 
-                    <div class="grid gap-2">
-                        <Label for="token_group">Geltungsbereich</Label>
-                        <SearchableSelect
-                            id="token_group"
-                            v-model="form.group_id"
-                            :options="[
-                                { value: '', label: 'Global (alle Registries)' },
-                                ...props.groups.map((g) => ({ value: g.id, label: g.name })),
-                            ]"
-                        />
-                        <InputError :message="form.errors.group_id" />
-                    </div>
+                    <EmptyState v-if="tokens.length === 0 && home !== null" size="block" :title="COPY.empty" :description="COPY.emptyHint">
+                        <template #actions>
+                            <Button @click="createOpen = true">
+                                <Plus class="size-4" />
+                                {{ COPY.create }}
+                            </Button>
+                        </template>
+                    </EmptyState>
 
-                    <div class="grid gap-2">
-                        <Label for="token_ability">Recht</Label>
-                        <SearchableSelect id="token_ability" v-model="form.ability" :options="abilityOptions" />
-                        <InputError :message="form.errors.ability" />
-                    </div>
+                    <template v-if="tokens.length > 0">
+                        <FilterBar :label="COPY.filterLabel">
+                            <template #search>
+                                <SearchField
+                                    :model-value="table.search.value"
+                                    :placeholder="COPY.search"
+                                    :aria-label="COPY.searchLabel"
+                                    @update:model-value="(value) => table.setSearch(value ?? '')"
+                                />
+                            </template>
+                            <SelectField v-model="abilityFilter" :options="abilityChoices" :aria-label="COPY.filters.right" class="w-44" />
+                            <template #actions>
+                                <Button v-if="table.hasActiveFilters.value" variant="ghost" size="sm" @click="table.reset()">{{ COPY.reset }}</Button>
+                            </template>
+                            <template #count>
+                                <ResultCount :shown="table.matchCount.value" :total="table.totalCount.value" :label="countLabel" />
+                            </template>
+                        </FilterBar>
 
-                    <div class="grid gap-2">
-                        <Label for="token_expires_at">Gültig bis</Label>
-                        <Input id="token_expires_at" v-model="form.expires_at" type="date" :min="earliestExpiry" />
-                        <InputError :message="form.errors.expires_at" />
-                    </div>
-
-                    <Button type="submit" :disabled="form.processing">
-                        <Plus class="size-4" />
-                        Token erstellen
-                    </Button>
-                </form>
-
-                <DataTable :columns="columns" :state="table" empty-message="Noch keine Tokens erstellt.">
-                    <template #filters>
-                        <SearchableSelect
-                            :model-value="table.filterValues.ability.value"
-                            :options="abilityOptions"
-                            placeholder="Recht"
-                            class="w-40"
-                            @update:model-value="(v) => table.setFilter('ability', String(v))"
-                        />
-                    </template>
-
-                    <template #default="{ rows }">
-                        <tr
-                            v-for="token in rows"
-                            :key="token.id"
-                            class="border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border"
+                        <DataTable
+                            :columns="headColumns"
+                            :rows="table.visibleRows.value"
+                            :row-key="(token: TokenRow) => token.id"
+                            :row-label="(token: TokenRow) => token.name"
+                            :sort="sort"
+                            sort-cycle="asc-desc"
+                            :column-menu="false"
+                            :empty-text="COPY.noMatch"
+                            :aria-label="COPY.card"
+                            @update:sort="pressSort"
                         >
-                            <td class="px-4 py-3 font-mono">{{ token.name }}</td>
-                            <td class="px-4 py-3">{{ token.group ?? 'Global' }}</td>
-                            <td class="px-4 py-3">{{ abilityLabel(token.ability) }}</td>
-                            <td class="px-4 py-3 text-muted-foreground">{{ token.last_used_at ?? 'nie' }}</td>
-                            <td class="px-4 py-3">
-                                <Button variant="ghost" size="icon" aria-label="Token widerrufen" @click="destroyToken(token.id)">
+                            <template #cell:name="{ row }">
+                                <span class="font-mono">{{ row.name }}</span>
+                            </template>
+                            <template #cell:scope="{ row }">{{ tokenScopeLabel(row) }}</template>
+                            <template #cell:ability="{ row }">
+                                <Badge :tone="row.ability === 'publish' ? 'info' : 'neutral'">{{ abilityLabel(row.ability) }}</Badge>
+                            </template>
+                            <template #cell:expires_at="{ row }">
+                                <span class="inline-flex items-center gap-1.5">
+                                    <Badge v-if="expiryCell(row).badge === 'expired'" tone="danger">{{ COPY.expired }}</Badge>
+                                    <span :class="row.expires_at === null || expiryCell(row).badge === 'expired' ? 'text-muted-foreground' : ''">{{ expiryCell(row).text }}</span>
+                                </span>
+                            </template>
+                            <template #cell:last_used_at="{ row }">
+                                <RelativeTime v-if="row.last_used_at_iso !== null" :datetime="row.last_used_at_iso" :focusable="false" class="text-muted-foreground" />
+                                <span v-else class="text-muted-foreground">{{ COPY.lastUsedNever }}</span>
+                            </template>
+                            <template #actions="{ row }">
+                                <Button variant="ghost" size="icon" :aria-label="COPY.revokeLabel(row.name)" @click="askRevoke(row)">
                                     <Trash2 class="size-4 text-destructive" />
                                 </Button>
-                            </td>
-                        </tr>
+                            </template>
+                        </DataTable>
                     </template>
-                </DataTable>
-            </div>
+                </div>
+            </SettingsCard>
+
+            <CreateTokenDialog v-if="home !== null" v-model:open="createOpen" :home="home" :groups="groups" :ttl-days="tokenTtlDays" />
+            <RevokeTokenDialog v-model:open="revokeOpen" :target="revokeTarget" />
         </SettingsLayout>
     </AppLayout>
 </template>
