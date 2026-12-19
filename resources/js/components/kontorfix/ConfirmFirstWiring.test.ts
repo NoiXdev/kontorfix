@@ -17,15 +17,26 @@ describe('ConfirmFirst (G9-6)', () => {
     });
 
     it('is told by every inline form whether it is dirty', () => {
-        expect(registrySetup).toMatch(/<ConfirmFirst[^>]*:dirty="form\.isDirty"/);
-        expect(portalRegistry).toMatch(/<ConfirmFirst[^>]*:dirty="tokenForm\.isDirty"/);
-        expect(registryTokens).toMatch(/<ConfirmFirst[^>]*:dirty="form\.isDirty"/);
+        // The expiry choice lives outside the form's fields, so a changed expiry counts too.
+        expect(registrySetup).toMatch(/<ConfirmFirst[^>]*:dirty="form\.isDirty \|\| expiry !== 'never'"/);
+        expect(portalRegistry).toMatch(/<ConfirmFirst[^>]*:dirty="tokenForm\.isDirty \|\| expiry !== 'never'"/);
+        expect(registryTokens).toMatch(/<ConfirmFirst[^>]*:dirty="form\.isDirty \|\| expiry !== 'never'"/);
     });
 });
 
 describe('RegistrySetup open-create flag (G9-9)', () => {
     it('reads the flag from the URL', () => {
         expect(registrySetup).toContain('useUrlParam(CREATE_FLAG)');
+    });
+
+    it('opens the form from the in-box toggle through openCreate, so a stale toggle keeps the flag', () => {
+        expect(registrySetup).toMatch(/<Button[^>]*:aria-expanded="showCreate"[^>]*@click="toggleCreate"/);
+        const start = registrySetup.indexOf('function toggleCreate(');
+        expect(start).toBeGreaterThan(-1);
+        const body = registrySetup.slice(start, registrySetup.indexOf('\n}', start));
+        expect(body).toContain('showCreate.value = false');
+        expect(body).toContain('openCreate()');
+        expect(body).not.toContain('showCreate.value = true');
     });
 
     it('sends a stale opener through the confirmation with the flag set', () => {

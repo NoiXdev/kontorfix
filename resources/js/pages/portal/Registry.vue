@@ -477,7 +477,7 @@ const breadcrumbs: BreadcrumbItem[] = [
                              MEMBERSHIP of the addressed organization, which an operator account looking at a
                              customer's portal does not have. `may_mint_tokens` is that question, answered
                              once on the server. -->
-                        <ConfirmFirst v-if="mayMint" :dirty="tokenForm.isDirty">
+                        <ConfirmFirst v-if="mayMint" :dirty="tokenForm.isDirty || expiry !== 'never'">
                             <form class="flex flex-wrap items-end gap-3" @submit.prevent="submitToken">
                                 <FormField v-slot="{ attrs }" id="token_name" label="Name" :error="tokenForm.errors.name" class="w-52">
                                     <Input v-bind="attrs" v-model="tokenForm.name" placeholder="ci-token" autocomplete="off" />

@@ -206,6 +206,19 @@ async function openCreate() {
 
 defineExpose({ openCreate });
 
+/**
+ * The in-box „Token erstellen“ button. Closing stays a plain toggle; opening goes through
+ * openCreate(), so a stale session returns from the confirmation with the form open.
+ */
+function toggleCreate() {
+    if (showCreate.value) {
+        showCreate.value = false;
+        return;
+    }
+
+    void openCreate();
+}
+
 // The flag is read once and always leaves the URL (`replaceState`), so Back and a reload come back
 // closed. It opens the form only for a viewer who may mint, and only while fresh: never through
 // openCreate(), whose stale branch would send a still-stale return straight back to confirm.
@@ -419,7 +432,7 @@ function onChooserChange(value: unknown) {
                         </SelectContent>
                     </Select>
                 </FormField>
-                <Button v-if="mayMint" variant="outline" type="button" :aria-expanded="showCreate" @click="showCreate = !showCreate">
+                <Button v-if="mayMint" variant="outline" type="button" :aria-expanded="showCreate" @click="toggleCreate">
                     <Plus class="size-4" data-icon="inline-start" />
                     Token erstellen
                 </Button>
@@ -435,7 +448,7 @@ function onChooserChange(value: unknown) {
                 {{ tokenScopeNote }}
             </p>
 
-            <ConfirmFirst v-if="mayMint && showCreate" :dirty="form.isDirty">
+            <ConfirmFirst v-if="mayMint && showCreate" :dirty="form.isDirty || expiry !== 'never'">
                 <form
                     ref="createForm"
                     class="mt-4 flex flex-wrap items-end gap-3 border-t border-dashed border-border pt-4"

@@ -193,7 +193,7 @@ function confirmRevoke() {
             </template>
         </DataTable>
 
-        <ConfirmFirst :dirty="form.isDirty">
+        <ConfirmFirst :dirty="form.isDirty || expiry !== 'never'">
             <form class="flex flex-wrap items-end gap-3" @submit.prevent="mint">
                 <FormField v-slot="{ attrs }" id="token_name" :label="copy.name" :error="form.errors.name" class="w-52">
                     <Input v-bind="attrs" v-model="form.name" :placeholder="copy.namePlaceholder" autocomplete="off" class="font-mono" />
