@@ -232,6 +232,22 @@ it('seals the wizard test-mail endpoint once a user exists', function () {
         ->assertRedirect(route('home'));
 });
 
+it('saves a new smtp server with an empty password without carrying the stored one over', function () {
+    // The final save writes secrets through and never falls back, so the secret-target
+    // guard of the admin forms does not apply here (D8b covers fallbacks only).
+    MailSetting::current()->update([
+        'mailer' => 'smtp', 'smtp_host' => 'smtp.acme.test', 'smtp_port' => 587,
+        'smtp_password' => 'stored-secret',
+    ]);
+
+    $this->post('/setup', setupPayload([
+        'mailer' => 'smtp', 'smtp_host' => 'smtp2.acme.test', 'smtp_port' => 25, 'smtp_password' => '',
+    ]))->assertSessionHasNoErrors()->assertRedirect(route('dashboard'));
+
+    $s = MailSetting::sole();
+    expect($s->smtp_host)->toBe('smtp2.acme.test')->and($s->smtp_password)->toBeNull();
+});
+
 it('accepts an empty smtp encryption as "no encryption"', function () {
     // The dropdown submits '' for that choice; it must not trip the `in:` rule.
     $this->post('/setup', setupPayload([

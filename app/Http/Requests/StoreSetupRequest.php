@@ -27,6 +27,19 @@ class StoreSetupRequest extends FormRequest
     }
 
     /**
+     * Opts out of the trait's secret-target guard. The wizard's final save writes the
+     * submitted secrets as they are and never falls back to a stored one, so there is no
+     * stored secret it could send to a new server. The wizard's probe (TestMailRequest)
+     * does fall back, and keeps the guard.
+     *
+     * @return array<int, callable>
+     */
+    public function after(): array
+    {
+        return [];
+    }
+
+    /**
      * @return array<string, array<int, mixed>>
      */
     public function rules(): array
