@@ -18,17 +18,26 @@ class AccessTokenController extends Controller
     {
         $user = $request->user();
 
+        // A fresh token is flashed to this page once; keep it out of the browser's
+        // readable history.
+        Inertia::encryptHistory();
+
+        // Loaded once so administers() does not query per group.
+        $user->loadMissing('organizations');
+
         return Inertia::render('settings/AccessTokens', [
             'tokens' => RegistryToken::query()
                 ->notRevoked()
                 ->where('user_id', $user->id)
-                ->with('group:id,name')
+                ->with(['group:id,name', 'organization:id,name'])
                 ->latest()->get()
                 ->map(fn (RegistryToken $t) => [
                     'id' => $t->id,
                     'name' => $t->name,
                     'ability' => $t->ability->value,
                     'group' => $t->group?->name,
+                    'organization' => $t->organization?->name,
+                    'status' => $t->status()->value,
                     'last_used_at' => $t->last_used_at?->diffForHumans(),
                     // Raw ISO timestamp for sorting only — `last_used_at` above is a relative
                     // string ("vor 3 Tagen") that Date.parse cannot read, so the display value
@@ -36,8 +45,23 @@ class AccessTokenController extends Controller
                     'last_used_at_iso' => $t->last_used_at?->toIso8601String(),
                     'expires_at' => $t->expires_at?->toDateString(),
                 ]),
-            'groups' => Group::whereIn('organization_id', $user->accessibleOrganizationIds())
-                ->orderBy('name')->get(['id', 'name']),
+            'groups' => Group::query()
+                ->with('organization:id,name')
+                ->whereIn('organization_id', $user->accessibleOrganizationIds())
+                ->get()
+                ->sortBy(fn (Group $g) => [$g->organization->name, $g->name])
+                ->values()
+                ->map(fn (Group $g) => [
+                    'id' => $g->id,
+                    'name' => $g->name,
+                    'organization' => $g->organization->name,
+                    'may_publish' => $user->administers($g->organization_id),
+                ]),
+            'home' => $user->organization_id === null ? null : [
+                'name' => $user->organization->name,
+                'may_publish' => $user->administers($user->organization_id),
+            ],
+            'tokenTtlDays' => (int) config('kontorfix.registry_token_ttl_days', 0),
         ]);
     }
 
@@ -73,7 +97,12 @@ class AccessTokenController extends Controller
     public function destroy(Request $request, RegistryToken $token): RedirectResponse
     {
         abort_unless($token->user_id === $request->user()->id, 403);
-        $token->delete();
+
+        // Revoked, not deleted, like the console and API keys: the row records that the
+        // credential existed. The index lists only notRevoked() tokens.
+        if ($token->revoked_at === null) {
+            $token->forceFill(['revoked_at' => now()])->save();
+        }
 
         return back()->with('success', 'Token widerrufen.');
     }

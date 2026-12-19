@@ -202,7 +202,7 @@ class RegistryController extends Controller
                     ? $this->snippets->installCommand($group, $p->type, $p->name, $dockerTags[$p->id] ?? null)
                     : null,
             ]),
-            'tokens' => $group->tokens()->where('user_id', $request->user()->id)->latest()->get()->map(fn (RegistryToken $t) => [
+            'tokens' => $group->tokens()->notRevoked()->where('user_id', $request->user()->id)->latest()->get()->map(fn (RegistryToken $t) => [
                 'id' => $t->id,
                 'name' => $t->name,
                 'ability' => $t->ability->value,

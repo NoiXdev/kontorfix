@@ -58,11 +58,15 @@ it('forbids deleting a token owned by someone else', function () {
     expect(RegistryToken::find($token->id))->not->toBeNull();
 });
 
-it('deletes an own token', function () {
+it('revokes an own token and keeps the row', function () {
     $org = Organization::factory()->create();
     $me = User::factory()->create(['organization_id' => $org->id]);
     [$token] = RegistryToken::issue($org, 'meins', null, owner: $me);
 
     $this->actingAs($me)->delete("/settings/tokens/{$token->id}")->assertRedirect();
-    expect(RegistryToken::find($token->id))->toBeNull();
+
+    expect(RegistryToken::find($token->id)->revoked_at)->not->toBeNull();
+
+    $this->actingAs($me)->get('/settings/tokens')
+        ->assertInertia(fn ($page) => $page->has('tokens', 0));
 });

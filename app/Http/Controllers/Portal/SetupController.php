@@ -52,6 +52,7 @@ class SetupController extends Controller
             // invisible here as their group-bound one is on the registry page.
             'tokens' => $organization->registryTokens()
                 ->whereNull('group_id')
+                ->notRevoked()
                 ->where('user_id', $request->user()->id)
                 ->latest()
                 ->get()
