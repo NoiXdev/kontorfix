@@ -68,6 +68,11 @@ class HandleInertiaRequests extends Middleware
                     'console' => $user instanceof User && $user->canAdministerConsole(),
                     'super' => $user instanceof User && $user->isSuperAdmin(),
                 ],
+                // Seconds until `password.confirm` asks again; 0 when logged out or never
+                // confirmed. Lets a page confirm before opening a gated form.
+                'confirmSecondsLeft' => $user instanceof User && $request->hasSession()
+                    ? max(0, (int) $request->session()->get('auth.password_confirmed_at', 0) + (int) config('auth.password_timeout') - time())
+                    : 0,
             ],
             // The sidebar organization scope switch. Null when not applicable (logged out
             // or a single-org admin with nothing to switch between).
@@ -78,7 +83,10 @@ class HandleInertiaRequests extends Middleware
             // header is a shared prop, so its absence is what keeps it off the console.
             'portal' => fn () => $this->portal($request, $user),
             'flash' => [
-                'success' => fn () => $request->session()->get('success'),
+                // A notice parked by RequirePasswordHoldingSuccess is shown once, and not on
+                // the confirmation screen itself, which would use it up unseen.
+                'success' => fn () => $request->session()->get('success')
+                    ?? ($request->routeIs('password.confirm*') ? null : $request->session()->pull(RequirePasswordHoldingSuccess::HELD_KEY)),
                 'plainTextToken' => fn () => $request->session()->get('plainTextToken'),
                 'plainApiKey' => fn () => $request->session()->get('plainApiKey'),
                 'apiKeyIssued' => fn () => $request->session()->get('apiKeyIssued'),

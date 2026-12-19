@@ -9,6 +9,7 @@ use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\PinUrlRoot;
 use App\Http\Middleware\RejectRobotWebSession;
+use App\Http\Middleware\RequirePasswordHoldingSuccess;
 use App\Http\Middleware\RequireSetup;
 use App\Http\Middleware\ResolveOciContext;
 use App\Http\Middleware\ResolvePortalContext;
@@ -154,6 +155,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'operator' => EnsureOperator::class,
             'super' => EnsureSuperAdmin::class,
             'api.auth' => AuthenticateApiKey::class,
+            // Laravel's own alias, swapped for a subclass that keeps a success notice alive
+            // across the hop to the confirmation screen.
+            'password.confirm' => RequirePasswordHoldingSuccess::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

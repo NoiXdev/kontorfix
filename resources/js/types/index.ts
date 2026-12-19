@@ -6,6 +6,8 @@ export interface Auth {
         console: boolean;
         super: boolean;
     };
+    /** Seconds until the password confirmation lapses; 0 when never confirmed. */
+    confirmSecondsLeft: number;
 }
 
 export interface OrgScopeOption {

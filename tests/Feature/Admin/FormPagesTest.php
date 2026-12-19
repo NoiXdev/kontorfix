@@ -250,6 +250,7 @@ it('renders the token create page for a permitted operator', function () {
     Group::factory()->for($admin->organization)->create();
 
     $this->actingAs($admin)
+        ->withSession(['auth.password_confirmed_at' => time()])
         ->get(route('admin.tokens.create'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page

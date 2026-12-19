@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Auth\PasswordAttemptLimiter;
+use App\Support\ConfirmReturn;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
@@ -38,6 +39,14 @@ class ConfirmablePasswordController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+
+        // Only a safe same-origin path may become the destination; anything else is ignored
+        // and whatever was intended before stays as it was.
+        $return = $request->query('return');
+
+        if (ConfirmReturn::isSafe($return)) {
+            $request->session()->put('url.intended', url($return));
+        }
 
         return Inertia::render('auth/ConfirmPassword', [
             // `passkey.confirm` is ungated and already satisfies this gate server-side.

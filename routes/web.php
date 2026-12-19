@@ -139,7 +139,11 @@ Route::middleware(['auth', 'operator'])->prefix('admin')->name('admin.')->group(
         ->middleware('throttle:10,1,admin-groups-scan-preview')->name('groups.scan-preview');
     Route::get('package-search', Admin\PackageSearchController::class)->name('package-search');
     Route::get('search', Admin\GlobalSearchController::class)->name('search');
-    Route::resource('tokens', Admin\TokenController::class)->only(['index', 'create', 'destroy']);
+    Route::resource('tokens', Admin\TokenController::class)->only(['index', 'destroy']);
+    // The create page is gated too, so the form never loses typed input to a confirmation
+    // that only comes up on submit.
+    Route::get('tokens/create', [Admin\TokenController::class, 'create'])
+        ->middleware('password.confirm')->name('tokens.create');
     // Minting is gated like `settings/tokens`: the same RegistryToken::issue() hands out a
     // long-lived bearer credential that outlives the session, so a stolen session alone
     // must not produce one. Listing and revoking stay ungated — revocation must never be
