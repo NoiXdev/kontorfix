@@ -116,3 +116,20 @@ export function existingTokenChoice(id: string): string {
 export function copyStepLabel(title: string): string {
     return `${title} kopieren`;
 }
+
+/**
+ * The query key that brings RegistrySetup back with its create form open after the password
+ * confirmation (G9-9), as robots' `?key=` does for its dialog. The component strips it once read.
+ */
+export const CREATE_FLAG = 'create';
+
+/**
+ * The return path for a stale opener: the current page with `create=1` set. The page's other
+ * query keys stay in order (`?tab=tokens` comes back as that tab) and an existing flag is
+ * overwritten in place. Always a same-origin path, so `ConfirmReturn` judges it as any other.
+ */
+export function withCreateFlag(pathname: string, search: string): string {
+    const params = new URLSearchParams(search);
+    params.set(CREATE_FLAG, '1');
+    return `${pathname}?${params.toString()}`;
+}

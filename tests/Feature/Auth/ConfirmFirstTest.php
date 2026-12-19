@@ -82,6 +82,17 @@ it('refuses a foreign return', function (string $return) {
     'too long' => fn () => '/'.str_repeat('a', 3000),
 ]);
 
+it('keeps the open-create flag through the confirmation', function () {
+    // G9-9: RegistrySetup sends a stale opener here with `create=1` on the return, beside the
+    // page's own query keys. The flag is an ordinary query key; ConfirmReturn is not loosened.
+    $this->actingAs($this->user)
+        ->get(route('password.confirm', ['return' => '/admin/groups/5?tab=tokens&create=1']))
+        ->assertOk();
+
+    expect(session('url.intended'))->toBe(url('/admin/groups/5?tab=tokens&create=1'));
+    expect(ConfirmReturn::isSafe('/c/acme/setup?create=1'))->toBeTrue();
+});
+
 it('keeps an existing intended url when the return is refused', function () {
     $this->actingAs($this->user)
         ->withSession(['url.intended' => url('/settings/tokens')])

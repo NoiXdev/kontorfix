@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     copyStepLabel,
+    CREATE_FLAG,
     existingTokenChoice,
     noEcosystemMessage,
     offersMinting,
@@ -10,6 +11,7 @@ import {
     tokenChoice,
     tokenFromChoice,
     tokenReuseHint,
+    withCreateFlag,
 } from './registrySetup';
 
 describe('offersMinting', () => {
@@ -149,5 +151,24 @@ describe('token chooser values', () => {
 describe('copyStepLabel', () => {
     it('names the step it copies', () => {
         expect(copyStepLabel('npm einrichten')).toBe('npm einrichten kopieren');
+    });
+});
+
+describe('withCreateFlag', () => {
+    it('names the flag the component reads', () => {
+        expect(CREATE_FLAG).toBe('create');
+    });
+
+    it('adds the flag to a page without a query', () => {
+        expect(withCreateFlag('/c/acme/setup', '')).toBe('/c/acme/setup?create=1');
+    });
+
+    it('keeps the page\'s other query keys, so the tab comes back too', () => {
+        // Review Focus 3: the console's tokens tab returns as itself, not as the default tab.
+        expect(withCreateFlag('/admin/groups/5', '?tab=tokens')).toBe('/admin/groups/5?tab=tokens&create=1');
+    });
+
+    it('overwrites an existing flag in place', () => {
+        expect(withCreateFlag('/x', '?create=0&a=b')).toBe('/x?create=1&a=b');
     });
 });

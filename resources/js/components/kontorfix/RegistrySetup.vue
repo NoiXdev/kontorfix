@@ -2,6 +2,7 @@
 import ConfirmFirst from '@/components/kontorfix/ConfirmFirst.vue';
 import { useConfirmFreshness } from '@/composables/useConfirmFreshness';
 import { scrubFlash } from '@/composables/useHeldFlash';
+import { useUrlParam } from '@/composables/useUrlParam';
 import { abilityChoices, fixedAbilityNote, TOKEN_EXPIRY_CHOICES, withExpiry, type TokenExpiryChoice } from '@/pages/portal/portalTokens';
 import { type SharedData } from '@/types';
 import { useForm, usePage } from '@inertiajs/vue3';
@@ -20,11 +21,12 @@ import {
     SelectValue,
 } from '@noix-dev/brix-vue';
 import { Plus } from 'lucide-vue-next';
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { type ParameterValue, type RouteList } from 'ziggy-js';
 import { dockerDomainNote, dockerOrgSetupSnippet, dockerSetupSnippet, dockerStepTitle, type OrgDockerGroup, type SetupAudience } from './dockerSetup';
 import {
     copyStepLabel,
+    CREATE_FLAG,
     existingTokenChoice,
     noEcosystemMessage,
     offersMinting,
@@ -33,6 +35,7 @@ import {
     tokenChoice,
     tokenFromChoice,
     tokenReuseHint,
+    withCreateFlag,
 } from './registrySetup';
 
 interface Snippets {
@@ -169,10 +172,20 @@ const plainTextToken = computed(() => page.props.flash?.plainTextToken ?? null);
 const showCreate = ref((props.personalTokens?.length ?? 0) === 0);
 const createForm = ref<HTMLFormElement | null>(null);
 const { isFresh, confirmFirst } = useConfirmFreshness();
+// G9-9: set on the return path of a stale opener, so the page comes back with the form open.
+const createFlag = useUrlParam(CREATE_FLAG);
+
+/** Opens the create form, scrolls it into view and puts the focus in its Name field. */
+async function revealCreate() {
+    showCreate.value = true;
+    await nextTick();
+    createForm.value?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    document.getElementById('setup_token_name')?.focus({ preventScroll: true });
+}
 
 /**
- * V19: opens the create form from outside this box (the org tokens table's own button), scrolls it
- * into view and puts the focus in its Name field. A no-op for a viewer who may not mint.
+ * V19: opens the create form from outside this box (the org tokens table's own button). A no-op
+ * for a viewer who may not mint.
  */
 async function openCreate() {
     // The computed, not the prop: an omitted `mayMint` means yes (`offersMinting`).
@@ -181,19 +194,31 @@ async function openCreate() {
     }
 
     // Stale (asked of the clock, not a timer that may have slept): the form is not offered, so go
-    // and confirm; the page comes back to this tab.
+    // and confirm. The return carries the open-create flag, and the page comes back to this tab
+    // with the form open (the mount handler below).
     if (!isFresh()) {
-        confirmFirst();
+        confirmFirst(withCreateFlag(window.location.pathname, window.location.search));
         return;
     }
 
-    showCreate.value = true;
-    await nextTick();
-    createForm.value?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    document.getElementById('setup_token_name')?.focus({ preventScroll: true });
+    await revealCreate();
 }
 
 defineExpose({ openCreate });
+
+// The flag is read once and always leaves the URL (`replaceState`), so Back and a reload come back
+// closed. It opens the form only for a viewer who may mint, and only while fresh: never through
+// openCreate(), whose stale branch would send a still-stale return straight back to confirm.
+onMounted(() => {
+    if (createFlag.value === null) {
+        return;
+    }
+
+    createFlag.value = null;
+    if (mayMint.value && isFresh()) {
+        void revealCreate();
+    }
+});
 
 // V16: kept beside the form rather than in it, so „Nie“ posts exactly the payload it always
 // did and only a chosen expiry adds `expires_at`.
@@ -410,7 +435,7 @@ function onChooserChange(value: unknown) {
                 {{ tokenScopeNote }}
             </p>
 
-            <ConfirmFirst v-if="mayMint && showCreate">
+            <ConfirmFirst v-if="mayMint && showCreate" :dirty="form.isDirty">
                 <form
                     ref="createForm"
                     class="mt-4 flex flex-wrap items-end gap-3 border-t border-dashed border-border pt-4"

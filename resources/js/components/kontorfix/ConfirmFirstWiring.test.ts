@@ -1,0 +1,51 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const confirmFirst = readFileSync('resources/js/components/kontorfix/ConfirmFirst.vue', 'utf8');
+const registrySetup = readFileSync('resources/js/components/kontorfix/RegistrySetup.vue', 'utf8');
+const portalRegistry = readFileSync('resources/js/pages/portal/Registry.vue', 'utf8');
+const registryTokens = readFileSync('resources/js/pages/admin/groups/partials/RegistryTokens.vue', 'utf8');
+
+describe('ConfirmFirst (G9-6)', () => {
+    it('decides slot and button through confirmFirstView', () => {
+        expect(confirmFirst).toContain('confirmFirstView(fresh, props.dirty)');
+    });
+
+    it('still guards the submit of a kept form', () => {
+        expect(confirmFirst).toContain('@submit.capture="guardSubmit"');
+    });
+
+    it('is told by every inline form whether it is dirty', () => {
+        expect(registrySetup).toMatch(/<ConfirmFirst[^>]*:dirty="form\.isDirty"/);
+        expect(portalRegistry).toMatch(/<ConfirmFirst[^>]*:dirty="tokenForm\.isDirty"/);
+        expect(registryTokens).toMatch(/<ConfirmFirst[^>]*:dirty="form\.isDirty"/);
+    });
+});
+
+describe('RegistrySetup open-create flag (G9-9)', () => {
+    it('reads the flag from the URL', () => {
+        expect(registrySetup).toContain('useUrlParam(CREATE_FLAG)');
+    });
+
+    it('sends a stale opener through the confirmation with the flag set', () => {
+        expect(registrySetup).toContain('confirmFirst(withCreateFlag(');
+    });
+
+    it('strips the flag on mount, then opens only for a viewer who may mint, while fresh', () => {
+        // Review Focus 3: a flag on a page where the viewer may not mint opens nothing.
+        const start = registrySetup.indexOf('onMounted(');
+        expect(start).toBeGreaterThan(-1);
+        const handler = registrySetup.slice(start, registrySetup.indexOf('\n});', start));
+
+        const strip = handler.indexOf('createFlag.value = null');
+        const gate = handler.indexOf('mayMint.value && isFresh()');
+        const open = handler.indexOf('revealCreate()');
+        expect(strip).toBeGreaterThan(-1);
+        expect(gate).toBeGreaterThan(strip);
+        expect(open).toBeGreaterThan(gate);
+        // Never the whole opener: its stale branch would send a still-stale return straight back
+        // to the confirmation.
+        expect(handler).not.toContain('openCreate(');
+    });
+});
