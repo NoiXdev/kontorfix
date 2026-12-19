@@ -153,3 +153,6 @@ export function passkeyMeta(p: PasskeyRow): { prefix: string | null; word: 'zule
         ? { prefix: p.authenticator, word: 'zuletzt', iso: p.last_used_at_iso }
         : { prefix: p.authenticator, word: 'hinzugefügt', iso: p.created_at_iso };
 }
+
+/** A passkey row with its meta line worked out once. */
+export type PasskeyView = PasskeyRow & { meta: ReturnType<typeof passkeyMeta> };

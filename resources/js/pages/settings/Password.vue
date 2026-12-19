@@ -7,11 +7,9 @@ import { Button, Callout, Input, SettingsCard, SettingsRow } from '@noix-dev/bri
 import { nextTick } from 'vue';
 import { PASSWORD_COPY as COPY, passwordErrorPlan } from './account';
 
-defineProps<{
-    mustVerifyEmail?: boolean;
-    status?: string;
-    className?: string;
-}>();
+// The server still sends `mustVerifyEmail` and `status`; the page draws neither. No declarations, and
+// no fallthrough onto the two roots of its template.
+defineOptions({ inheritAttrs: false });
 
 const form = useForm({
     current_password: '',
@@ -23,8 +21,8 @@ function submit() {
     form.put(route('password.update'), {
         preserveScroll: true,
         onSuccess: () => form.reset(),
-        onError: () => {
-            const plan = passwordErrorPlan(form.errors);
+        onError: (errors) => {
+            const plan = passwordErrorPlan(errors);
             if (plan.reset.length > 0) {
                 form.reset(...plan.reset);
             }

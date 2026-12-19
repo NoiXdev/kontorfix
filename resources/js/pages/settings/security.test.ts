@@ -16,6 +16,13 @@ describe('twoFactorState', () => {
         expect(twoFactorState({ enabled: true, confirmed: true, setup: null })).toBe('active');
     });
 
+    it('is off again after a cancel (start, setup, confirm, active, cancel, off)', () => {
+        expect(twoFactorState({ enabled: false, confirmed: false, setup: null })).toBe('off');
+        expect(twoFactorState({ enabled: true, confirmed: false, setup })).toBe('setup');
+        expect(twoFactorState({ enabled: true, confirmed: true, setup: null })).toBe('active');
+        expect(twoFactorState({ enabled: false, confirmed: false, setup: null })).toBe('off');
+    });
+
     it('is off when enabled and unconfirmed but no setup is sent', () => {
         expect(twoFactorState({ enabled: true, confirmed: false, setup: null })).toBe('off');
     });
@@ -73,6 +80,12 @@ describe('passkeyErrorMessage', () => {
 describe('passkeyMeta', () => {
     it('prefers the last use', () => {
         expect(passkeyMeta(passkey)).toEqual({ prefix: 'Touch ID', word: 'zuletzt', iso: '2026-12-16T10:00:00+00:00' });
+    });
+
+    it('returns the iso string of the last use, ready for a datetime attribute', () => {
+        const { iso } = passkeyMeta(passkey);
+        expect(typeof iso).toBe('string');
+        expect(iso?.length).toBeGreaterThan(0);
     });
 
     it('falls back to the creation time', () => {

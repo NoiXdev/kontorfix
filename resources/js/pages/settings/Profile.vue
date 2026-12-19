@@ -7,7 +7,7 @@ import { type SharedData, type User } from '@/types';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { Badge, Button, Callout, Input, SaveBar, SettingsCard, SettingsRow } from '@noix-dev/brix-vue';
 import { computed, ref } from 'vue';
-import { DELETE_COPY, deleteRow, emailChanged, PROFILE_COPY as COPY, proofPayload } from './account';
+import { DELETE_COPY, deleteRow, emailChanged, PROFILE_COPY as COPY, PROFILE_EMAIL_NOTE_ID, proofPayload } from './account';
 import PasswordProofDialog from './partials/PasswordProofDialog.vue';
 
 const props = defineProps<{
@@ -116,8 +116,15 @@ function destroy() {
                     <SettingsRow :label="COPY.email" :hint="COPY.emailHint" :error="form.errors.email">
                         <template #default="{ attrs }">
                             <div class="flex min-w-0 flex-1 flex-col gap-1.5">
-                                <Input v-bind="attrs" v-model="form.email" type="email" required autocomplete="username" />
-                                <p class="text-xs text-muted-foreground">{{ COPY.emailNote }}</p>
+                                <Input
+                                    v-bind="attrs"
+                                    v-model="form.email"
+                                    type="email"
+                                    required
+                                    autocomplete="username"
+                                    :aria-describedby="[attrs['aria-describedby'], PROFILE_EMAIL_NOTE_ID].filter(Boolean).join(' ')"
+                                />
+                                <p :id="PROFILE_EMAIL_NOTE_ID" class="text-xs text-muted-foreground">{{ COPY.emailNote }}</p>
                             </div>
                         </template>
                     </SettingsRow>

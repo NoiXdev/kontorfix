@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Button, Callout, Dialog, FormField, Input } from '@noix-dev/brix-vue';
 import { nextTick, useId, watch } from 'vue';
-import { PROOF_COPY } from '../account';
+import { PROOF_COPY, shouldRefocus } from '../account';
 
 /**
  * Asks for the password before something that cannot be undone (account delete, 2FA disable, setup
@@ -40,10 +40,14 @@ function focusField() {
     void nextTick(() => document.getElementById(fieldId)?.focus());
 }
 
+// Keyed on the request ending as well as on the message, so the same refusal twice refocuses twice.
 watch(
-    () => [props.error, props.refusal],
-    () => {
-        if (props.open && (props.error || props.refusal)) {
+    () => [props.busy, props.error, props.refusal] as const,
+    ([busy, error, refusal], [wasBusy, wasError, wasRefusal]) => {
+        if (shouldRefocus({ busy: wasBusy }, { busy, open: props.open, error, refusal })) {
+            focusField();
+        } else if (props.open && (error !== wasError || refusal !== wasRefusal) && (error || refusal)) {
+            // Today's trigger: a changed message outside a request still refocuses.
             focusField();
         }
     },

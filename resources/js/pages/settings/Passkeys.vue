@@ -5,11 +5,14 @@ import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { passkeysSupported, registerPasskey } from '@/lib/passkeys';
 import { settingsCrumbs } from '@/lib/settingsNav';
 import { Head, router } from '@inertiajs/vue3';
-import { Button, Callout, ConfirmDialog, EmptyState, Input, RelativeTime, SettingsCard, SettingsList, SettingsListItem, SettingsRow } from '@noix-dev/brix-vue';
-import { ref } from 'vue';
-import { PASSKEY_COPY as COPY, passkeyErrorMessage, passkeyMeta, passkeyNameError, type PasskeyRow } from './security';
+import { Button, Callout, ConfirmDialog, EmptyState, Input, RelativeTime, SettingsBlock, SettingsCard, SettingsList, SettingsListItem, SettingsRow } from '@noix-dev/brix-vue';
+import { computed, ref } from 'vue';
+import { PASSKEY_COPY as COPY, passkeyErrorMessage, passkeyMeta, passkeyNameError, type PasskeyRow, type PasskeyView } from './security';
 
-defineProps<{ passkeys: PasskeyRow[] }>();
+const props = defineProps<{ passkeys: PasskeyRow[] }>();
+
+// The meta line is worked out once per row; the template reads `p.meta`.
+const rows = computed<PasskeyView[]>(() => props.passkeys.map((p) => ({ ...p, meta: passkeyMeta(p) })));
 
 const name = ref('');
 const registering = ref(false);
@@ -102,20 +105,20 @@ function setOpen(open: boolean) {
                         </div>
                     </template>
                 </SettingsRow>
-                <div v-else class="px-[18px] py-3">
+                <SettingsBlock v-else>
                     <Callout tone="warning">{{ COPY.unsupported }}</Callout>
-                </div>
+                </SettingsBlock>
 
-                <div v-if="added" class="px-[18px] py-3">
+                <SettingsBlock v-if="added">
                     <Callout tone="success" role="status">{{ added }}</Callout>
-                </div>
+                </SettingsBlock>
 
-                <SettingsList v-if="passkeys.length > 0" :aria-label="COPY.card">
-                    <SettingsListItem v-for="p in passkeys" :key="p.id" :title="p.name">
+                <SettingsList v-if="rows.length > 0" :aria-label="COPY.card">
+                    <SettingsListItem v-for="p in rows" :key="p.id" :title="p.name">
                         <template #meta>
-                            <template v-if="passkeyMeta(p).prefix">{{ passkeyMeta(p).prefix }} · </template>
-                            {{ passkeyMeta(p).word }}
-                            <RelativeTime v-if="passkeyMeta(p).iso" :datetime="passkeyMeta(p).iso as string" />
+                            <template v-if="p.meta.prefix">{{ p.meta.prefix }} · </template>
+                            {{ p.meta.word }}
+                            <RelativeTime v-if="p.meta.iso" :datetime="p.meta.iso" />
                         </template>
                         <template #actions>
                             <Button type="button" variant="secondary" size="sm" @click="openRemove(p)">{{ COPY.remove }}</Button>

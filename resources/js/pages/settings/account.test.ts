@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DELETE_COPY, deleteRow, emailChanged, passwordErrorPlan, proofPayload } from './account';
+import { DELETE_COPY, deleteRow, emailChanged, PASSWORD_COPY, passwordErrorPlan, PROFILE_EMAIL_NOTE_ID, proofPayload, shouldRefocus } from './account';
 
 describe('emailChanged', () => {
     it('ignores case and surrounding spaces, like ConfirmPasswordOnEmailChange', () => {
@@ -54,5 +54,61 @@ describe('deleteRow', () => {
 
     it('keeps the row open for everyone else', () => {
         expect(deleteRow(false)).toEqual({ disabled: false, hint: DELETE_COPY.rowHint });
+    });
+});
+
+describe('shouldRefocus', () => {
+    it('is true when a request finished and the open dialog shows an error', () => {
+        expect(shouldRefocus({ busy: true }, { busy: false, open: true, error: 'Falsch' })).toBe(true);
+    });
+
+    it('is true for the same error on a second finish (the repeat)', () => {
+        expect(shouldRefocus({ busy: true }, { busy: false, open: true, error: 'Falsch' })).toBe(true);
+        expect(shouldRefocus({ busy: true }, { busy: false, open: true, error: 'Falsch' })).toBe(true);
+    });
+
+    it('is true for a refusal without an error', () => {
+        expect(shouldRefocus({ busy: true }, { busy: false, open: true, refusal: 'Nicht gelöscht' })).toBe(true);
+    });
+
+    it('is false while the dialog is closed', () => {
+        expect(shouldRefocus({ busy: true }, { busy: false, open: false, error: 'Falsch' })).toBe(false);
+    });
+
+    it('is false without an error and without a refusal', () => {
+        expect(shouldRefocus({ busy: true }, { busy: false, open: true })).toBe(false);
+        expect(shouldRefocus({ busy: true }, { busy: false, open: true, error: '', refusal: null })).toBe(false);
+    });
+
+    it('is false when no request was running', () => {
+        expect(shouldRefocus({ busy: false }, { busy: false, open: true, error: 'Falsch' })).toBe(false);
+    });
+
+    it('is false while a request still runs', () => {
+        expect(shouldRefocus({ busy: true }, { busy: true, open: true, error: 'Falsch' })).toBe(false);
+    });
+});
+
+describe('PROFILE_EMAIL_NOTE_ID', () => {
+    it('is the id the email note carries', () => {
+        expect(PROFILE_EMAIL_NOTE_ID).toBe('profile-email-note');
+    });
+});
+
+describe('PASSWORD_COPY', () => {
+    it('keeps its keys', () => {
+        expect(Object.keys(PASSWORD_COPY)).toMatchInlineSnapshot(`
+          [
+            "title",
+            "card",
+            "lead",
+            "current",
+            "next",
+            "nextHint",
+            "confirm",
+            "sessions",
+            "save",
+          ]
+        `);
     });
 });

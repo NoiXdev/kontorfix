@@ -15,6 +15,7 @@ import {
     PageHeader,
     SaveBar,
     SegmentedChoice,
+    SettingsBlock,
     SettingsCard,
     SettingsRow,
     Switch,
@@ -205,7 +206,7 @@ watch(
             </form>
 
             <SettingsCard :title="COPY.test" :description="COPY.testLead">
-                <div class="flex min-w-0 flex-col gap-3 px-[18px] pt-1.5 pb-3.5">
+                <SettingsBlock class="flex min-w-0 flex-col gap-3">
                     <div class="flex justify-end">
                         <Button type="button" variant="outline" :loading="running" :disabled="running" @click="runTest">
                             {{ running ? COPY.running : COPY.run }}
@@ -221,7 +222,7 @@ watch(
                         <template v-if="outcome.message">{{ outcome.message }}</template>
                         <template v-else-if="outcome.tone === 'success' && form.isDirty">{{ PROBE_UNSAVED }}</template>
                     </Callout>
-                </div>
+                </SettingsBlock>
             </SettingsCard>
 
             <ConfirmDialog

@@ -17,6 +17,21 @@ export function proofPayload(password: string): { password: string } {
     return { password };
 }
 
+/**
+ * Whether the dialog puts the focus back in the password field: a request just finished while the
+ * dialog is open and shows an error or a refusal. Keyed on the request ending, not on the message
+ * changing, so the same wrong password twice refocuses twice.
+ */
+export function shouldRefocus(
+    was: { busy: boolean },
+    now: { busy: boolean; open: boolean; error?: string; refusal?: string | null },
+): boolean {
+    return was.busy && !now.busy && now.open && Boolean(now.error || now.refusal);
+}
+
+/** The id of the note under the email field; the input's `aria-describedby` names it. */
+export const PROFILE_EMAIL_NOTE_ID = 'profile-email-note';
+
 /** The words of `PasswordProofDialog`, shared by every dialog that asks for the password. */
 export const PROOF_COPY = {
     label: 'Passwort',

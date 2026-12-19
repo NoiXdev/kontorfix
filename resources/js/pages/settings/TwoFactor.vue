@@ -4,7 +4,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { settingsCrumbs } from '@/lib/settingsNav';
 import { Head, useForm, usePage } from '@inertiajs/vue3';
-import { Badge, Button, Callout, CopyButton, CopyField, FormField, PinField, SettingsBlock, SettingsCard, SettingsRow } from '@noix-dev/brix-vue';
+import { Badge, Button, Callout, CopyButton, CopyField, FormField, PinField, SettingsBlock, SettingsCard } from '@noix-dev/brix-vue';
 import { QrCode } from '@noix-dev/brix-vue/qr-code';
 import { computed, nextTick, ref, useTemplateRef } from 'vue';
 import { proofPayload } from './account';
@@ -21,7 +21,8 @@ const state = computed(() => twoFactorState(props));
 const badgeTone = { off: 'neutral', setup: 'warning', active: 'success' } as const;
 
 // `errors.two_factor` is a key the form's own fields do not name.
-const pageErrors = computed(() => usePage().props.errors as Record<string, string | undefined>);
+const page = usePage();
+const pageErrors = computed(() => page.props.errors as Record<string, string | undefined>);
 
 const enableForm = useForm({});
 
@@ -100,31 +101,41 @@ function disable(which: 'disable' | 'cancel') {
                     <SettingsBlock>
                         <Callout tone="info">{{ COPY.scan }}</Callout>
                     </SettingsBlock>
-                    <SettingsRow :label="COPY.qr.label" :hint="COPY.qr.hint">
+                    <SettingsBlock class="flex flex-col gap-3">
+                        <div>
+                            <p class="text-[13.5px] font-medium">{{ COPY.qr.label }}</p>
+                            <p class="mt-0.5 text-xs text-muted-foreground">{{ COPY.qr.hint }}</p>
+                        </div>
                         <LabelScope :labels="{ qrCodeFailed: COPY.qr.failed }">
                             <QrCode :value="setup.otpauthUrl" :label="COPY.qr.aria" :size="200" />
                         </LabelScope>
-                    </SettingsRow>
-                    <SettingsRow :label="COPY.secret.label" :hint="COPY.secret.hint">
-                        <!-- W1: the data-slot overrides below target brix's internal copy-field-box/copy-field-value slots; request a CopyField wrap prop in group 9. -->
+                    </SettingsBlock>
+                    <SettingsBlock class="flex flex-col gap-3">
+                        <div>
+                            <p class="text-[13.5px] font-medium">{{ COPY.secret.label }}</p>
+                            <p class="mt-0.5 text-xs text-muted-foreground">{{ COPY.secret.hint }}</p>
+                        </div>
+                        <!-- W1: the data-slot overrides below target brix's internal copy-field-box/copy-field-value slots; drop them when CopyField `wrap` is released. -->
                         <CopyField
                             :value="setup.secret"
                             :display="groupSecret(setup.secret)"
                             :label="COPY.secret.label"
-                            class="min-w-0 flex-1 [&_[data-slot=copy-field-box]]:h-auto [&_[data-slot=copy-field-box]]:min-h-9 [&_[data-slot=copy-field-box]]:py-1 [&_[data-slot=copy-field-value]]:break-words [&_[data-slot=copy-field-value]]:overflow-visible [&_[data-slot=copy-field-value]]:whitespace-normal"
+                            class="min-w-0 max-w-[420px] [&_[data-slot=copy-field-box]]:h-auto [&_[data-slot=copy-field-box]]:min-h-9 [&_[data-slot=copy-field-box]]:py-1 [&_[data-slot=copy-field-value]]:break-words [&_[data-slot=copy-field-value]]:overflow-visible [&_[data-slot=copy-field-value]]:whitespace-normal"
                         />
-                    </SettingsRow>
-                    <SettingsRow :label="COPY.codes.label" :hint="COPY.codes.hint">
-                        <div class="flex min-w-0 flex-1 flex-col gap-3">
-                            <ul class="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-6 gap-y-1 rounded-lg bg-muted p-3 font-mono text-sm">
-                                <li v-for="recoveryCode in setup.recoveryCodes" :key="recoveryCode" class="whitespace-nowrap">{{ recoveryCode }}</li>
-                            </ul>
-                            <div class="flex flex-wrap gap-2">
-                                <CopyButton :value="recoveryCodesText(setup.recoveryCodes)" :label="COPY.codes.copyAll" labelled />
-                                <Button type="button" variant="outline" size="sm" @click="saveCodes(setup.recoveryCodes)">{{ COPY.codes.save }}</Button>
-                            </div>
+                    </SettingsBlock>
+                    <SettingsBlock class="flex flex-col gap-3">
+                        <div>
+                            <p class="text-[13.5px] font-medium">{{ COPY.codes.label }}</p>
+                            <p class="mt-0.5 text-xs text-muted-foreground">{{ COPY.codes.hint }}</p>
                         </div>
-                    </SettingsRow>
+                        <ul class="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-6 gap-y-1 rounded-lg bg-muted p-3 font-mono text-sm">
+                            <li v-for="recoveryCode in setup.recoveryCodes" :key="recoveryCode" class="whitespace-nowrap">{{ recoveryCode }}</li>
+                        </ul>
+                        <div class="flex flex-wrap gap-2">
+                            <CopyButton :value="recoveryCodesText(setup.recoveryCodes)" :label="COPY.codes.copyAll" labelled />
+                            <Button type="button" variant="outline" size="sm" @click="saveCodes(setup.recoveryCodes)">{{ COPY.codes.save }}</Button>
+                        </div>
+                    </SettingsBlock>
                     <form id="two-factor-confirm" @submit.prevent="confirm">
                         <SettingsBlock>
                             <FormField v-slot="{ attrs }" :label="COPY.code.label" :hint="COPY.code.hint" :error="confirmForm.errors.code">
@@ -150,10 +161,10 @@ function disable(which: 'disable' | 'cancel') {
                     </SettingsBlock>
                 </template>
                 <template v-if="state === 'setup'" #footer>
-                    <div class="flex items-center justify-between gap-3 border-t border-border px-[18px] py-3">
+                    <SettingsBlock class="flex items-center justify-between gap-3 border-t first:border-t">
                         <Button type="button" variant="ghost" @click="openDialog('cancel')">{{ COPY.cancelDialog.open }}</Button>
                         <Button type="submit" form="two-factor-confirm" :loading="confirmForm.processing">{{ COPY.confirm }}</Button>
-                    </div>
+                    </SettingsBlock>
                 </template>
             </SettingsCard>
 
