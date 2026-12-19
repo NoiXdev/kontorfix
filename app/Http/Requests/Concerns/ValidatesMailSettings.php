@@ -3,7 +3,9 @@
 namespace App\Http\Requests\Concerns;
 
 use App\Models\MailSetting;
+use App\Support\SecretTarget;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 /**
  * Shared mail-backend rules. The same fields are submitted by the admin settings form,
@@ -42,6 +44,32 @@ trait ValidatesMailSettings
                 'nullable',
                 'string',
             ],
+        ];
+    }
+
+    /**
+     * A blank secret field falls back to the stored secret, so it may do so only for the
+     * target the secret was stored for (D8, D8b). Reads the raw input rather than
+     * validated(): SecretTarget looks only at the fields of the submitted mailer.
+     *
+     * @return array<int, callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                // `log` needs no secret; returning first keeps the wizard from creating
+                // a settings row just to validate.
+                if (! in_array($this->input('mailer'), ['smtp', 'postal'], true)) {
+                    return;
+                }
+
+                $refusal = SecretTarget::mailSecretRefusal(MailSetting::current(), $this->all());
+
+                if ($refusal !== null) {
+                    $validator->errors()->add($refusal[0], $refusal[1]);
+                }
+            },
         ];
     }
 

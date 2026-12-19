@@ -42,14 +42,16 @@ it('keeps the stored secret when the field is submitted empty', function () {
         'smtp_password' => 'first-secret',
     ])->assertRedirect();
 
-    // Re-saving without touching the password field must not wipe it.
+    // Re-saving without touching the password field must not wipe it. The server stays the
+    // same: a blank password for a new server is refused (see SecretTargetTest).
     $this->actingAs($admin)->put('/admin/mail', [
-        'mailer' => 'smtp', 'smtp_host' => 'smtp2.acme.test', 'smtp_port' => 2525,
-        'smtp_password' => '',
+        'mailer' => 'smtp', 'smtp_host' => 'smtp.acme.test', 'smtp_port' => 587,
+        'from_name' => 'Acme', 'smtp_password' => '',
     ])->assertRedirect();
 
     $s = MailSetting::current();
-    expect($s->smtp_host)->toBe('smtp2.acme.test');
+    expect($s->smtp_host)->toBe('smtp.acme.test');
+    expect($s->from_name)->toBe('Acme');
     expect($s->smtp_password)->toBe('first-secret');
 });
 

@@ -137,7 +137,9 @@ class MailManager
     /**
      * Builds an unsaved setting from validated input so a configuration can be probed
      * before it is persisted. Blank secret fields fall back to the stored values, which
-     * is what lets the admin form re-test without retyping the password.
+     * is what lets the admin form re-test without retyping the password. The request's
+     * after() hook (SecretTarget) has already refused a blank secret for a changed server,
+     * so a stored secret only ever reaches the target it was stored for.
      *
      * @param  array<string,mixed>  $data
      */

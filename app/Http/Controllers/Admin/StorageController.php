@@ -49,7 +49,9 @@ class StorageController extends Controller
     public function test(UpdateStorageSettingRequest $request, StorageManager $manager): JsonResponse
     {
         // Test the SUBMITTED (not yet saved) config, not the old one —
-        // an empty secret means "keep the existing one".
+        // an empty secret means "keep the existing one". The request has already refused
+        // an empty secret for a changed endpoint or region (SecretTarget), so the stored
+        // secret only reaches the target it was stored for.
         $current = StorageSetting::current();
         $setting = new StorageSetting;
         $setting->fill($request->safe()->except('secret'));

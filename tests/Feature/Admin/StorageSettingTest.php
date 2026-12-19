@@ -23,7 +23,11 @@ it('forbids maintainers', function () {
 });
 
 it('updates to s3 and keeps the existing secret when left blank', function () {
-    StorageSetting::current()->update(['driver' => 's3', 'secret' => 'keep-me']);
+    // Same endpoint and region, so only the bucket changes: a blank secret for a new
+    // target is refused (see SecretTargetTest).
+    StorageSetting::current()->update([
+        'driver' => 's3', 'secret' => 'keep-me', 'endpoint' => 'https://minio.test', 'region' => 'eu',
+    ]);
 
     $this->actingAs($this->admin)->put('/admin/storage', [
         'driver' => 's3', 'key' => 'AKIA', 'region' => 'eu', 'bucket' => 'kontorfix',
