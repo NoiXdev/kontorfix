@@ -1,11 +1,3 @@
-## [Unreleased]
-
-
-### Bug Fixes
-
-* **tokens:** Tokens and API keys: a date-only expiry now lasts until the end of that day (server time zone) and must be tomorrow or later; the API returns such values as `…T23:59:59+00:00`.
-* **mail:** „TLS“ now requires STARTTLS and fails if the server does not offer it. „Keine“ is renamed „Automatisch (STARTTLS, wenn angeboten)“; its behaviour is unchanged.
-
 ## [0.15.1](https://github.com/NoiXdev/kontorfix/compare/v0.15.0...v) (2026-10-21)
 
 
