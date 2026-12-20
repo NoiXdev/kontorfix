@@ -43,6 +43,7 @@ createInertiaApp({
             .mount(el);
     },
     progress: {
+        // Read once at boot: the bar does not follow a later light/dark switch.
         color: progressColour(),
     },
 });

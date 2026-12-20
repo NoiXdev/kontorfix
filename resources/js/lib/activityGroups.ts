@@ -3,8 +3,7 @@
  * day an entry belongs to. brix's timeline draws the day headings from `at`.
  *
  * Extracted from the component so the boundary cases can be tested: there is no frontend
- * runner for components, and the in-app browser cannot load this application, so logic left
- * inside a `.vue` file is logic nothing verifies.
+ * runner for components, so logic left inside a `.vue` file is logic nothing verifies.
  */
 
 /** The presented row, as the controller sends it. */
