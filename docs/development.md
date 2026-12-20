@@ -589,6 +589,8 @@ production deployment:
   encryption, because Inertia's client would otherwise never render the page. Behind TLS
   termination, `TRUSTED_PROXIES` must be right, or the app sees plain HTTP and drops the
   encryption. Plain `localhost` development stays supported.
+  `INERTIA_ENCRYPT_HISTORY=true` turns history encryption on for every page and bypasses that
+  guard, so plain HTTP hangs every page again. Leave it unset.
 - **`SECURITY_HSTS=true`** — once TLS is terminated at the proxy.
 - **`SESSION_SECURE_COOKIE=true`** — session cookie over HTTPS only.
 - **`SECURITY_CSP=report`** — roll out the Content-Security-Policy in report-only mode first,

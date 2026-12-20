@@ -131,6 +131,10 @@ return [
     | being accessible after logout. Can also be enabled per-request
     | or via the `inertia.encrypt` middleware.
     |
+    | Leave this off: the app encrypts per request, only over a secure context
+    | (see `App\Support\HistoryEncryption`). Turning it on here bypasses that
+    | guard and hangs every page over plain HTTP.
+    |
     */
 
     'history' => [

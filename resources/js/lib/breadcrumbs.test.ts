@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { toBreadcrumbs } from './breadcrumbs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { appBase, toBreadcrumbs } from './breadcrumbs';
 
 describe('toBreadcrumbs', () => {
     it('maps title and href, and leaves the current page without a link', () => {
@@ -47,5 +47,28 @@ describe('toBreadcrumbs', () => {
             { label: 'Look-alike', to: 'https://kontorfix.test.evil.org/x' },
             { label: 'Here' },
         ]);
+    });
+});
+
+describe('appBase', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('cuts the origin off an absolute href given that origin', () => {
+        expect(toBreadcrumbs([{ title: 'A', href: 'http://kontorfix.test/admin/x' }, { title: 'B', href: '' }], 'http://kontorfix.test')[0]?.to).toBe(
+            '/admin/x',
+        );
+    });
+
+    it('reads the origin from Ziggy.url, the way ziggy-js does', () => {
+        vi.stubGlobal('Ziggy', { url: 'http://kontorfix.test/' });
+        vi.stubGlobal('window', undefined);
+
+        expect(appBase()).toBe('http://kontorfix.test');
+    });
+
+    it('is empty without Ziggy and without a window', () => {
+        vi.stubGlobal('window', undefined);
+
+        expect(appBase()).toBe('');
     });
 });

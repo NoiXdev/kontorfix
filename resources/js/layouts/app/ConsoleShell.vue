@@ -4,7 +4,7 @@ import ConsoleSearch from '@/components/kontorfix/ConsoleSearch.vue';
 import PortalBar from '@/components/kontorfix/PortalBar.vue';
 import ScopeSwitcher from '@/components/kontorfix/ScopeSwitcher.vue';
 import ShellToasts from '@/components/kontorfix/ShellToasts.vue';
-import { toBreadcrumbs } from '@/lib/breadcrumbs';
+import { appBase, toBreadcrumbs } from '@/lib/breadcrumbs';
 import { consoleFooterNav, consoleNav } from '@/lib/consoleNav';
 import { searchShortcutKeys } from '@/lib/consoleSearch';
 import { navCurrent } from '@/lib/navPath';
@@ -47,7 +47,7 @@ const footerLinks = computed(() =>
     ),
 );
 
-const crumbs = computed(() => toBreadcrumbs(props.breadcrumbs, typeof window === 'undefined' ? '' : window.location.origin));
+const crumbs = computed(() => toBreadcrumbs(props.breadcrumbs, appBase()));
 const stamp = computed(() => (page.props.appVersion ? `Kontorfix v${page.props.appVersion}` : undefined));
 
 // The rail is remembered across visits; below `lg` the column is a drawer instead.

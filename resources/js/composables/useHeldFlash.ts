@@ -47,6 +47,10 @@ function nextFinish(): Promise<void> {
  * with the URL added, and every key in one history write.
  */
 export async function scrubFlash(keys: FlashKey[]): Promise<void> {
+    if (typeof window === 'undefined') {
+        return;
+    }
+
     await nextTick();
     if (visitsInFlight > 0) {
         await nextFinish();

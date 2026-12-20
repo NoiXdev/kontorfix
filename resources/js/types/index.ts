@@ -90,8 +90,8 @@ export interface NavItem {
     href: string;
     icon?: LucideIcon;
     isActive?: boolean;
-    // A nested sub-menu (rendered via SidebarMenuSub) — e.g. "System" holding "E-Mail" and
-    // "Storage". Only ever one level deep.
+    // A nested sub-menu (brix `NavNode` children) — e.g. "System" holding "E-Mail" and
+    // "Speicher". Only ever one level deep.
     children?: NavItem[];
 }
 

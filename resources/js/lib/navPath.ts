@@ -3,9 +3,8 @@ import type { NavNode } from '@noix-dev/brix-vue';
 /**
  * Path helpers for deciding which sidebar section holds the page you are on.
  *
- * Extracted from the component so the boundary cases can be tested: there is no frontend
- * runner for components, and the in-app browser cannot load this application, so logic left
- * inside a `.vue` file is logic nothing verifies.
+ * Extracted from the component so the boundary cases can be tested: the frontend tests run in
+ * node without a DOM, so logic left inside a `.vue` file is logic nothing verifies.
  */
 
 /**

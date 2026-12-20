@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick, ref } from 'vue';
-import { useHeldFlash } from './useHeldFlash';
+import { scrubFlash, useHeldFlash } from './useHeldFlash';
 
 type ReplaceOptions = {
     url: string;
@@ -194,5 +194,15 @@ describe('useHeldFlash', () => {
             expect(a.held.value).toBe('tok');
             expect(b.held.value).toBe('tok');
         });
+    });
+});
+
+describe('scrubFlash without a window', () => {
+    it('returns at once and writes no history entry', async () => {
+        vi.stubGlobal('window', undefined);
+        replace.mockClear();
+
+        await expect(scrubFlash(['plainTextToken'])).resolves.toBeUndefined();
+        expect(replace).not.toHaveBeenCalled();
     });
 });

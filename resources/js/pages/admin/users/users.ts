@@ -144,7 +144,6 @@ export function assignableOrgs<T extends { id: string }>(orgs: T[], homeOrgId: s
     return orgs.filter((org) => !taken.has(org.id));
 }
 
-/** What „Anlegen“ posts: an invited user has no password. */
 /**
  * The create form's access radio: switching to „Einladen“ empties a typed password, so it cannot
  * travel unseen once the field is gone. Returns the mode the radio now holds.
@@ -157,6 +156,7 @@ export function accessModeChange(next: string, form: { password?: string }): 'in
     return next === 'invite' ? 'invite' : 'password';
 }
 
+/** What „Anlegen“ posts: an invited user has no password. */
 export function createPayload<T extends { password?: string }>(data: T, accessMode: 'invite' | 'password'): T | Omit<T, 'password'> {
     if (accessMode === 'invite') {
         const rest = { ...data };
