@@ -41,6 +41,14 @@ describe('TwoFactor.vue', () => {
         expect(twoFactor).toContain('max-w-[420px]');
     });
 
+    it('wraps the setup key through CopyField', () => {
+        const tag = twoFactor.match(/<CopyField[\s\S]*?\/>/)?.[0] ?? '';
+        expect(tag).toMatch(/\swrap\s/);
+        expect(tag).toContain(':value="setup.secret"');
+        expect(tag).toContain(':display="groupSecret(setup.secret)"');
+        expect(twoFactor).not.toContain('data-slot=copy-field');
+    });
+
     it('posts the confirm form to two-factor.confirm', () => {
         expect(twoFactor).toContain("route('two-factor.confirm')");
     });

@@ -115,12 +115,12 @@ function disable(which: 'disable' | 'cancel') {
                             <p class="text-[13.5px] font-medium">{{ COPY.secret.label }}</p>
                             <p class="mt-0.5 text-xs text-muted-foreground">{{ COPY.secret.hint }}</p>
                         </div>
-                        <!-- W1: the data-slot overrides below target brix's internal copy-field-box/copy-field-value slots; drop them when CopyField `wrap` is released. -->
                         <CopyField
                             :value="setup.secret"
                             :display="groupSecret(setup.secret)"
                             :label="COPY.secret.label"
-                            class="min-w-0 max-w-[420px] [&_[data-slot=copy-field-box]]:h-auto [&_[data-slot=copy-field-box]]:min-h-9 [&_[data-slot=copy-field-box]]:py-1 [&_[data-slot=copy-field-value]]:break-words [&_[data-slot=copy-field-value]]:overflow-visible [&_[data-slot=copy-field-value]]:whitespace-normal"
+                            wrap
+                            class="min-w-0 max-w-[420px]"
                         />
                     </SettingsBlock>
                     <SettingsBlock class="flex flex-col gap-3">
