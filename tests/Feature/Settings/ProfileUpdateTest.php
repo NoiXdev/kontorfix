@@ -166,6 +166,20 @@ class ProfileUpdateTest extends TestCase
         $this->actingAs($user)->get('/dashboard')->assertRedirect("/c/{$user->organization->slug}");
     }
 
+    public function test_it_flashes_success_beside_the_status_on_a_changed_address(): void
+    {
+        Notification::fake();
+        config(['mail.default' => 'smtp']);
+
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->withSession(['auth.password_confirmed_at' => time()])
+            ->patch('/settings/profile', ['name' => $user->name, 'email' => 'moved@example.com'])
+            ->assertSessionHas('status', 'verification-link-sent')
+            ->assertSessionHas('success', 'Profil gespeichert.');
+    }
+
     public function test_a_failing_mailer_rolls_the_email_change_back_instead_of_locking_the_user_out(): void
     {
         config(['mail.default' => 'smtp']);
@@ -181,7 +195,8 @@ class ProfileUpdateTest extends TestCase
             ->withSession(['auth.password_confirmed_at' => time()])
             ->from('/settings/profile')
             ->patch('/settings/profile', ['name' => $user->name, 'email' => 'moved@example.com'])
-            ->assertSessionHasErrors('email');
+            ->assertSessionHasErrors('email')
+            ->assertSessionMissing('success');
 
         $user->refresh();
 

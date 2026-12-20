@@ -2,36 +2,33 @@
 
 use App\Models\User;
 
-const LAST_SUPER_ADMIN_MESSAGE = 'Der letzte Super-Admin kann nicht gelöscht werden.';
-
-function guardSuperAdmin(): User
-{
-    return User::factory()->create(['is_super_admin' => true]);
-}
+beforeEach(function () {
+    $this->message = 'Der letzte Super-Admin kann nicht gelöscht werden.';
+});
 
 it('refuses to delete the only super-admin', function () {
-    $user = guardSuperAdmin();
+    $user = User::factory()->create(['is_super_admin' => true]);
 
     $this->actingAs($user)->delete('/settings/profile', ['password' => 'password'])
-        ->assertSessionHasErrors(['user' => LAST_SUPER_ADMIN_MESSAGE]);
+        ->assertSessionHasErrors(['user' => $this->message]);
 
     expect(User::find($user->id))->not->toBeNull();
     $this->assertAuthenticated();
 });
 
 it('counts a global robot as no super-admin', function () {
-    $user = guardSuperAdmin();
+    $user = User::factory()->create(['is_super_admin' => true]);
     User::factory()->robot()->create(['role' => 'member', 'is_super_admin' => true]);
 
     $this->actingAs($user)->delete('/settings/profile', ['password' => 'password'])
-        ->assertSessionHasErrors(['user' => LAST_SUPER_ADMIN_MESSAGE]);
+        ->assertSessionHasErrors(['user' => $this->message]);
 
     expect(User::find($user->id))->not->toBeNull();
 });
 
 it('lets one of two super-admins delete themselves', function () {
-    $user = guardSuperAdmin();
-    guardSuperAdmin();
+    $user = User::factory()->create(['is_super_admin' => true]);
+    User::factory()->create(['is_super_admin' => true]);
 
     $this->actingAs($user)->delete('/settings/profile', ['password' => 'password'])
         ->assertSessionHasNoErrors()
@@ -41,7 +38,7 @@ it('lets one of two super-admins delete themselves', function () {
 });
 
 it('checks the password first', function () {
-    $user = guardSuperAdmin();
+    $user = User::factory()->create(['is_super_admin' => true]);
 
     $this->actingAs($user)->delete('/settings/profile', ['password' => 'wrong-password'])
         ->assertSessionHasErrors('password')
@@ -49,7 +46,7 @@ it('checks the password first', function () {
 });
 
 it('tells the profile page that the user is the last super-admin', function () {
-    $user = guardSuperAdmin();
+    $user = User::factory()->create(['is_super_admin' => true]);
 
     $this->actingAs($user)->get('/settings/profile')
         ->assertInertia(fn ($page) => $page->where('isLastSuperAdmin', true));
@@ -60,19 +57,19 @@ it('does not for a plain user or one of two super-admins', function () {
     $this->actingAs($plain)->get('/settings/profile')
         ->assertInertia(fn ($page) => $page->where('isLastSuperAdmin', false));
 
-    $user = guardSuperAdmin();
-    guardSuperAdmin();
+    $user = User::factory()->create(['is_super_admin' => true]);
+    User::factory()->create(['is_super_admin' => true]);
     $this->actingAs($user)->get('/settings/profile')
         ->assertInertia(fn ($page) => $page->where('isLastSuperAdmin', false));
 });
 
 it('counts a robot super-admin out of the prop too', function () {
-    $user = guardSuperAdmin();
+    $user = User::factory()->create(['is_super_admin' => true]);
     User::factory()->robot()->create(['role' => 'member', 'is_super_admin' => true]);
 
     $this->actingAs($user)->get('/settings/profile')
         ->assertInertia(fn ($page) => $page->where('isLastSuperAdmin', true));
 
     $this->actingAs($user)->delete('/settings/profile', ['password' => 'password'])
-        ->assertSessionHasErrors(['user' => LAST_SUPER_ADMIN_MESSAGE]);
+        ->assertSessionHasErrors(['user' => $this->message]);
 });

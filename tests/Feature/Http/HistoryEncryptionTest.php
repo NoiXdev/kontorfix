@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\UserRole;
 use App\Models\Group;
 use App\Models\Organization;
 use App\Models\User;
@@ -36,19 +37,22 @@ it('does not encrypt history over plain http on another host', function (string 
 
 it('encrypts history on every page that flashes a secret', function (string $page) {
     $operator = Organization::factory()->create(['is_operator' => true]);
-    $admin = User::factory()->create(['organization_id' => $operator->id, 'role' => 'admin']);
+    $admin = User::factory()->create(['organization_id' => $operator->id, 'role' => UserRole::Admin]);
     $org = Organization::factory()->create(['slug' => 'acme']);
     $group = Group::factory()->for($org)->create();
-    $member = User::factory()->for($org)->create(['role' => 'member']);
+    $member = User::factory()->for($org)->create(['role' => UserRole::Member]);
 
-    [$user, $url] = match ($page) {
+    // No fallback: a page missing from here fails with an undefined key instead of testing a default.
+    $targets = [
         'admin tokens' => [$admin, '/admin/tokens'],
         'admin robots' => [$admin, '/admin/robots'],
         'admin webhooks' => [$admin, '/admin/webhooks'],
         'admin group' => [$admin, "/admin/groups/{$group->id}"],
         'portal registry' => [$member, "/c/acme/registries/{$group->id}"],
-        default => [$member, '/c/acme/setup'],
-    };
+        'portal setup' => [$member, '/c/acme/setup'],
+    ];
+
+    [$user, $url] = $targets[$page];
 
     $response = $this->actingAs($user)->get('https://kontorfix.test'.$url)->assertOk();
 

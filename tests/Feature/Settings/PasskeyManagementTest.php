@@ -28,6 +28,17 @@ it('shows the settings page with the users own passkeys', function () {
             ->where('passkeys.0.last_used_at_iso', null));
 });
 
+it('sends the last use as an iso time', function () {
+    $user = User::factory()->create();
+    makePasskey($user, 'MacBook')->forceFill(['last_used_at' => now()->subHour()])->save();
+
+    $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()])
+        ->get('/settings/passkeys')
+        ->assertInertia(fn ($p) => $p
+            ->where('passkeys.0.last_used_at_iso', fn ($v) => is_string($v)
+                && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}([+-]\d{2}:\d{2}|Z)$/', $v) === 1));
+});
+
 it('requires password confirmation to view the passkey settings', function () {
     $user = User::factory()->create();
 

@@ -8,10 +8,14 @@ beforeEach(function () {
     $this->withSession(['auth.password_confirmed_at' => time()]);
     // Every case starts with an unconfirmed setup.
     $this->actingAs($this->user)->post('/settings/two-factor/enable');
+    expect($this->user->fresh()->hasEnabledTwoFactor())->toBeTrue()
+        ->and($this->user->fresh()->hasConfirmedTwoFactor())->toBeFalse();
 });
 
 it('cancels with the password', function () {
-    $this->actingAs($this->user)->delete('/settings/two-factor', ['password' => 'password'])
+    // A stale confirmation proves the typed password carries the request, not the session.
+    $this->withSession(['auth.password_confirmed_at' => time() - 301])
+        ->actingAs($this->user)->delete('/settings/two-factor', ['password' => 'password'])
         ->assertRedirect()->assertSessionHasNoErrors()
         ->assertSessionHas('success', 'Einrichtung abgebrochen.');
 

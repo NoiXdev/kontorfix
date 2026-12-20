@@ -18,7 +18,7 @@ it('rejects a seven-character password', function () {
         'current_password' => 'password',
         'password' => 'abcdefg',
         'password_confirmation' => 'abcdefg',
-    ])->assertSessionHasErrors('password');
+    ])->assertSessionHasErrors(['password' => 'Das Feld Passwort muss mindestens 8 Zeichen lang sein.']);
 });
 
 it('answers in German', function () {

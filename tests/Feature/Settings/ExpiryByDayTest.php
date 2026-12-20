@@ -2,6 +2,7 @@
 
 use App\Enums\ApiKeyPermission;
 use App\Models\ApiKey;
+use App\Models\Group;
 use App\Models\Organization;
 use App\Models\RegistryToken;
 use App\Models\User;
@@ -21,6 +22,36 @@ it('refuses today and accepts tomorrow as end of day on a settings token', funct
         ->assertSessionHasErrors(['expires_at' => 'Das Ablaufdatum muss frühestens morgen sein.']);
 
     $this->actingAs($me)->post('/settings/tokens', ['name' => 'b', 'ability' => 'read', 'expires_at' => '2026-12-20'])
+        ->assertSessionHasNoErrors();
+    expect(RegistryToken::firstWhere('name', 'b')->expires_at->format('Y-m-d H:i:s'))->toBe('2026-12-20 23:59:59');
+});
+
+it('refuses today and accepts tomorrow as end of day on a console token', function () {
+    $operator = Organization::factory()->create(['is_operator' => true]);
+    $admin = User::factory()->create(['organization_id' => $operator->id, 'role' => 'admin']);
+    $org = Organization::factory()->create();
+    $group = Group::factory()->for($org)->create();
+    $body = ['organization_id' => $org->id, 'group_id' => $group->id];
+
+    $this->actingAs($admin)->post('/admin/tokens', ['name' => 'a', ...$body, 'expires_at' => '2026-12-19'])
+        ->assertSessionHasErrors(['expires_at' => 'Das Ablaufdatum muss frühestens morgen sein.']);
+
+    $this->actingAs($admin)->post('/admin/tokens', ['name' => 'b', ...$body, 'expires_at' => '2026-12-20'])
+        ->assertSessionHasNoErrors();
+    expect(RegistryToken::firstWhere('name', 'b')->expires_at->format('Y-m-d H:i:s'))->toBe('2026-12-20 23:59:59');
+});
+
+it('refuses today and accepts tomorrow as end of day on a portal token', function () {
+    $org = Organization::factory()->create(['slug' => 'acme']);
+    $group = Group::factory()->for($org)->create();
+    $member = User::factory()->for($org)->create(['role' => 'member']);
+    $url = route('portal.tokens.store', ['orgSlug' => $org->slug]);
+    $body = ['group_id' => $group->id];
+
+    $this->actingAs($member)->post($url, ['name' => 'a', ...$body, 'expires_at' => '2026-12-19'])
+        ->assertSessionHasErrors(['expires_at' => 'Das Ablaufdatum muss frühestens morgen sein.']);
+
+    $this->actingAs($member)->post($url, ['name' => 'b', ...$body, 'expires_at' => '2026-12-20'])
         ->assertSessionHasNoErrors();
     expect(RegistryToken::firstWhere('name', 'b')->expires_at->format('Y-m-d H:i:s'))->toBe('2026-12-20 23:59:59');
 });
