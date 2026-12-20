@@ -10,6 +10,10 @@ const files = {
     sweeper: read('./admin/oci/Sweeper.vue'),
 };
 
+// Quote-aware, so a `>` inside an attribute value does not end the tag early.
+const TAG = /<StatusDot\b(?:[^>"']|"[^"]*"|'[^']*')*>/gs;
+const FORBIDDEN = /(?::|v-bind:|\s)(label|state|title)=/;
+
 describe('status dots', () => {
     it.each(Object.entries(files))('%s has no hand-built dot', (_name, src) => {
         expect(src).not.toMatch(/<span[^>]*aria-hidden[^>]*rounded-full[^>]*bg-/s);
@@ -19,12 +23,19 @@ describe('status dots', () => {
     });
 
     it.each(Object.entries(files))('%s: every StatusDot is decorative and unnamed', (_name, src) => {
-        const tags = src.match(/<StatusDot\b[^>]*>/gs) ?? [];
+        const tags = src.match(TAG) ?? [];
         expect(tags.length).toBeGreaterThan(0);
         for (const tag of tags) {
             expect(tag).toMatch(/\sdecorative[\s/>]/);
-            expect(tag).not.toMatch(/(?::|\s)(label|state|title)=/);
+            expect(tag).not.toMatch(FORBIDDEN);
         }
+    });
+
+    it('the guard sees a label added after a tone containing >', () => {
+        const fixture = `<StatusDot decorative :tone="n > 0 ? 'danger' : 'success'" label="x" />`;
+        const tags = fixture.match(TAG) ?? [];
+        expect(tags).toHaveLength(1);
+        expect(tags[0]).toMatch(FORBIDDEN);
     });
 
     it('upstreams still renders the enabled words as text', () => {
