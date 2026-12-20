@@ -38,7 +38,7 @@ const emit = defineEmits<{
         </div>
         <template #footer>
             <Button variant="ghost" :disabled="props.busy" @click="emit('update:open', false)">{{ SYSTEM_COPY.dialog.cancel }}</Button>
-            <Button :loading="props.busy" @click="emit('confirm')">{{ SYSTEM_COPY.dialog.confirm }}</Button>
+            <Button variant="warning" :loading="props.busy" @click="emit('confirm')">{{ SYSTEM_COPY.dialog.confirm }}</Button>
         </template>
     </Dialog>
 </template>
