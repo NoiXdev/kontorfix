@@ -9,12 +9,15 @@
    The bright copper is an accent, not ink, on paper: it is 2.6:1 there, so the
    deep copper carries button fills and readable text in light mode. Even the
    brand's #a85a2e is 4.2:1 on #efeae0, so --primary is that hue a shade deeper
-   (#9c542b, 4.7:1); #a85a2e stays the --brand-dark rung and draws rings, bars
+   (#97512a: brix 1.4.0's month-navigator pair needs 4.5:1 on its 10% wash over
+   the sidebar, which #9c542b missed at 4.35:1); #a85a2e stays the --brand-dark
+   rung and draws rings, bars
    and dots. In dark mode the bright copper is the fill, with near-black
    copper-brown ink on top, as the brand page draws its primary button. Status
    colours (ok / warn / crit) are the brand's own and stay apart from the
-   accent; the dark crit #d25b52 is lifted a hair to #d4635b, because it is
-   4.2:1 on the panel and the check asks 4.5:1.
+   accent; the dark crit #d25b52 is lifted to #d8736b, because brix 1.4.0's
+   recipient-field pair reads it on the 30% input wash over the card and asks
+   4.5:1.
 
    Every role in contract.json is bound in both modes. The dark rule carries two
    selectors because the mode class and `data-brix-theme` normally land on the same
@@ -60,7 +63,7 @@
     /* State. --primary is the deep copper a shade below --brand-dark: it fills buttons
        and draws text on paper, and white on it is 5.65:1 (4.74:1 at 90% opacity, 4.32:1 at 85%). The focus ring
        is the --brand-dark rung (the bright copper is 2.8:1 on the sidebar). */
-    --primary: #9c542b;
+    --primary: #97512a;
     --primary-foreground: #ffffff;
     --ring: var(--brand-dark);
     /* The primary hue as text on a 10% wash of itself (an active filter chip). */
@@ -117,7 +120,7 @@
 
     --sidebar: #f4f0e8;
     --sidebar-foreground: #0d141f;
-    --sidebar-primary: #9c542b;
+    --sidebar-primary: #97512a;
     --sidebar-primary-foreground: #ffffff;
     --sidebar-accent: #e9dccb;
     --sidebar-accent-foreground: #1b2739;
@@ -165,7 +168,7 @@
     --primary-foreground: #1c120a;
     --ring: var(--brand);
     --primary-on-wash: var(--brand-light);
-    --destructive: #d4635b;
+    --destructive: #d8736b;
     --destructive-on-wash: #e57d74;
     --warning: #d9a441;
     --warning-foreground: #1c120a;
@@ -176,7 +179,7 @@
 
     --progress-high: #d07a45;
     --progress-mid: #7fb5a2;
-    --progress-low: #d4635b;
+    --progress-low: #d8736b;
 
     --radius: 0.5rem;
     --font-sans: ui-sans-serif, system-ui, sans-serif;

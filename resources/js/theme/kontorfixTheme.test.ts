@@ -72,16 +72,16 @@ describe('kontorfix theme', () => {
         ['--brand-alt', '#7fb5a2'],
         ['--success', '#6cbf8b'],
         ['--warning', '#d9a441'],
-        // Brand value #D25B52, shifted minimally because the brix contract check requires 4.5:1.
-        ['--destructive', '#d4635b'],
+        // Brand value #D25B52, shifted minimally for the brix 1.4.0 contract (4.5:1).
+        ['--destructive', '#d8736b'],
     ])('keeps the brand value %s = %s in dark mode', (role, value) => {
         expect(declarations(css, DARK).get(role)?.toLowerCase()).toBe(value);
     });
 
     it.each([
         ['--background', '#efeae0'],
-        // Brand value #A85A2E, shifted minimally because the brix contract check requires 4.5:1.
-        ['--primary', '#9c542b'],
+        // Brand value #A85A2E, shifted minimally for the brix 1.4.0 contract (4.5:1).
+        ['--primary', '#97512a'],
         ['--brand-dark', '#a85a2e'],
         ['--brand-alt', '#4e8973'],
     ])('keeps the brand value %s = %s in light mode', (role, value) => {
