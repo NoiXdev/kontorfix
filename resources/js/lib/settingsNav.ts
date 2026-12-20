@@ -53,7 +53,7 @@ export const SETTINGS_COPY = {
     lead: 'Profil, Anmeldung und Zugänge Ihres Kontos.',
     navLabel: 'Einstellungen',
     gatedHint: 'Fragt nach Ihrem Passwort, wenn Sie es 15 Minuten nicht eingegeben haben.',
-};
+} as const;
 
 const ITEMS: SettingsNavItem[] = SETTINGS_NAV.flatMap((group) => group.items);
 

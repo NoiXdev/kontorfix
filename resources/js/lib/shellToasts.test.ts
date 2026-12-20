@@ -94,6 +94,14 @@ describe('settings pages for the portal audience', () => {
         expect(isSettingsPath('/x?next=/settings/profile')).toBe(false);
         expect(isSettingsPath('')).toBe(false);
     });
+
+    it('does not deliver the same flash object twice on a settings page', () => {
+        const flash = { success: 'Profil gespeichert.' };
+        const first = deliverVisit(null, { portal: null, url: '/settings/profile', flash }, 'portal');
+
+        expect(first.message).toBe('Profil gespeichert.');
+        expect(deliverVisit(first.delivered, { portal: null, url: '/settings/profile', flash }, 'portal').message).toBeNull();
+    });
 });
 
 describe('history restore', () => {

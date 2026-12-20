@@ -72,11 +72,9 @@ onMounted(() => {
 
     const flash = page.props.flash;
 
-    show(deliverVisit(
-            delivered,
-            { portal: page.props.portal, url: page.url, flash: flash === undefined ? undefined : toRaw(flash) },
-            props.audience,
-        ));
+    show(
+        deliverVisit(delivered, { portal: page.props.portal, url: page.url, flash: flash === undefined ? undefined : toRaw(flash) }, props.audience),
+    );
 });
 </script>
 

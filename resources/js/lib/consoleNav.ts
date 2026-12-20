@@ -31,17 +31,12 @@ type Can = { console: boolean; super: boolean };
 // The navigation follows the server-computed capabilities:
 //   - console: any organization admin/maintainer — sees the scoped registry surface.
 //   - super:   the global super-admin — additionally sees instance-wide administration.
-// Anyone without console access (a plain member) sees only the portal.
+// Anyone without console access never gets here: `chooseShell` mounts the customer shell for them.
 //
-// Both portal links point at `portalHome` (the `portal.home` route) rather than at a /c/{orgSlug}
+// The portal link points at `portalHome` (the `portal.home` route) rather than at a /c/{orgSlug}
 // address: the portal is addressed by organization now, and the navigation has no organization in
 // hand — that route resolves the signed-in user's own home organization and redirects there.
 export function consoleNav(can: Can, portalHome: string): NavNode[] {
-    // Anyone without console access (plain members) sees exclusively the portal.
-    if (!can.console) {
-        return [{ section: 'Portal', children: [{ label: 'Portal', to: portalHome, icon: Boxes }] }];
-    }
-
     // Organization admins & maintainers.
     const nav: NavNode[] = [
         {

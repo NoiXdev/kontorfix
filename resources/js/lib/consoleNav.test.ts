@@ -64,12 +64,43 @@ describe('consoleNav', () => {
     it('links the portal entry to the given home', () => {
         expect(entry(consoleNav({ console: true, super: false }, '/portal'), 'Kundenportal')).toMatchObject({ to: '/portal' });
     });
+});
 
-    it('shows a member without console access the portal only', () => {
-        const nav = consoleNav({ console: false, super: false }, '/portal');
-        expect(titles(nav)).toEqual(['Portal']);
-        expect(labelsIn(nav, 'Portal')).toEqual(['Portal']);
-    });
+it('pins the console paths', () => {
+    const paths = (nodes: NavNode[]): string[] =>
+        nodes.flatMap((n) => {
+            if ('section' in n) {
+                return paths(n.children);
+            }
+
+            return 'children' in n && n.children?.length ? paths(n.children) : [n.to as string];
+        });
+
+    expect(paths(consoleNav({ console: true, super: true }, '/portal'))).toEqual([
+        '/dashboard',
+        '/admin/status',
+        '/admin/packages',
+        '/admin/groups',
+        '/admin/upstreams',
+        '/admin/domains',
+        '/admin/retention-policies',
+        '/admin/tokens',
+        '/admin/git-credentials',
+        '/admin/mirror-sources',
+        '/admin/webhooks',
+        '/admin/notification-recipients',
+        '/admin/organizations',
+        '/admin/users',
+        '/admin/robots',
+        '/admin/oidc',
+        '/admin/system',
+        '/admin/mail',
+        '/admin/storage',
+        '/admin/oci/sweeper',
+        '/admin/activity',
+        // The portal entry closes the list.
+        '/portal',
+    ]);
 });
 
 describe('consoleFooterNav', () => {

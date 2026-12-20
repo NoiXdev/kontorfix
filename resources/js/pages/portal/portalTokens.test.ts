@@ -16,6 +16,7 @@ import {
     withExpiry,
     withRegistryTab,
 } from './portalTokens';
+import type { TokenExpiryChoice } from './portalTokens';
 
 describe('TOKEN_EXPIRY_CHOICES', () => {
     it('offers never, 30, 90 and 365 days in that order', () => {
@@ -35,7 +36,7 @@ describe('expiresAtFor', () => {
 
     it('adds the days to the server day', () => {
         expect(expiresAtFor('30', '2026-12-19')).toBe('2027-01-18');
-        expect(expiresAtFor('7' as never, '2026-12-31')).toBe('2027-01-07');
+        expect(expiresAtFor('30' satisfies TokenExpiryChoice, '2026-12-31')).toBe('2027-01-30');
     });
 
     it('carries over month and year ends', () => {
