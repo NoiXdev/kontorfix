@@ -88,7 +88,8 @@ function runSweep() {
 
             <Callout v-if="props.sweep_pending" tone="info" hide-icon role="status">
                 <span class="flex items-center gap-2">
-                    <StatusDot :label="RUNNING_NOTICE.title" tone="warning" :state="'\u200b'" />
+                    <StatusDot decorative tone="warning" />
+                    <span class="font-medium">{{ RUNNING_NOTICE.title }}</span>
                     <span class="text-muted-foreground">{{ RUNNING_NOTICE.body }}</span>
                 </span>
             </Callout>

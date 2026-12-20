@@ -2,7 +2,7 @@
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/vue3';
-import { Badge, Button, Card, CardContent, PageHeader } from '@noix-dev/brix-vue';
+import { Badge, Button, Card, CardContent, PageHeader, StatusDot } from '@noix-dev/brix-vue';
 import { computed, ref } from 'vue';
 import { checkLink, groupChecks, STATUS_COPY, summaryLine, type Check } from './status';
 
@@ -68,8 +68,7 @@ function refresh(): void {
                                 :class="['flex min-w-0 flex-col gap-1 rounded-lg px-3 py-2.5', !check.ok && 'bg-destructive-wash']"
                             >
                                 <div class="flex min-w-0 items-center gap-2">
-                                    <!-- Hand-built: brix 1.3.0's StatusDot always prints its label, which the row already shows. -->
-                                    <span aria-hidden="true" class="size-2 shrink-0 rounded-full" :class="check.ok ? 'bg-success' : 'bg-destructive'" />
+                                    <StatusDot decorative :tone="check.ok ? 'success' : 'danger'" />
                                     <span class="min-w-0 font-medium [overflow-wrap:break-word]">{{ check.label }}</span>
                                     <Badge :tone="check.ok ? 'success' : 'danger'" class="ml-auto shrink-0">
                                         {{ check.ok ? STATUS_COPY.fine : STATUS_COPY.problem }}

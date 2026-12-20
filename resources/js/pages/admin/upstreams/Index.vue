@@ -226,13 +226,10 @@ function askDelete(row: UpstreamRow) {
                     </template>
                     <template #cell:priority="{ row }">{{ row.priority }}</template>
                     <template #cell:enabled="{ row }">
-                        <!-- brix's StatusDot prints a state word after any tone but success, and a blank `state` falls
-                             back to its default word. A zero-width space is the only way to keep just "Nein". -->
-                        <StatusDot
-                            :label="row.enabled ? INDEX_COPY.yes : INDEX_COPY.no"
-                            :tone="row.enabled ? 'success' : 'neutral'"
-                            :state="row.enabled ? 'aktiv' : '\u200b'"
-                        />
+                        <span class="inline-flex items-center gap-1.5">
+                            <StatusDot decorative :tone="row.enabled ? 'success' : 'neutral'" />
+                            {{ row.enabled ? INDEX_COPY.yes : INDEX_COPY.no }}
+                        </span>
                     </template>
                     <template #cell:has_auth="{ row }">
                         <Badge v-if="row.has_auth" tone="info">{{ INDEX_COPY.token }}</Badge>

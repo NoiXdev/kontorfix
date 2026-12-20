@@ -4,10 +4,11 @@ import { useOperatorChannel } from '@/composables/useOperatorChannel';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { formatDateTime } from '@/lib/dates';
 import { createDebouncedReload } from '@/lib/debouncedReload';
+import { syncTone } from '@/lib/syncTone';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { toast } from '@noix-dev/brix-core';
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, PageHeader, SegmentedBar, StatTile } from '@noix-dev/brix-vue';
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, PageHeader, SegmentedBar, StatTile, StatusDot } from '@noix-dev/brix-vue';
 import { computed, onBeforeUnmount } from 'vue';
 import {
     allFailedLink,
@@ -70,21 +71,9 @@ const syncTotal = computed(() => segments.value.reduce((sum, s) => sum + s.value
 const jobsTile = computed(() => showJobsTile(props.stats.failedJobs));
 const jobsFailing = computed(() => (props.stats.failedJobs ?? 0) > 0);
 
-// Dots are hand-built: brix 1.3.0's StatusDot always prints its label, which each row already shows.
-const syncDot: Record<string, string> = {
-    synced: 'bg-success',
-    syncing: 'bg-info',
-    pending: 'bg-muted-foreground',
-    failed: 'bg-destructive',
-};
-
 /** Tooltip time in the viewer's zone; the server sends ISO-8601 with its offset. */
 function exact(iso: string | null): string | undefined {
     return iso ? formatDateTime(iso, { seconds: true }) : undefined;
-}
-
-function dotFor(status: string): string {
-    return syncDot[status] ?? 'bg-muted-foreground';
 }
 
 // Super admins only (the composable gates the subscription): toast the event, then refresh the data
@@ -139,11 +128,7 @@ onBeforeUnmount(() => reload.cancel());
 
             <Card :class="{ 'border-destructive bg-destructive-wash': failedPackages.length > 0 }">
                 <CardHeader class="flex flex-row flex-wrap items-center gap-2">
-                    <span
-                        aria-hidden="true"
-                        class="size-2 shrink-0 rounded-full"
-                        :class="failedPackages.length > 0 ? 'bg-destructive' : 'bg-success'"
-                    />
+                    <StatusDot decorative :tone="failedPackages.length > 0 ? 'danger' : 'success'" />
                     <CardTitle as="h2">{{ copy.failedPackages }}</CardTitle>
                     <template v-if="failedPackages.length > 0">
                         <Badge tone="danger">{{ failedHeader(failedPackages.length, stats.sync.failed) }}</Badge>
@@ -160,7 +145,7 @@ onBeforeUnmount(() => reload.cancel());
                         <li v-for="p in failedPackages" :key="p.id">
                             <Link :href="`/admin/packages/${p.id}`" class="flex min-w-0 flex-col gap-1 rounded-lg px-2 py-2 hover:bg-muted">
                                 <span class="flex min-w-0 items-center gap-2">
-                                    <span aria-hidden="true" class="size-2 shrink-0 rounded-full bg-destructive" />
+                                    <StatusDot decorative tone="danger" />
                                     <span class="min-w-0 truncate font-mono text-sm">{{ p.name }}</span>
                                     <TypeBadge :type="p.type" class="shrink-0" />
                                     <span
@@ -198,7 +183,7 @@ onBeforeUnmount(() => reload.cancel());
                         <p v-if="recent.length === 0" class="text-sm text-muted-foreground">{{ copy.noRecent }}</p>
                         <ul v-else class="flex flex-col gap-1">
                             <li v-for="r in recent" :key="r.id" class="flex min-w-0 items-center gap-2 px-2 py-2">
-                                <span aria-hidden="true" class="size-2 shrink-0 rounded-full" :class="dotFor(r.status)" />
+                                <StatusDot decorative :tone="syncTone(r.status)" />
                                 <span class="min-w-0 truncate font-mono text-sm">{{ r.name }}</span>
                                 <TypeBadge :type="r.type" class="ml-auto shrink-0" />
                                 <span v-if="r.synced_at" class="shrink-0 text-xs text-muted-foreground" :title="exact(r.synced_at_exact)">{{ r.synced_at }}</span>
