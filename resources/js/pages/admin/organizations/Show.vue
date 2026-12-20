@@ -28,6 +28,7 @@ interface UserRow {
     email: string | null;
     role: string;
     is_super_admin?: boolean;
+    is_effective_super_admin?: boolean;
 }
 
 interface MemberRow {

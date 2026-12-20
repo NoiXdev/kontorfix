@@ -93,3 +93,18 @@ it('refuses to delete a customer org that still has users or registries', functi
         ->assertSessionHasErrors(['organization' => 'Wendt & Söhne lässt sich nicht löschen. Es gehören noch 1 Registry und 2 Nutzer dazu. Entfernen Sie diese zuerst.']);
     expect(Organization::find($cust->id))->not->toBeNull();
 });
+
+it('flags an operator-org admin without the flag as effective super-admin on the members tab', function () {
+    $plain = User::factory()->for($this->operator)->create(['role' => UserRole::Member, 'is_super_admin' => false]);
+
+    $rows = $this->actingAs($this->admin)->get("/admin/organizations/{$this->operator->id}")
+        ->viewData('page')['props']['users'];
+    $users = [];
+    foreach ($rows as $row) {
+        $users[$row['id']] = $row;
+    }
+
+    expect($users[$this->admin->id]['is_super_admin'])->toBeFalse()
+        ->and($users[$this->admin->id]['is_effective_super_admin'])->toBeTrue()
+        ->and($users[$plain->id]['is_effective_super_admin'])->toBeFalse();
+});

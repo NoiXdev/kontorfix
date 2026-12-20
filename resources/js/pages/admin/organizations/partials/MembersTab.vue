@@ -15,6 +15,7 @@ interface HomeUser {
     email: string | null;
     role: string;
     is_super_admin?: boolean;
+    is_effective_super_admin?: boolean;
 }
 
 interface Member {
@@ -131,7 +132,7 @@ function askDetach(member: Member) {
                 <template #cell:name="{ row }">
                     <span class="flex items-center gap-2">
                         <Link :href="route('admin.users.edit', row.id)" class="text-primary-on-wash hover:underline">{{ row.name }}</Link>
-                        <Badge v-if="row.is_super_admin" tone="info"><ShieldCheck class="size-3" aria-hidden="true" />{{ copy.superAdmin }}</Badge>
+                        <Badge v-if="row.is_effective_super_admin" tone="info"><ShieldCheck class="size-3" aria-hidden="true" />{{ copy.superAdmin }}</Badge>
                     </span>
                 </template>
                 <template #cell:email="{ row }">

@@ -121,12 +121,15 @@ class OrganizationController extends Controller
                     'domains' => $group->domains->map(fn (Domain $domain) => $domain->hostname)->values(),
                 ]),
             'users' => $organization->users()->where('account_type', AccountType::Human)->get(['id', 'name', 'email', 'role', 'is_super_admin'])
+                // isSuperAdmin() reads the home organization; hand it the one already loaded.
+                ->each(fn (User $user) => $user->setRelation('organization', $organization))
                 ->map(fn (User $user) => [
                     'id' => $user->id,
                     'name' => $user->name,
                     'email' => $user->email,
                     'role' => $user->role->value,
                     'is_super_admin' => (bool) $user->is_super_admin,
+                    'is_effective_super_admin' => $user->isSuperAdmin(),
                 ]),
             // Users with additional (non-home) access to this organization, each with the
             // per-organization role their membership grants.
