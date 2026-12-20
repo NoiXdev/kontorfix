@@ -169,6 +169,11 @@ const page = usePage<SharedData>();
 const plainTextToken = computed(() => page.props.flash?.plainTextToken ?? null);
 
 // One ref on purpose: a later control outside this box (V19) opens the same form by setting it.
+/** The current page with the open-create flag set: where a confirmation returns to reopen the form. */
+function createReturnTo(): string {
+    return withCreateFlag(window.location.pathname, window.location.search);
+}
+
 const showCreate = ref((props.personalTokens?.length ?? 0) === 0);
 const createForm = ref<HTMLFormElement | null>(null);
 const { isFresh, confirmFirst } = useConfirmFreshness();
@@ -197,7 +202,7 @@ async function openCreate() {
     // and confirm. The return carries the open-create flag, and the page comes back to this tab
     // with the form open (the mount handler below).
     if (!isFresh()) {
-        confirmFirst(withCreateFlag(window.location.pathname, window.location.search));
+        confirmFirst(createReturnTo());
         return;
     }
 
@@ -448,7 +453,11 @@ function onChooserChange(value: unknown) {
                 {{ tokenScopeNote }}
             </p>
 
-            <ConfirmFirst v-if="mayMint && showCreate" :dirty="form.isDirty || expiry !== 'never'">
+            <ConfirmFirst
+                v-if="mayMint && showCreate"
+                :dirty="form.isDirty || expiry !== 'never'"
+                :return-to="createReturnTo()"
+            >
                 <form
                     ref="createForm"
                     class="mt-4 flex flex-wrap items-end gap-3 border-t border-dashed border-border pt-4"

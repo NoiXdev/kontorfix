@@ -12,6 +12,14 @@ describe('ConfirmFirst (G9-6)', () => {
         expect(confirmFirst).toContain('confirmFirstView(fresh, props.dirty)');
     });
 
+    it('forwards returnTo to the confirmation, and keeps the default without it', () => {
+        expect(confirmFirst).toContain('returnTo?: string');
+        expect(confirmFirst).toContain('@click="confirmFirst(props.returnTo)"');
+        // Every other user passes nothing, so they return to the current page as before.
+        expect(portalRegistry).not.toContain('return-to');
+        expect(registryTokens).not.toContain('return-to');
+    });
+
     it('still guards the submit of a kept form', () => {
         expect(confirmFirst).toContain('@submit.capture="guardSubmit"');
     });
@@ -40,7 +48,12 @@ describe('RegistrySetup open-create flag (G9-9)', () => {
     });
 
     it('sends a stale opener through the confirmation with the flag set', () => {
-        expect(registrySetup).toContain('confirmFirst(withCreateFlag(');
+        expect(registrySetup).toContain('confirmFirst(createReturnTo())');
+    });
+
+    it('builds the return URL with the create flag, for the toggle and for the stale form button', () => {
+        expect(registrySetup).toMatch(/function createReturnTo\(\): string \{\s*return withCreateFlag\(window\.location\.pathname, window\.location\.search\);/);
+        expect(registrySetup).toMatch(/<ConfirmFirst[^>]*:return-to="createReturnTo\(\)"/);
     });
 
     it('strips the flag on mount, then opens only for a viewer who may mint, while fresh', () => {
