@@ -61,7 +61,7 @@
     --brand-ink: #4d473d;
 
     /* State. --primary is the deep copper a shade below --brand-dark: it fills buttons
-       and draws text on paper, and white on it is 5.65:1 (4.74:1 at 90% opacity, 4.32:1 at 85%). The focus ring
+       and draws text on paper, and white on it is 5.96:1 (4.95:1 at 90% opacity, 4.52:1 at 85%). The focus ring
        is the --brand-dark rung (the bright copper is 2.8:1 on the sidebar). */
     --primary: #97512a;
     --primary-foreground: #ffffff;
