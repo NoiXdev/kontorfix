@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\WebhookEvent;
 use App\Http\Controllers\Concerns\ScopesToAdministeredOrgs;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SetEnabledRequest;
@@ -169,7 +170,9 @@ class WebhookController extends Controller
             'webhook' => [
                 'id' => $webhook->id,
                 'url' => $webhook->url,
-                'events' => $webhook->events,
+                // A retired event (WebhookEvent::selectable()) would be posted back unseen
+                // and refused; dropping it here means the next save removes it.
+                'events' => WebhookEvent::onlySelectable($webhook->events ?? []),
                 'enabled' => $webhook->enabled,
                 'has_secret' => (bool) $webhook->secret,
                 'organization' => $webhook->organization?->name,

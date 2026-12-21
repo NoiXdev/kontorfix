@@ -31,10 +31,17 @@ import {
     webhookCountLabel,
     webhookEventLabel,
 } from './webhooks';
+import { webhookEventOptions } from './webhookForm';
 
 describe('webhookEventLabel', () => {
     it('names a known event in German', () => {
         expect(webhookEventLabel('sync.failed')).toBe('Sync fehlgeschlagen');
+        expect(webhookEventLabel('version.released')).toBe('Version veröffentlicht');
+    });
+
+    it('still names the retired version.released for webhooks that store it', () => {
+        // Never dispatched, so no longer offered — but a stored row must not show a raw key.
+        expect(webhookEventOptions.map((o) => o.value)).toEqual(['package.synced', 'sync.failed']);
         expect(webhookEventLabel('version.released')).toBe('Version veröffentlicht');
     });
 

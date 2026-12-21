@@ -393,3 +393,41 @@ it('names the creation target organization on the create page', function () {
             ->where('target_organization.name', 'Other Org')
             ->where('target_organization.from_scope', true));
 });
+
+// `version.released` was selectable but nothing ever dispatched it: a subscriber waited for
+// deliveries that could not come. It is no longer offered; rows that already store it keep
+// loading, and the edit form drops it instead of failing on a field the admin cannot see.
+it('refuses the never-dispatched version.released event on create, in the console and the API', function () {
+    $admin = lifecycleAdmin();
+
+    $this->actingAs($admin)
+        ->post(route('admin.webhooks.store'), ['url' => 'https://hooks.example.com/x', 'events' => ['version.released']])
+        ->assertSessionHasErrors('events.0');
+
+    [, $plain] = ApiKey::issue($admin, 'w', ApiKeyPermission::Write);
+    $this->withToken($plain)
+        ->postJson('/api/v1/webhooks', ['url' => 'https://hooks.example.com/x', 'events' => ['version.released']])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('events.0');
+
+    expect(Webhook::count())->toBe(0);
+});
+
+it('drops a stored version.released from the edit form and saves without it', function () {
+    $webhook = Webhook::factory()->create(['events' => ['package.synced', 'version.released']]);
+    expect($webhook->fresh()->subscribesTo(WebhookEvent::PackageSynced))->toBeTrue();
+
+    $this->actingAs(lifecycleAdmin())
+        ->get(route('admin.webhooks.edit', $webhook))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('webhook.events', ['package.synced']));
+
+    $this->actingAs(lifecycleAdmin())
+        ->put(route('admin.webhooks.update', $webhook), ['url' => $webhook->url, 'events' => ['package.synced', 'version.released']])
+        ->assertSessionHasErrors('events.1');
+
+    $this->actingAs(lifecycleAdmin())
+        ->put(route('admin.webhooks.update', $webhook), ['url' => $webhook->url, 'events' => ['package.synced']])
+        ->assertSessionHasNoErrors();
+    expect($webhook->fresh()->events)->toBe(['package.synced']);
+});

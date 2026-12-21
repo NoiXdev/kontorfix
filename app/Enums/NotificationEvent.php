@@ -6,7 +6,7 @@ namespace App\Enums;
  * The failures a recipient can subscribe to.
  *
  * Deliberately not the same list as WebhookEvent: that enum also carries success events
- * (`package.synced`, `version.released`), which a failure digest has no business mailing.
+ * (`package.synced`), which a failure digest has no business mailing.
  * The two lists overlap in meaning, not in purpose, so they stay separate rather than one
  * being filtered down to the other at every call site.
  */

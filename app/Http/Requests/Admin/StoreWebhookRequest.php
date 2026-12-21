@@ -36,7 +36,7 @@ class StoreWebhookRequest extends FormRequest
             ],
             'secret' => ['nullable', 'string', 'max:500'],
             'events' => ['required', 'array', 'min:1'],
-            'events.*' => [Rule::enum(WebhookEvent::class)],
+            'events.*' => [Rule::enum(WebhookEvent::class)->only(WebhookEvent::selectable())],
         ];
     }
 }

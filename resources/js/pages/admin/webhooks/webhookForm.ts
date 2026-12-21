@@ -21,11 +21,18 @@ export const webhookFormKey: InjectionKey<InertiaForm<WebhookFormData>> = Symbol
 
 // The event picker stays a checkbox group, not a Switch: it's a multi-select over
 // `form.events`, and a Switch says "on or off" about one thing, not "which of these".
-export const webhookEventOptions: { value: WebhookEventKey; label: string }[] = [
-    { value: 'package.synced', label: 'Paket synchronisiert' },
-    { value: 'sync.failed', label: 'Sync fehlgeschlagen' },
-    { value: 'version.released', label: 'Version veröffentlicht' },
-];
+export const webhookEventLabels: Record<WebhookEventKey, string> = {
+    'package.synced': 'Paket synchronisiert',
+    'sync.failed': 'Sync fehlgeschlagen',
+    'version.released': 'Version veröffentlicht',
+};
+
+// `version.released` is retired (App\Enums\WebhookEvent::selectable()): nothing ever sent
+// it, so it is not offered. Its label stays above for webhooks that still store it.
+export const webhookEventOptions: { value: WebhookEventKey; label: string }[] = (['package.synced', 'sync.failed'] as const).map((value) => ({
+    value,
+    label: webhookEventLabels[value],
+}));
 
 export type IncomingWebhookProvider = 'github' | 'gitlab' | 'gitea' | 'bitbucket';
 

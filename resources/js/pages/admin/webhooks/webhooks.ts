@@ -4,7 +4,7 @@
  * and the sentences stay testable on their own. Event and provider names come from the form
  * module, so the index and the forms never disagree.
  */
-import { incomingWebhookProviderOptions, webhookEventOptions } from './webhookForm';
+import { incomingWebhookProviderOptions, webhookEventLabels, type WebhookEventKey } from './webhookForm';
 
 /** One of an outgoing webhook's latest deliveries, as the index ships it. */
 export interface DeliveryRow {
@@ -101,7 +101,7 @@ export function webhookEventLabel(event: string): string {
         return 'Test';
     }
 
-    return webhookEventOptions.find((o) => o.value === event)?.label ?? event;
+    return Object.hasOwn(webhookEventLabels, event) ? webhookEventLabels[event as WebhookEventKey] : event;
 }
 
 /** The legacy disclosure's summary, split so the variable name can be set in mono. */
