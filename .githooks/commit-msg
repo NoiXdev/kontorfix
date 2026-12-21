@@ -3,7 +3,7 @@
 #
 # The "commitlint" CI job only sees a message after it has been pushed, and a message that
 # has reached the public main branch cannot be corrected without rewriting history. This
-# hook runs the same .commitlintrc.yml locally, while the message is still editable.
+# hook runs the same commitlint.config.mjs locally, while the message is still editable.
 #
 # Node dependencies are installed inside DDEV because node_modules holds Linux binaries,
 # but commitlint is pure JavaScript, so the host's node runs it from that same tree.

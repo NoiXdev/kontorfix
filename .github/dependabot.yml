@@ -1,0 +1,43 @@
+# Weekly dependency updates. Minor and patch updates arrive grouped, one pull request per ecosystem,
+# so a week brings a handful of pull requests rather than one per package; a major update keeps its
+# own pull request because it may need code changes. brix gets a group of its own: its packages are
+# released together and adopted together. Commit subjects start with `chore(deps)` so commitlint
+# (commitlint.config.mjs) accepts them.
+version: 2
+
+updates:
+  - package-ecosystem: composer
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    commit-message: { prefix: chore(deps), prefix-development: chore(deps-dev) }
+    open-pull-requests-limit: 10
+    groups:
+      composer-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    commit-message: { prefix: chore(deps), prefix-development: chore(deps-dev) }
+    open-pull-requests-limit: 10
+    groups:
+      brix:
+        patterns: ['@noix-dev/*']
+      npm-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    commit-message: { prefix: chore(deps) }
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: docker
+    directories: [/docker, /docker/e2e/gitserver, /docker/e2e/python-client]
+    schedule: { interval: weekly, day: monday }
+    commit-message: { prefix: chore(deps) }
+    groups:
+      docker-images:
+        patterns: ['*']
