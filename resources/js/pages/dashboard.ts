@@ -1,5 +1,7 @@
 import type { BarSegment } from '@noix-dev/brix-vue';
 
+import { syncTone } from '@/lib/syncTone';
+
 /** Copy and logic for the dashboard. Template-only strings live here, not in the page. */
 
 export interface DashboardScope {
@@ -76,13 +78,15 @@ export function showJobsTile(failedJobs: number | null): boolean {
     return failedJobs !== null;
 }
 
-/** Roles are brix's `--color-*` aliases, so the bar follows the sync tones, not the series palette. */
+/** Each part takes its row dot's tone, so the legend and the dots draw a state alike (pending is a ring). */
 export function syncSegments(sync: SyncCounts): BarSegment[] {
+    const segment = (id: keyof SyncCounts, label: string): BarSegment => ({ id, label, value: sync[id], tone: syncTone(id) });
+
     return [
-        { id: 'synced', label: DASHBOARD_COPY.synced, value: sync.synced, role: '--color-success' },
-        { id: 'syncing', label: DASHBOARD_COPY.syncing, value: sync.syncing, role: '--color-info' },
-        { id: 'pending', label: DASHBOARD_COPY.pending, value: sync.pending, role: '--color-muted-foreground' },
-        { id: 'failed', label: DASHBOARD_COPY.failed, value: sync.failed, role: '--color-destructive' },
+        segment('synced', DASHBOARD_COPY.synced),
+        segment('syncing', DASHBOARD_COPY.syncing),
+        segment('pending', DASHBOARD_COPY.pending),
+        segment('failed', DASHBOARD_COPY.failed),
     ];
 }
 

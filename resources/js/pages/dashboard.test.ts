@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { syncTone } from '@/lib/syncTone';
+
 import { allFailedLink, failedHeader, scopeLine, showEmptyDashboard, showJobsTile, subCount, syncSegments, syncSummary, typeBreakdown } from './dashboard';
 
 describe('scopeLine', () => {
@@ -53,13 +55,20 @@ describe('showJobsTile', () => {
 });
 
 describe('syncSegments', () => {
-    it('lists the four states in order', () => {
+    it('lists the four states in order, each in its status dot tone', () => {
         expect(syncSegments({ synced: 10, syncing: 2, pending: 3, failed: 1 })).toEqual([
-            { id: 'synced', label: 'Synchronisiert', value: 10, role: '--color-success' },
-            { id: 'syncing', label: 'Läuft', value: 2, role: '--color-info' },
-            { id: 'pending', label: 'Ausstehend', value: 3, role: '--color-muted-foreground' },
-            { id: 'failed', label: 'Fehlgeschlagen', value: 1, role: '--color-destructive' },
+            { id: 'synced', label: 'Synchronisiert', value: 10, tone: 'success' },
+            { id: 'syncing', label: 'Läuft', value: 2, tone: 'info' },
+            { id: 'pending', label: 'Ausstehend', value: 3, tone: 'neutral' },
+            { id: 'failed', label: 'Fehlgeschlagen', value: 1, tone: 'danger' },
         ]);
+    });
+
+    it('takes the same tone as the row dot for every state', () => {
+        for (const segment of syncSegments({ synced: 1, syncing: 1, pending: 1, failed: 1 })) {
+            expect(segment.tone).toBe(syncTone(segment.id));
+            expect(segment).not.toHaveProperty('role');
+        }
     });
 });
 
