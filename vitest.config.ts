@@ -15,6 +15,7 @@ export default defineConfig({
     },
     test: {
         environment: 'node',
-        include: ['resources/js/**/*.test.ts'],
+        // scripts/ holds developer tooling with logic worth pinning (the screenshot shot list).
+        include: ['resources/js/**/*.test.ts', 'scripts/**/*.test.ts'],
     },
 });

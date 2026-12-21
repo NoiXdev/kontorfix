@@ -1,0 +1,357 @@
+#!/usr/bin/env node
+// Takes the user-documentation screenshots: npm run docs:screenshots -- [--out <dir>] [--only <a,b>]
+//
+// Runs on the host (Playwright drives a local Chromium); every PHP and npm step runs in DDEV.
+//
+// Isolation: the developer's `.env` and normal database are never touched. The run creates its
+// own database (SCREENS_DB) in the DDEV Postgres and serves the app a second time, inside the web
+// container on SERVER_PORT (exposed by .ddev/config.screenshots.yaml), with the overrides in the
+// process environment. Laravel's dotenv never overwrites a variable that is already set, so they
+// win over `.env`. Two traps this avoids on purpose:
+//   - `php artisan serve` blanks every non-passthrough variable for its child, which then reloads
+//     `.env` (DB_DATABASE=db). The server is `php -S` with Laravel's router script instead.
+//   - A cached config pins `.env`'s values. APP_CONFIG_CACHE points at a path that never exists,
+//     and the run refuses to start if bootstrap/cache/config.php is there anyway.
+// Before `migrate:fresh`, the run asks the app which database it resolved and aborts unless it is
+// SCREENS_DB. Teardown (finally, SIGINT, SIGTERM) stops the server and drops the database.
+
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { GUEST_PATHS, shots, validateShots } from './shots.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const DEFAULT_OUT = path.resolve(ROOT, '../noix-docs/src/assets/kontorfix');
+
+const SCREENS_DB = 'kontorfix_screens';
+const SERVER_PORT = 8470; // container_port in .ddev/config.screenshots.yaml
+const ROUTER_HTTP_PORT = 8471; // http_port there
+const ROUTER_HTTPS_PORT = 8472; // https_port there
+const HOST = 'kontorfix.ddev.site';
+const BASE_URL = `https://${HOST}:${ROUTER_HTTPS_PORT}`;
+// `[0]` keeps the pattern from matching the shell that runs pkill/pgrep itself.
+const SERVER_PATTERN = `php -S 0.0.0.0:${String(SERVER_PORT).slice(0, -1)}[${String(SERVER_PORT).slice(-1)}]`;
+
+const SERVER_ENV = {
+    DB_DATABASE: SCREENS_DB,
+    APP_URL: BASE_URL,
+    APP_CONFIG_CACHE: '/tmp/kontorfix-screens-no-config-cache.php',
+    BROADCAST_CONNECTION: 'null',
+    MAIL_MAILER: 'log',
+    LOG_CHANNEL: 'stderr',
+    CACHE_PREFIX: 'kontorfix_screens_cache_',
+    REDIS_PREFIX: 'kontorfix_screens_',
+    PHP_CLI_SERVER_WORKERS: '4',
+};
+
+// --- arguments -------------------------------------------------------------------------------
+
+function parseArgs(argv) {
+    const args = { out: DEFAULT_OUT, only: null };
+
+    for (let i = 0; i < argv.length; i++) {
+        const arg = argv[i];
+        const [flag, inline] = arg.includes('=') ? arg.split(/=(.*)/s, 2) : [arg, undefined];
+        const value = () => {
+            const v = inline ?? argv[++i];
+            if (v === undefined || v === '') throw new Error(`${flag} needs a value`);
+            return v;
+        };
+
+        if (flag === '--out') args.out = path.resolve(value());
+        else if (flag === '--only')
+            args.only = value()
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean);
+        else throw new Error(`unknown argument "${arg}" (usage: --out <dir> --only <name,…>)`);
+    }
+
+    return args;
+}
+
+// --- shell helpers ---------------------------------------------------------------------------
+
+const quote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+const envPrefix = () =>
+    'env ' +
+    Object.entries(SERVER_ENV)
+        .map(([k, v]) => `${k}=${quote(v)}`)
+        .join(' ');
+
+/** Runs a command in the DDEV web container and returns its stdout; throws on failure. */
+function ddev(command, { quiet = false } = {}) {
+    const result = spawnSync('ddev', ['exec', command], { cwd: ROOT, encoding: 'utf8' });
+    if (result.status !== 0) {
+        if (!quiet) process.stderr.write(result.stdout + result.stderr);
+        throw new Error(`ddev exec failed (${result.status}): ${command.slice(0, 120)}`);
+    }
+    return result.stdout;
+}
+
+const psql = (sql) => ddev(`psql -h db -U db -d postgres -v ON_ERROR_STOP=1 -Atq -c ${quote(sql)}`);
+
+// --- the isolated stack ----------------------------------------------------------------------
+
+function preflight() {
+    if (existsSync(path.join(ROOT, 'bootstrap/cache/config.php'))) {
+        throw new Error('bootstrap/cache/config.php exists: a cached config would pin .env. Run `ddev exec php artisan config:clear`.');
+    }
+    if (existsSync(path.join(ROOT, 'public/hot'))) {
+        throw new Error('public/hot exists: stop `npm run dev` first, the run serves the production build.');
+    }
+    const describe = spawnSync('ddev', ['describe', '-j'], { cwd: ROOT, encoding: 'utf8' });
+    if (describe.status !== 0) throw new Error('`ddev describe` failed: is the DDEV project running (`ddev start`)?');
+    const ports = JSON.parse(describe.stdout).raw?.services?.web?.host_ports_mapping ?? [];
+    if (!ports.some((p) => String(p.exposed_port) === String(SERVER_PORT))) {
+        throw new Error(`port ${SERVER_PORT} is not exposed: run \`ddev restart\` once to load .ddev/config.screenshots.yaml.`);
+    }
+    if (ddev(`pgrep -f ${quote(SERVER_PATTERN)} || true`).trim() !== '') {
+        throw new Error(`something already runs on port ${SERVER_PORT} in the web container (an earlier run?).`);
+    }
+}
+
+/** Asks the app, under the run's environment, which database and environment it resolved. */
+function assertIsolated() {
+    const php = [
+        "require 'vendor/autoload.php';",
+        "$app = require 'bootstrap/app.php';",
+        '$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();',
+        "echo json_encode(['db' => config('database.connections.'.config('database.default').'.database'),",
+        "'env' => app()->environment(), 'url' => config('app.url')]);",
+    ].join(' ');
+    const resolved = JSON.parse(
+        ddev(`${envPrefix()} php -r ${quote(php)}`)
+            .trim()
+            .split('\n')
+            .pop(),
+    );
+
+    if (resolved.db !== SCREENS_DB || resolved.url !== BASE_URL) {
+        throw new Error(`the app resolved database "${resolved.db}" and URL "${resolved.url}", not the run's: refusing to continue.`);
+    }
+    if (resolved.env !== 'local') throw new Error(`APP_ENV is "${resolved.env}", the demo seeder needs "local".`);
+}
+
+const artisan = (args) => ddev(`${envPrefix()} php artisan ${args}`);
+
+function startServer() {
+    // Laravel's router script serves from the working directory, so it must be public/.
+    const command = `cd public && ${envPrefix()} php -S 0.0.0.0:${SERVER_PORT} ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php`;
+    const child = spawn('ddev', ['exec', command], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+    const log = [];
+    const keep = (chunk) => {
+        log.push(chunk.toString());
+        if (log.length > 400) log.shift();
+    };
+    child.stdout.on('data', keep);
+    child.stderr.on('data', keep);
+    return { child, log };
+}
+
+async function waitForServer(server) {
+    const url = `http://${HOST}:${ROUTER_HTTP_PORT}/up`;
+    for (let i = 0; i < 60; i++) {
+        if (server.child.exitCode !== null) throw new Error('the app server exited during start-up');
+        try {
+            const res = await fetch(url, { redirect: 'manual' });
+            if (res.status === 200) return;
+        } catch {
+            // not up yet
+        }
+        await new Promise((r) => setTimeout(r, 500));
+    }
+    throw new Error(`the app server did not answer on ${url}`);
+}
+
+// --- teardown --------------------------------------------------------------------------------
+
+const state = { server: null, browser: null, dbCreated: false, teardown: null };
+
+// One shared promise: a signal and the `finally` below may both ask, and both must wait for it.
+function teardown() {
+    state.teardown ??= tearDownStack();
+    return state.teardown;
+}
+
+async function tearDownStack() {
+    await state.browser?.close().catch(() => {});
+    // Killing the host-side `ddev exec` does not reliably stop the process inside the container.
+    spawnSync('ddev', ['exec', `pkill -f ${quote(SERVER_PATTERN)} || true`], { cwd: ROOT, stdio: 'ignore' });
+    state.server?.child.kill();
+    if (state.dbCreated) {
+        const drop = spawnSync(
+            'ddev',
+            ['exec', `psql -h db -U db -d postgres -Atq -c ${quote(`drop database if exists ${SCREENS_DB} with (force)`)}`],
+            { cwd: ROOT, encoding: 'utf8' },
+        );
+        if (drop.status !== 0) process.stderr.write(`could not drop ${SCREENS_DB}: ${drop.stderr}\n`);
+    }
+}
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.on(signal, () => {
+        if (state.teardown) return;
+        process.stderr.write(`\n${signal}: tearing down…\n`);
+        teardown().finally(() => process.exit(130));
+    });
+}
+
+// --- shooting --------------------------------------------------------------------------------
+
+async function settle(page) {
+    // The page keeps retrying its live-update socket locally, so "idle" may never come; a capped
+    // wait is enough for Inertia's requests to finish.
+    await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {});
+    await page.evaluate(() => document.fonts.ready);
+}
+
+async function runSteps(page, steps = []) {
+    for (const step of steps) {
+        const [kind, selector] = Object.entries(step)[0];
+        const target = page.locator(selector).first();
+        if (kind === 'click') {
+            // An Inertia link swaps the page by XHR, which can still be in flight when the
+            // network looks idle; for a link, wait until the address is the link's.
+            const href = await target.evaluate((el) => el.closest('a')?.href ?? null);
+            await target.click();
+            if (href && href !== page.url()) await page.waitForURL(href, { timeout: 15_000 });
+            await settle(page);
+        } else if (kind === 'waitFor') {
+            await target.waitFor();
+        } else if (kind === 'scrollTo') {
+            await target.scrollIntoViewIfNeeded();
+        }
+    }
+}
+
+async function take(page, shot, out) {
+    try {
+        const response = await page.goto(shot.url);
+        if (!response || response.status() >= 400) throw new Error(`${shot.url} answered ${response?.status()}`);
+        await settle(page);
+        await runSteps(page, shot.steps);
+        await settle(page);
+    } catch (error) {
+        // What the page looked like when a step gave up, outside the docs' asset folder.
+        const debug = path.join(os.tmpdir(), `kontorfix-screens-${shot.name}-failed.png`);
+        await page.screenshot({ path: debug, fullPage: true }).catch(() => {});
+        throw new Error(`${shot.name} (at ${page.url()}, page saved to ${debug}): ${error.message}`);
+    }
+
+    const file = path.join(out, `${shot.name}.png`);
+    const options = { path: file, animations: 'disabled' };
+    if (shot.crop)
+        await page
+            .locator(shot.crop)
+            .first()
+            .screenshot({ ...options, timeout: 10_000 });
+    else await page.screenshot({ ...options, fullPage: true });
+    console.log(`wrote ${file}`);
+}
+
+function readDemoLogins() {
+    const source = readFileSync(path.join(ROOT, 'database/seeders/DemoSeeder.php'), 'utf8');
+    const constant = (name) => {
+        const match = source.match(new RegExp(`const ${name} = '([^']+)'`));
+        if (!match) throw new Error(`DemoSeeder::${name} not found`);
+        return match[1];
+    };
+    const password = constant('PASSWORD');
+    return {
+        admin: { email: constant('ADMIN_EMAIL'), password },
+        customer: { email: constant('CUSTOMER_EMAIL'), password },
+    };
+}
+
+async function signIn(page, login) {
+    await page.goto('/login');
+    await page.locator('input[name="email"]').fill(login.email);
+    await page.locator('input[name="password"]').fill(login.password);
+    await page.locator('button[type="submit"]').click();
+    await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 15_000 });
+    await settle(page);
+}
+
+// --- main ------------------------------------------------------------------------------------
+
+async function main() {
+    const args = parseArgs(process.argv.slice(2));
+
+    const errors = validateShots(shots);
+    if (errors.length) throw new Error(`invalid shot list:\n  ${errors.join('\n  ')}`);
+
+    const unknown = (args.only ?? []).filter((name) => !shots.some((s) => s.name === name));
+    if (unknown.length) throw new Error(`--only names unknown shots: ${unknown.join(', ')}`);
+    const selected = args.only ? shots.filter((s) => args.only.includes(s.name)) : shots;
+
+    const { chromium } = await import('playwright');
+    const logins = readDemoLogins();
+    mkdirSync(args.out, { recursive: true });
+
+    preflight();
+
+    console.log(`creating database ${SCREENS_DB}`);
+    state.dbCreated = true; // from here on, teardown drops it (if exists)
+    psql(`drop database if exists ${SCREENS_DB} with (force)`);
+    psql(`create database ${SCREENS_DB}`);
+    assertIsolated();
+    artisan('migrate:fresh --force');
+
+    console.log('building assets');
+    ddev('npm run build');
+
+    console.log(`serving on ${BASE_URL}`);
+    state.server = startServer();
+    await waitForServer(state.server);
+
+    state.browser = await chromium.launch({ handleSIGINT: false, handleSIGTERM: false });
+    const contexts = {};
+    for (const role of ['admin', 'customer']) {
+        const context = await state.browser.newContext({
+            baseURL: BASE_URL,
+            viewport: { width: 1280, height: 800 },
+            deviceScaleFactor: 2,
+            colorScheme: 'light',
+            locale: 'de-DE',
+            ignoreHTTPSErrors: true,
+        });
+        // The spec wants the sidebar expanded; it is the default, but pin it.
+        await context.addInitScript(() => localStorage.setItem('kontorfix.navCollapsed', 'false'));
+        contexts[role] = { context, page: await context.newPage() };
+    }
+
+    const isGuest = (shot) => GUEST_PATHS.includes(shot.url);
+    try {
+        // The wizard exists only while the instance has no users, so it goes before the seed.
+        for (const shot of selected.filter((s) => s.url === '/setup')) await take(contexts[shot.as].page, shot, args.out);
+
+        console.log('seeding demo data');
+        artisan('db:seed --class=DemoSeeder --force');
+
+        for (const role of ['admin', 'customer']) {
+            const mine = selected.filter((s) => s.as === role);
+            if (!mine.length) continue;
+            const { page } = contexts[role];
+            for (const shot of mine.filter((s) => isGuest(s) && s.url !== '/setup')) await take(page, shot, args.out);
+            await signIn(page, logins[role]);
+            for (const shot of mine.filter((s) => !isGuest(s))) await take(page, shot, args.out);
+        }
+    } catch (error) {
+        process.stderr.write(`----- app server log (last lines) -----\n${state.server.log.join('').slice(-6000)}\n`);
+        throw error;
+    }
+
+    console.log(`${selected.length} screenshot(s) in ${args.out}`);
+}
+
+try {
+    await main();
+} catch (error) {
+    process.stderr.write(`docs:screenshots: ${error.message}\n`);
+    process.exitCode = 1;
+} finally {
+    await teardown();
+}
