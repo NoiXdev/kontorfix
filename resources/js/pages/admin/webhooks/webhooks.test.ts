@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { webhookEventOptions } from './webhookForm';
 import {
     AUDIT_COPY,
-    FORM_COPY,
-    INCOMING_FORM_COPY,
-    REMOVE_SECRET,
-    secretPlaceholder,
-    SIGNATURE_HINT,
-    webhookTargetNote,
     auditCountLabel,
     auditWebhookOptions,
     deleteIncomingDialog,
@@ -15,7 +10,9 @@ import {
     deliveryTone,
     endpointCountLabel,
     filterAudit,
+    FORM_COPY,
     INCOMING_COPY,
+    INCOMING_FORM_COPY,
     incomingProviderLabel,
     legacyStatus,
     OUTGOING_COPY,
@@ -26,12 +23,16 @@ import {
     REDELIVER_FAILED,
     redeliverDialog,
     regenerateDialog,
+    REMOVE_SECRET,
+    retiredEventsNote,
     REVEAL_COPY,
+    secretPlaceholder,
+    SIGNATURE_HINT,
     WEBHOOK_TABS,
     webhookCountLabel,
     webhookEventLabel,
+    webhookTargetNote,
 } from './webhooks';
-import { webhookEventOptions } from './webhookForm';
 
 describe('webhookEventLabel', () => {
     it('names a known event in German', () => {
@@ -372,6 +373,18 @@ describe('webhook form copy', () => {
         expect(INCOMING_FORM_COPY.title).toBe('Eingehenden Endpunkt anlegen');
         expect(INCOMING_FORM_COPY.note).toBe(
             'Nach dem Anlegen werden URL und Secret einmalig angezeigt — tragen Sie beides im Git-Host als Webhook ein.',
+        );
+    });
+});
+
+describe('retiredEventsNote', () => {
+    it('says nothing when no stored event was retired', () => {
+        expect(retiredEventsNote([])).toBeNull();
+    });
+
+    it('names a retired event by its label and says it is dropped on save', () => {
+        expect(retiredEventsNote(['version.released'])).toBe(
+            'Dieser Webhook abonniert „Version veröffentlicht“. Das Event wird nicht mehr versendet und beim Speichern entfernt. Wählen Sie ein anderes Event.',
         );
     });
 });

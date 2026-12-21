@@ -420,7 +420,8 @@ it('drops a stored version.released from the edit form and saves without it', fu
     $this->actingAs(lifecycleAdmin())
         ->get(route('admin.webhooks.edit', $webhook))
         ->assertOk()
-        ->assertInertia(fn ($page) => $page->where('webhook.events', ['package.synced']));
+        ->assertInertia(fn ($page) => $page->where('webhook.events', ['package.synced'])
+            ->where('webhook.retired_events', ['version.released']));
 
     $this->actingAs(lifecycleAdmin())
         ->put(route('admin.webhooks.update', $webhook), ['url' => $webhook->url, 'events' => ['package.synced', 'version.released']])
@@ -430,4 +431,13 @@ it('drops a stored version.released from the edit form and saves without it', fu
         ->put(route('admin.webhooks.update', $webhook), ['url' => $webhook->url, 'events' => ['package.synced']])
         ->assertSessionHasNoErrors();
     expect($webhook->fresh()->events)->toBe(['package.synced']);
+});
+
+it('reports no retired events for a webhook that stores none', function () {
+    $webhook = Webhook::factory()->create(['events' => ['sync.failed']]);
+
+    $this->actingAs(lifecycleAdmin())
+        ->get(route('admin.webhooks.edit', $webhook))
+        ->assertInertia(fn ($page) => $page->where('webhook.events', ['sync.failed'])
+            ->where('webhook.retired_events', []));
 });

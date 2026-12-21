@@ -104,6 +104,18 @@ export function webhookEventLabel(event: string): string {
     return Object.hasOwn(webhookEventLabels, event) ? webhookEventLabels[event as WebhookEventKey] : event;
 }
 
+/** The edit form's note for stored events that can no longer be subscribed to, or null. */
+export function retiredEventsNote(events: readonly string[]): string | null {
+    if (events.length === 0) {
+        return null;
+    }
+    const names = events.map((event) => `„${webhookEventLabel(event)}“`).join(', ');
+
+    return events.length === 1
+        ? `Dieser Webhook abonniert ${names}. Das Event wird nicht mehr versendet und beim Speichern entfernt. Wählen Sie ein anderes Event.`
+        : `Dieser Webhook abonniert ${names}. Diese Events werden nicht mehr versendet und beim Speichern entfernt. Wählen Sie ein anderes Event.`;
+}
+
 /** The legacy disclosure's summary, split so the variable name can be set in mono. */
 export const LEGACY_SUMMARY = { before: 'Legacy-Endpunkte (globales ', code: 'KONTORFIX_INCOMING_WEBHOOK_SECRET', after: ')' } as const;
 

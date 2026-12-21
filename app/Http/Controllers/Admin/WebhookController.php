@@ -173,6 +173,9 @@ class WebhookController extends Controller
                 // A retired event (WebhookEvent::selectable()) would be posted back unseen
                 // and refused; dropping it here means the next save removes it.
                 'events' => WebhookEvent::onlySelectable($webhook->events ?? []),
+                // …and named here, so the form can say why a box the hook had is unticked
+                // (and why saving with nothing else ticked asks for an event).
+                'retired_events' => array_values(array_diff($webhook->events ?? [], WebhookEvent::onlySelectable($webhook->events ?? []))),
                 'enabled' => $webhook->enabled,
                 'has_secret' => (bool) $webhook->secret,
                 'organization' => $webhook->organization?->name,

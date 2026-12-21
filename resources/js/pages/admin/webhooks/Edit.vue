@@ -3,17 +3,19 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, useForm, type InertiaForm } from '@inertiajs/vue3';
 import { toast } from '@noix-dev/brix-core';
-import { Button, PageHeader } from '@noix-dev/brix-vue';
-import { provide, ref } from 'vue';
+import { Button, Callout, PageHeader } from '@noix-dev/brix-vue';
+import { computed, provide, ref } from 'vue';
 import Form from './Form.vue';
 import { webhookFormKey, type WebhookEditFormData, type WebhookFormData } from './webhookForm';
-import { FORM_COPY, TEST_FAILED } from './webhooks';
+import { FORM_COPY, retiredEventsNote, TEST_FAILED } from './webhooks';
 
 interface WebhookRecord {
     id: string;
     // The full URL: the one place it reaches the browser (V66). The secret never does.
     url: string;
     events: WebhookEditFormData['events'];
+    // Stored events that can no longer be subscribed to (App\Enums\WebhookEvent::selectable()).
+    retired_events: string[];
     enabled: boolean;
     has_secret: boolean;
     organization: string | null;
@@ -38,6 +40,8 @@ const form = useForm<WebhookEditFormData>({
 });
 
 provide(webhookFormKey, form as unknown as InertiaForm<WebhookFormData>);
+
+const retiredNote = computed(() => retiredEventsNote(props.webhook.retired_events));
 
 function submit() {
     form.transform((data) => ({ ...data, secret: data.secret || null })).put(route('admin.webhooks.update', props.webhook.id), {
@@ -89,6 +93,7 @@ function sendTest() {
                 </div>
 
                 <form class="space-y-4" @submit.prevent="submit">
+                    <Callout v-if="retiredNote" tone="warning">{{ retiredNote }}</Callout>
                     <Form mode="edit" :has-secret="props.webhook.has_secret" />
 
                     <div class="flex flex-wrap items-start justify-between gap-2">
