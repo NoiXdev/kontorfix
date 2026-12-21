@@ -142,3 +142,15 @@ it('links a group and a package only inside the active scope', function () {
     $all = $urls(['admin.scope_org_id' => null]);
     expect($all)->not->toBeEmpty()->and(array_filter($all))->toHaveCount(count($all));
 });
+
+// A Domain has no `name`, so it fell back to its UUID. Its hostname is what a reader knows it by.
+it('labels a domain subject by its hostname, in the timeline and in a scoped view', function () {
+    $domain = Domain::factory()->create(['hostname' => 'packages.acme.test']);
+    $activity = Activity::query()->where('subject_type', Domain::class)->where('subject_id', $domain->id)->latest('id')->firstOrFail();
+
+    expect(ActivityPresenter::present($activity)['subject_label'])->toBe('packages.acme.test');
+
+    $this->actingAs(scopeAdmin())->get('/admin/activity?subject_type=Domain&subject_id='.$domain->id)
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('scope.subject', ['type' => 'Domain', 'label' => 'packages.acme.test']));
+});

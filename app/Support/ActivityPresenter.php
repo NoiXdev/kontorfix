@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Domain;
 use App\Models\Group;
 use App\Models\Organization;
 use App\Models\Package;
@@ -49,7 +50,7 @@ class ActivityPresenter
             'description' => $a->description,
             'subject_type' => $a->subject_type ? class_basename($a->subject_type) : null,
             'subject_id' => $a->subject_id,
-            'subject_label' => $subject?->getAttribute('name') ?? $subject?->getKey(),
+            'subject_label' => self::subjectLabel($subject),
             'causer' => $causer?->getAttribute('name'),
             'changes' => self::redactChanges($a->attribute_changes?->toArray() ?? []),
             'created_at' => $a->created_at?->diffForHumans(),
@@ -64,6 +65,24 @@ class ActivityPresenter
         }
 
         return $row;
+    }
+
+    /**
+     * What a reader knows a subject by: its `name`, or for a Domain (which has none) its
+     * hostname. Falls back to the key, and to null for a deleted subject. Shared with the
+     * activity page's scoped-view heading so the two never name one subject differently.
+     */
+    public static function subjectLabel(?Model $subject): ?string
+    {
+        if ($subject === null) {
+            return null;
+        }
+
+        $label = $subject instanceof Domain
+            ? $subject->hostname
+            : $subject->getAttribute('name');
+
+        return (string) ($label ?? $subject->getKey());
     }
 
     /**

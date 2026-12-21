@@ -135,7 +135,7 @@ class ActivityController extends Controller
                 && str_starts_with($class, 'App\\Models\\')
                 && class_exists($class) && is_subclass_of($class, Model::class)) {
                 $model = $class::query()->find($subjectId);
-                $label = $model?->getAttribute('name') ?? $model?->getKey();
+                $label = ActivityPresenter::subjectLabel($model);
             }
 
             $subject = ['type' => class_basename($class), 'label' => $label];
