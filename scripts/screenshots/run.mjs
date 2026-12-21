@@ -12,8 +12,8 @@
 //     `.env` (DB_DATABASE=db). The server is `php -S` with Laravel's router script instead.
 //   - A cached config pins `.env`'s values. APP_CONFIG_CACHE points at a path that never exists,
 //     and the run refuses to start if bootstrap/cache/config.php is there anyway.
-// Before `migrate:fresh`, the run asks the app which database it resolved and aborts unless it is
-// SCREENS_DB. Teardown (finally, SIGINT, SIGTERM) stops the server and drops the database.
+// Before `migrate:fresh`, the run asks the app which database its live connection reached and
+// aborts unless it is SCREENS_DB (DB_URL is blanked, since it would override DB_DATABASE). Teardown (finally, SIGINT, SIGTERM) stops the server and drops the database.
 //
 // The fictional host: the screenshots are public, so every URL the app prints (registry
 // addresses, setup snippets) must name the demo world, not this machine. The app builds them
@@ -29,6 +29,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isolationProblem } from './isolation.mjs';
 import { pngSize, wholePageProblem } from './png.mjs';
 import { GUEST_PATHS, shots, validateShots } from './shots.mjs';
 
@@ -58,6 +59,8 @@ const SERVER_PATTERN = `php -S 0.0.0.0:${String(SERVER_PORT).slice(0, -1)}[${Str
 
 const SERVER_ENV = {
     DB_DATABASE: SCREENS_DB,
+    // Set but empty, so `.env` cannot supply one: a DB_URL would override DB_DATABASE.
+    DB_URL: '',
     APP_URL: BASE_URL,
     APP_CONFIG_CACHE: '/tmp/kontorfix-screens-no-config-cache.php',
     BROADCAST_CONNECTION: 'null',
@@ -147,13 +150,16 @@ function preflight() {
     return Number(published.host_port);
 }
 
-/** Asks the app, under the run's environment, which database and environment it resolved. */
+/**
+ * Asks the app, under the run's environment, which database its live connection reached and
+ * which environment it resolved. The config's `database` is not enough: a DB_URL overrides it.
+ */
 function assertIsolated() {
     const php = [
         "require 'vendor/autoload.php';",
         "$app = require 'bootstrap/app.php';",
         '$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();',
-        "echo json_encode(['db' => config('database.connections.'.config('database.default').'.database'),",
+        "echo json_encode(['db' => Illuminate\\Support\\Facades\\DB::selectOne('select current_database() as d')->d,",
         "'env' => app()->environment(), 'url' => config('app.url')]);",
     ].join(' ');
     const resolved = JSON.parse(
@@ -163,10 +169,8 @@ function assertIsolated() {
             .pop(),
     );
 
-    if (resolved.db !== SCREENS_DB || resolved.url !== BASE_URL) {
-        throw new Error(`the app resolved database "${resolved.db}" and URL "${resolved.url}", not the run's: refusing to continue.`);
-    }
-    if (resolved.env !== 'local') throw new Error(`APP_ENV is "${resolved.env}", the demo seeder needs "local".`);
+    const problem = isolationProblem(resolved, { db: SCREENS_DB, url: BASE_URL });
+    if (problem) throw new Error(problem);
 }
 
 const artisan = (args) => ddev(`${envPrefix()} php artisan ${args}`);
