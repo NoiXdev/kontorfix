@@ -38,6 +38,7 @@ use App\Services\Registry\RegistryUrl;
 use App\Services\Registry\SetupSnippetBuilder;
 use App\Services\Scanner\ScanCardPresenter;
 use App\Services\Scope\OrgScope;
+use App\Services\Vcs\ReadmeRenderer;
 use App\Services\Vcs\RepositoryProbe;
 use App\Support\ActivityPresenter;
 use App\Support\CredentialUrl;
@@ -284,7 +285,7 @@ class PackageController extends Controller
                 'is_git_sourced' => $package->isGitSourced(),
                 'name' => $package->name,
                 'description' => $package->description,
-                'readme_html' => $package->readme_html,
+                'readme_html' => ReadmeRenderer::isBlank($package->readme_html) ? null : $package->readme_html,
                 // The one read path of this column that did not redact. An inline
                 // `https://x-access-token:<PAT>@…` is a supported shape here, and the
                 // reader may be an admin of a *different* tenant sharing the registry —

@@ -147,3 +147,24 @@ it('leaves nothing at all behind for an image written without alt text', functio
         ->not->toContain('<img')
         ->not->toContain('/admin/delete-everything');
 });
+
+// A README of nothing but alt-less images and badges is common (a logo, a row of shields).
+// Images are unwrapped to their alt text, so the render was `<p></p>`: non-empty, so stored
+// and shown as a blank card instead of the "no README" empty state.
+it('renders a readme with no visible text as empty', function (string $source) {
+    expect(ReadmeRenderer::render($source, 'README.md'))->toBe('');
+})->with([
+    'alt-less image' => "![](https://example.test/logo.png)\n",
+    'linked badges' => "[![](https://example.test/b.svg)](https://example.test)\n![](https://example.test/c.png)",
+    'rule only' => '---',
+]);
+
+it('still renders a readme whose only text is an image alt', function () {
+    expect(ReadmeRenderer::render('![logo](https://example.test/logo.png)', 'README.md'))->toContain('logo');
+});
+
+it('treats stored html without visible text as no readme', function () {
+    expect(ReadmeRenderer::isBlank("<p></p>\n"))->toBeTrue()
+        ->and(ReadmeRenderer::isBlank(null))->toBeTrue()
+        ->and(ReadmeRenderer::isBlank('<p>Text</p>'))->toBeFalse();
+});

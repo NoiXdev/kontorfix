@@ -74,9 +74,24 @@ class ReadmeRenderer
             return '';
         }
 
-        return self::isMarkdown($filename)
+        $html = self::isMarkdown($filename)
             ? self::markdown($source)
             : '<pre class="readme-plain">'.e($source).'</pre>';
+
+        // A README of only alt-less images or badges renders to `<p></p>` once the images
+        // are unwrapped: non-empty, so it was stored and shown as a blank card. Nothing a
+        // reader can see is the same answer as an empty file.
+        return self::isBlank($html) ? '' : $html;
+    }
+
+    /**
+     * Whether rendered README HTML has no visible text — null, empty, or only tags and
+     * whitespace. Public because the detail pages apply it to rows stored before render()
+     * did, so those show the "no README" empty state until their next sync rewrites them.
+     */
+    public static function isBlank(?string $html): bool
+    {
+        return $html === null || trim(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5)) === '';
     }
 
     /**

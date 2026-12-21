@@ -17,6 +17,7 @@ use App\Services\Registry\RegistryUrl;
 use App\Services\Registry\SetupSnippetBuilder;
 use App\Services\RegistryAccessService;
 use App\Services\Scanner\ScanCardPresenter;
+use App\Services\Vcs\ReadmeRenderer;
 use App\Support\HistoryEncryption;
 use App\Support\VersionOrder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -278,7 +279,7 @@ class RegistryController extends Controller
                 'type' => $package->type->value,
                 'name' => $package->name,
                 'description' => $package->description,
-                'readme_html' => $package->readme_html,
+                'readme_html' => ReadmeRenderer::isBlank($package->readme_html) ? null : $package->readme_html,
                 'sync_status' => $package->sync_status->value,
                 'abandoned_at' => $package->abandoned_at?->toDateString(),
                 'replacement_package' => $package->replacement_package,
