@@ -61,9 +61,9 @@ const SERVER_ENV = {
     APP_URL: BASE_URL,
     APP_CONFIG_CACHE: '/tmp/kontorfix-screens-no-config-cache.php',
     BROADCAST_CONNECTION: 'null',
-    // The fallback only: DemoSeeder stores SMTP settings on a host that cannot resolve, so the
-    // mail page reads as configured and a send fails at the connection. No worker runs on this
-    // database's queue, so a queued mail is never even attempted.
+    // The fallback only: the run stores SMTP settings on a host that cannot resolve (see
+    // seedMailSettings), so the mail page reads as configured and a send fails at the
+    // connection. No worker runs on this database's queue, so a queued mail is never attempted.
     MAIL_MAILER: 'log',
     LOG_CHANNEL: 'stderr',
     CACHE_PREFIX: 'kontorfix_screens_cache_',
@@ -170,6 +170,20 @@ function assertIsolated() {
 }
 
 const artisan = (args) => ddev(`${envPrefix()} php artisan ${args}`);
+
+/**
+ * Mail looks configured, but nothing can leave: `.example` never resolves (RFC 2606). This is the
+ * run's business, not the DemoSeeder's, which also feeds presentable local demos (Mailpit).
+ */
+function seedMailSettings() {
+    const code = [
+        'App\\Models\\MailSetting::current()->update([',
+        "'mailer' => 'smtp', 'from_address' => 'kontorfix@nordlicht.example',",
+        "'from_name' => 'Nordlicht Webagentur', 'smtp_host' => 'smtp.nordlicht.example',",
+        "'smtp_port' => 587, 'smtp_encryption' => 'tls']);",
+    ].join(' ');
+    artisan(`tinker --execute=${quote(code)}`);
+}
 
 function startServer() {
     // Laravel's router script serves from the working directory, so it must be public/.
@@ -506,6 +520,7 @@ async function main() {
 
         console.log('seeding demo data');
         artisan('db:seed --class=DemoSeeder --force');
+        seedMailSettings();
 
         for (const role of ['admin', 'customer']) {
             const mine = selected.filter((s) => s.as === role);

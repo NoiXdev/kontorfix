@@ -65,8 +65,8 @@ it('seeds a demo world that covers every screen in the docs', function () {
         expect($package->versions_count)->toBeGreaterThanOrEqual(2);
     }
 
-    // Mail reads as configured, on a host that cannot resolve.
-    expect(MailSetting::sole()->only(['mailer', 'smtp_host']))->toBe(['mailer' => 'smtp', 'smtp_host' => 'smtp.nordlicht.example']);
+    // Mail settings are left alone, so a local demo can point at Mailpit.
+    expect(MailSetting::count())->toBe(0);
 
     // The Docker package's tag table must not open on an empty state.
     expect(Package::where('type', PackageType::Docker)->first()->ociTags()->count())->toBeGreaterThanOrEqual(2);
