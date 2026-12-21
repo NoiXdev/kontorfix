@@ -4,7 +4,7 @@ import { useSettingsProbe } from '@/composables/useSettingsProbe';
 import { PROBE_UNSAVED } from '@/lib/settingsProbe';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
-import { saveBarClass } from '@/pages/admin/saveBar';
+import { focusLastHeading, saveBarClass } from '@/pages/admin/saveBar';
 import { Head, useForm } from '@inertiajs/vue3';
 import {
     Badge,
@@ -20,7 +20,7 @@ import {
     SettingsRow,
     Switch,
 } from '@noix-dev/brix-vue';
-import { computed, ref, watch } from 'vue';
+import { computed, ref, watch, useTemplateRef } from 'vue';
 import {
     needsStorageConfirm,
     STORAGE_COPY as COPY,
@@ -56,6 +56,8 @@ const form = useForm<StorageForm>(toStorageForm(props.settings));
 
 // The test's field errors are kept apart from a save's: see useProbeFieldErrors.
 const probeErrors = useProbeFieldErrors(form);
+
+const saveForm = useTemplateRef<HTMLFormElement>('saveForm');
 
 const saveState = computed(() => {
     if (form.processing) {
@@ -132,7 +134,7 @@ watch(
         <div class="flex max-w-4xl flex-1 flex-col gap-6 p-4">
             <PageHeader :title="COPY.title" />
 
-            <form class="flex flex-col gap-4" @submit.prevent="submit">
+            <form ref="saveForm" class="flex flex-col gap-4" @submit.prevent="submit">
                 <SettingsCard :title="COPY.card">
                     <template #badge>
                         <Badge v-if="form.isDirty" tone="info">{{ COPY.changed }}</Badge>
@@ -202,7 +204,13 @@ watch(
                     </template>
                 </SettingsCard>
 
-                <SaveBar :state="saveState" :class="saveBarClass(saveState)" :error="COPY.invalid" @discard="discard" />
+                <SaveBar
+                    :state="saveState"
+                    :class="saveBarClass(saveState)"
+                    :error="COPY.invalid"
+                    @discard="discard"
+                    @focus-lost="focusLastHeading(saveForm)"
+                />
             </form>
 
             <SettingsCard :title="COPY.test" :description="COPY.testLead">

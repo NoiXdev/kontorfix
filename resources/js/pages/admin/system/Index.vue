@@ -3,11 +3,11 @@ import { useRegistryTypes } from '@/composables/useRegistryTypes';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { OCI_AUTO_CREATE_COST, OCI_AUTO_CREATE_LABEL } from '@/pages/admin/ociAutoCreate';
 import { type BreadcrumbItem } from '@/types';
-import { saveBarClass } from '@/pages/admin/saveBar';
+import { focusLastHeading, saveBarClass } from '@/pages/admin/saveBar';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { Badge, Callout, Checkbox, Input, PageHeader, SaveBar, SelectField, SettingsCard, SettingsRow, Switch } from '@noix-dev/brix-vue';
 import { ChevronRight } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import RiskyChangesDialog from './partials/RiskyChangesDialog.vue';
 import {
     changedSections,
@@ -74,6 +74,8 @@ function toggleType(type: string, on: boolean) {
     form.enabled_registry_types = on ? [...new Set([...form.enabled_registry_types, type])] : form.enabled_registry_types.filter((t) => t !== type);
 }
 
+const saveForm = useTemplateRef<HTMLFormElement>('saveForm');
+
 // As SettingsTab's, except that "dirty" is a card that changed: `form.isDirty` compares in order and
 // by type, so a type ticked off and on again, or the grace typed back, would read as unsaved.
 const saveState = computed(() => {
@@ -138,7 +140,7 @@ function discard() {
         <div class="flex max-w-4xl flex-1 flex-col gap-6 p-4">
             <PageHeader :title="COPY.heading" :description="COPY.lead" />
 
-            <form class="flex flex-col gap-4" @submit.prevent="submit">
+            <form ref="saveForm" class="flex flex-col gap-4" @submit.prevent="submit">
                 <SettingsCard :title="COPY.access.title">
                     <template #badge>
                         <Badge v-if="isChanged('access')" tone="info">{{ COPY.changed }}</Badge>
@@ -247,7 +249,13 @@ function discard() {
                     </SettingsRow>
                 </SettingsCard>
 
-                <SaveBar :state="saveState" :class="saveBarClass(saveState)" :error="COPY.invalid" @discard="discard" />
+                <SaveBar
+                    :state="saveState"
+                    :class="saveBarClass(saveState)"
+                    :error="COPY.invalid"
+                    @discard="discard"
+                    @focus-lost="focusLastHeading(saveForm)"
+                />
             </form>
 
             <RiskyChangesDialog

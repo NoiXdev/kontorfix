@@ -2,11 +2,11 @@
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { settingsCrumbs } from '@/lib/settingsNav';
-import { saveBarClass } from '@/pages/admin/saveBar';
+import { focusLastHeading, saveBarClass } from '@/pages/admin/saveBar';
 import { type SharedData, type User } from '@/types';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { Badge, Button, Callout, Input, SaveBar, SettingsCard, SettingsRow } from '@noix-dev/brix-vue';
-import { computed, ref } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import { DELETE_COPY, deleteRow, emailChanged, PROFILE_COPY as COPY, PROFILE_EMAIL_NOTE_ID, proofPayload } from './account';
 import PasswordProofDialog from './partials/PasswordProofDialog.vue';
 
@@ -28,6 +28,8 @@ const form = useForm({
 // The address of the last load or save: the gate callout measures against it.
 const initialEmail = ref(user.value.email);
 const gated = computed(() => emailChanged(initialEmail.value, form.email));
+
+const saveForm = useTemplateRef<HTMLFormElement>('saveForm');
 
 const saveState = computed(() => {
     if (form.processing) {
@@ -103,7 +105,7 @@ function destroy() {
                 </template>
             </Callout>
 
-            <form class="flex flex-col gap-4" @submit.prevent="submit">
+            <form ref="saveForm" class="flex flex-col gap-4" @submit.prevent="submit">
                 <SettingsCard :title="COPY.card" :description="COPY.lead">
                     <template #badge>
                         <Badge v-if="form.isDirty" tone="info">{{ COPY.changed }}</Badge>
@@ -132,7 +134,13 @@ function destroy() {
 
                 <Callout v-if="gated" tone="info" :title="COPY.gate.title">{{ COPY.gate.body }}</Callout>
 
-                <SaveBar :state="saveState" :class="saveBarClass(saveState)" :error="COPY.invalid" @discard="discard" />
+                <SaveBar
+                    :state="saveState"
+                    :class="saveBarClass(saveState)"
+                    :error="COPY.invalid"
+                    @discard="discard"
+                    @focus-lost="focusLastHeading(saveForm)"
+                />
             </form>
 
             <SettingsCard class="border-destructive" :title="DELETE_COPY.card" :description="DELETE_COPY.lead">

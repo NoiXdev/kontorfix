@@ -4,10 +4,10 @@ import { useSettingsProbe } from '@/composables/useSettingsProbe';
 import { PROBE_UNSAVED } from '@/lib/settingsProbe';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
-import { saveBarClass } from '@/pages/admin/saveBar';
+import { focusLastHeading, saveBarClass } from '@/pages/admin/saveBar';
 import { Head, useForm } from '@inertiajs/vue3';
 import { Badge, Button, Callout, Input, PageHeader, SaveBar, SegmentedChoice, SelectField, SettingsCard, SettingsRow } from '@noix-dev/brix-vue';
-import { computed, ref, watch } from 'vue';
+import { computed, ref, watch, useTemplateRef } from 'vue';
 import { MAIL_COPY as COPY, mailPayload, recipientReady, toMailForm, type Encryption, type MailForm, type Mailer, type MailSettings } from './mail';
 
 /**
@@ -32,6 +32,8 @@ const form = useForm<MailForm>(toMailForm(props.settings));
 
 // The test's field errors are kept apart from a save's: see useProbeFieldErrors.
 const probeErrors = useProbeFieldErrors(form);
+
+const saveForm = useTemplateRef<HTMLFormElement>('saveForm');
 
 const saveState = computed(() => {
     if (form.processing) {
@@ -95,7 +97,7 @@ watch(
 
             <Callout v-if="!props.delivers" tone="warning" :title="COPY.banner.title">{{ COPY.banner.body }}</Callout>
 
-            <form class="flex flex-col gap-4" @submit.prevent="submit">
+            <form ref="saveForm" class="flex flex-col gap-4" @submit.prevent="submit">
                 <SettingsCard :title="COPY.sections.sending">
                     <SettingsRow :label="COPY.driver" :error="form.errors.mailer" group>
                         <template #default="{ attrs, invalid }">
@@ -198,7 +200,13 @@ watch(
                     </SettingsRow>
                 </SettingsCard>
 
-                <SaveBar :state="saveState" :class="saveBarClass(saveState)" :error="COPY.invalid" @discard="discard" />
+                <SaveBar
+                    :state="saveState"
+                    :class="saveBarClass(saveState)"
+                    :error="COPY.invalid"
+                    @discard="discard"
+                    @focus-lost="focusLastHeading(saveForm)"
+                />
             </form>
 
             <SettingsCard :title="COPY.sections.test" :description="COPY.testLead">

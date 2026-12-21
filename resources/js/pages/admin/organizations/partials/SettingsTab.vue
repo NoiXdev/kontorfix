@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { Link, useForm } from '@inertiajs/vue3';
 import { Callout, FormField, Input, RadioGroup, SaveBar, SegmentedChoice, SwitchField } from '@noix-dev/brix-vue';
-import { saveBarClass } from '@/pages/admin/saveBar';
-import { computed, ref } from 'vue';
+import { focusLastHeading, saveBarClass } from '@/pages/admin/saveBar';
+import { computed, ref, useTemplateRef } from 'vue';
 import {
     autoCreateHint,
     autoCreateToChoice,
@@ -89,6 +89,8 @@ const typeErrors = computed(() =>
         .map(([, message]) => message),
 );
 
+const saveForm = useTemplateRef<HTMLFormElement>('saveForm');
+
 const saveState = computed(() => {
     if (form.processing) {
         return 'saving';
@@ -133,7 +135,7 @@ function discard() {
 </script>
 
 <template>
-    <form class="flex flex-col gap-4" @submit.prevent="submit">
+    <form ref="saveForm" class="flex flex-col gap-4" @submit.prevent="submit">
         <section class="flex flex-col gap-4 rounded-xl border border-border bg-card p-4">
             <h2 class="text-sm font-semibold">{{ SETTINGS_COPY.sections.address }}</h2>
 
@@ -224,7 +226,13 @@ function discard() {
             />
         </section>
 
-        <SaveBar :state="saveState" :class="saveBarClass(saveState)" :error="SETTINGS_INVALID" @discard="discard" />
+        <SaveBar
+            :state="saveState"
+            :class="saveBarClass(saveState)"
+            :error="SETTINGS_INVALID"
+            @discard="discard"
+            @focus-lost="focusLastHeading(saveForm)"
+        />
 
         <SlugChangeDialog v-model:open="dialogOpen" :change="change" :busy="form.processing" @confirm="send" />
     </form>
