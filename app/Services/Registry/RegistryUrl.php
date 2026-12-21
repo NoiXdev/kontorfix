@@ -50,7 +50,7 @@ class RegistryUrl
 
     /**
      * Bare host (without scheme, port or path) — for ~/.netrc, whose `machine` takes no port.
-     * Composer's auth.json and npm's auth line need hostAuthority() instead.
+     * Composer's auth.json needs hostAuthority(), npm's auth line npmOriginAuthority().
      */
     public function host(Group $group): string
     {
@@ -59,9 +59,9 @@ class RegistryUrl
 
     /**
      * Host plus `:port` when the registry's address names one — what Composer's
-     * `http-basic` key (Url::getOrigin() appends the port) and npm's `//host:port/…` auth
-     * line are matched against. Without the port, neither client finds the credential on
-     * an instance published on a non-default port.
+     * `http-basic` key is matched against (Url::getOrigin() appends any explicit port, a
+     * default one included). Without the port Composer does not find the credential on an
+     * instance published on a non-default port. npm differs: see npmOriginAuthority().
      */
     public function hostAuthority(Group $group): string
     {
@@ -72,6 +72,23 @@ class RegistryUrl
     public function originAuthority(): string
     {
         return $this->authority($this->origin());
+    }
+
+    /**
+     * The instance origin's authority as npm matches its `//host:port/…:_authToken=` line:
+     * like originAuthority(), but without a port that is the scheme's default. npm parses
+     * the registry URL with WHATWG URL, which drops `:443` on https and `:80` on http, so an
+     * auth line that keeps such a port is never found. Composer keeps an explicit port
+     * (Url::getOrigin()), which is why its auth.json key uses originAuthority() instead.
+     */
+    public function npmOriginAuthority(): string
+    {
+        $origin = $this->origin();
+        $scheme = strtolower((string) parse_url($origin, PHP_URL_SCHEME));
+        $port = parse_url($origin, PHP_URL_PORT);
+        $isDefault = ($scheme === 'https' && $port === 443) || ($scheme === 'http' && $port === 80);
+
+        return $isDefault ? (string) parse_url($origin, PHP_URL_HOST) : $this->authority($origin);
     }
 
     /**

@@ -91,6 +91,39 @@ it('keeps the port in the npm auth line and the composer auth key, but not in .n
         ->not->toContain('machine localhost:');
 });
 
+it('drops a scheme-default port from the npm auth line only', function (string $appUrl, string $host) {
+    // npm parses the registry URL with WHATWG URL, which drops `:443` on https and `:80` on
+    // http, and then looks up `//host/…:_authToken`. Composer's Url::getOrigin() keeps an
+    // explicit port, so its http-basic key keeps it too.
+    config(['app.url' => $appUrl]);
+    $organization = Organization::factory()->create(['slug' => 'kunde']);
+    $group = Group::factory()->for($organization)->create(['slug' => 'acme']);
+    $builder = app(SetupSnippetBuilder::class);
+
+    $snips = $builder->for($group->fresh());
+    expect($snips['npm'])->toContain("\n//{$host}/r/kunde/acme/:_authToken=<token>");
+    expect(array_keys(json_decode($snips['auth'], true)['http-basic']))->toBe([parse_url($appUrl, PHP_URL_HOST).':'.parse_url($appUrl, PHP_URL_PORT)]);
+
+    $org = $builder->forOrganization($organization->fresh());
+    expect($org['npm'])->toContain("\n//{$host}/o/kunde/:_authToken=<token>");
+    expect(array_keys(json_decode($org['auth'], true)['http-basic']))->toBe([parse_url($appUrl, PHP_URL_HOST).':'.parse_url($appUrl, PHP_URL_PORT)]);
+})->with([
+    'https on 443' => ['https://reg.example.test:443', 'reg.example.test'],
+    'http on 80' => ['http://reg.example.test:80', 'reg.example.test'],
+]);
+
+it('keeps the path line port but a bare domain line and domain composer key on a ported instance', function () {
+    config(['app.url' => 'http://localhost:8099']);
+    $group = Group::factory()->for(Organization::factory()->create(['slug' => 'kunde']))->create(['slug' => 'acme']);
+    Domain::factory()->for($group)->create(['hostname' => 'pkgs.acme.test']);
+
+    $snips = app(SetupSnippetBuilder::class)->for($group->fresh());
+
+    expect($snips['npm'])->toContain('//localhost:8099/r/kunde/acme/:_authToken=<token>')
+        ->toContain("\n//pkgs.acme.test/:_authToken=<token>");
+    expect(array_keys(json_decode($snips['auth'], true)['http-basic']))->toBe(['pkgs.acme.test']);
+});
+
 it('names the bare host in every auth line when app.url has no port', function () {
     $group = Group::factory()->for(Organization::factory()->create(['slug' => 'kunde']))->create(['slug' => 'acme']);
     $snips = app(SetupSnippetBuilder::class)->for($group->fresh());

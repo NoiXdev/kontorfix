@@ -198,9 +198,10 @@ class SetupSnippetBuilder
      */
     private function npm(Group $group): string
     {
-        // npm matches the auth line by host AND port, so the port stays in.
+        // npm matches the auth line by host and port as WHATWG URL normalises them: a
+        // non-default port stays in, a scheme-default one is dropped.
         $pathUrl = $this->url->origin().$this->url->path($group).'/';
-        $pathAuthority = $this->url->originAuthority().$this->url->path($group).'/';
+        $pathAuthority = $this->url->npmOriginAuthority().$this->url->path($group).'/';
 
         $block = "# Pfad-Variante — funktioniert sofort, ohne DNS-Eintrag\n"
             .$this->npmLines($group, $pathUrl, $pathAuthority);
@@ -245,9 +246,10 @@ class SetupSnippetBuilder
      */
     private function npmForOrganization(Organization $organization, string $path): string
     {
-        // npm matches the auth line by host AND port, so the port stays in.
+        // npm matches the auth line by host and port as WHATWG URL normalises them: a
+        // non-default port stays in, a scheme-default one is dropped.
         $url = $this->url->origin().$path.'/';
-        $authority = $this->url->originAuthority().$path.'/';
+        $authority = $this->url->npmOriginAuthority().$path.'/';
 
         $names = $this->access->packagesForOrganization($organization)
             ->where('type', PackageType::Npm)
