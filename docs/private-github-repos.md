@@ -1,8 +1,10 @@
 # Syncing private Git repositories (GitHub & co.)
 
-Composer packages are synced by cloning their Git repository. For a **private**
-repository that clone needs credentials. Kontorfix supports this with a per-package
-**access token** that is injected as an HTTPS auth header at sync time.
+A package in **Git-Mirror** mode gets its versions from the tags of a Git repository.
+That is the only mode for Composer and one of the modes for Python
+(`PackageSourceMode::allowedFor()`); npm and Docker packages are never Git-sourced. For a
+**private** repository the clone needs a token. Kontorfix sends it as an HTTPS
+`Authorization` header, bound to the repository's host, at probe and sync time.
 
 ## 1. Create a token
 
@@ -23,44 +25,73 @@ Any host that accepts HTTP Basic auth with the token as the password works:
 - **GitLab**: a project *Deploy token* or a PAT with `read_repository`.
 - **Bitbucket**: an *App password* with *Repositories: Read*.
 
-## 2. Store the token — inline or as a reusable credential
+The Basic-auth username follows the provider (`GitProvider::basicUsername()`):
+`x-access-token` for GitHub, `oauth2` for GitLab, `x-token-auth` for Bitbucket and `git`
+for *Generisch (HTTPS)*. A stored Git token may override it (*Benutzername*); a deploy
+token on GitLab, for example, needs its own username there.
 
-There are two ways to provide the token:
+## 2. Store the token — as a Git token or inline
 
-- **Reusable credential (recommended for more than one repo)**: admin console →
-  **Git-Tokens** → *Token hinterlegen*. Pick the **Provider** (GitHub / GitLab /
-  Bitbucket / generic — this sets the correct auth username), optionally a username,
-  and paste the token. Use **Testen** with a repository URL to confirm it works. The
-  credential is organization-scoped and can be assigned to many packages. When adding
-  a package you then just pick it under *Gespeicherter Token*.
-- **Inline (quick, one-off)**: paste the token directly into the package's
-  *Zugriffs-Token* field (treated as a GitHub token).
+- **Git token (recommended)**: admin console → **Git-Tokens** → *Token hinterlegen*.
+  Fields: *Name*, *Organisation* (when you administer more than one), *Provider*
+  (GitHub / GitLab / Bitbucket / Generisch (HTTPS)), *Host*, optional *Benutzername*, and
+  *Token*. *Host* defaults to the provider's own (`github.com`, `gitlab.com`,
+  `bitbucket.org`) and is required for *Generisch*; name a self-hosted GitLab or GitHub
+  Enterprise there, with a port if the server uses a non-default one. The token is sent to
+  that host only (see section 4).
+  A Git token belongs to its organization and can be assigned to any number of that
+  organization's packages. The operator can also release one of its own tokens to other
+  organizations (*Für alle Organisationen freigeben*, or *Freigegeben für* named
+  organizations); they see it read-only and may assign it to their packages. Withdrawing
+  the release ends it at the next sync: the package's sync fails with a message saying the
+  token is no longer released for the organization.
+  *Testen* on a row checks the token against a repository URL you enter (HTTPS only, and
+  on the token's host — anything else is refused before the request is sent).
+- **Inline token (one-off)**: paste the token into the package form's *Token einfügen*
+  field. It is stored on the package, sent with the GitHub username convention
+  (`x-access-token`), and bound to the repository host it was entered for.
 
-An assigned credential always takes precedence over an inline token.
+An assigned Git token always takes precedence over an inline token.
 
-## 3. Add the package with its token
+## 3. Add the package
 
-In the admin console → **Pakete → Paket hinzufügen** (or the quick-add on a registry's
-*Pakete* tab):
+Admin console → **Pakete → Paket hinzufügen**:
 
-1. **Typ**: `composer` (or `npm`).
-2. **Repository-URL**: the **HTTPS** clone URL, e.g. `https://github.com/acme/private.git`.
-   (Token auth only applies to HTTPS. For SSH URLs use a deploy key on the server instead.)
-3. **Gespeicherter Token**: pick a reusable credential, **or** paste a one-off token
-   into *Zugriffs-Token*.
-4. Click **Prüfen** — Kontorfix uses the token to reach the repo and preview its
-   name and versions. A green "Repository erreichbar" confirms the token works.
-5. **Anlegen** — the package is created and synced with the token.
+1. **Typ**: `composer`, or `python` with **Quelle** *Git-Mirror*.
+2. **Repository-URL**: the **HTTPS** clone URL, e.g.
+   `https://github.com/acme/private.git`. Tokens only apply to `https://`; for an
+   `ssh://` URL the server needs a deploy key instead. Scheme-less forms such as
+   `git@github.com:acme/private.git` are refused.
+3. Switch on **Privates Repository (Token nötig)**, then pick a Git token under
+   **Gespeicherter Token** (the list shows your organization's tokens and those released
+   to it), or leave it on *Kein Token / öffentlich* and paste a token into
+   **Token einfügen**.
+4. Click **Prüfen**. Kontorfix runs `git ls-remote` with the token, lists the version
+   tags and reads the manifest (`composer.json` / `pyproject.toml`) from the default
+   branch to fill in the name. „Repository erreichbar." confirms access. *Anlegen* stays
+   disabled until a probe succeeded.
+5. Pick the registries and click **Anlegen**. The package is created and its first sync is
+   queued.
+
+To change the URL or the token later, use the package's **Quelle** tab: *Speichern & neu
+synchronisieren* stores the change and syncs again. Switching *Privates Repository* off,
+or picking a Git token, removes an inline token.
 
 ## 4. How it is stored and used
 
-- The token is **encrypted at rest** and never returned to the browser or API
-  (it is write-only from the UI's perspective).
-- At sync time it is sent as an `Authorization: Basic …` header via git's
-  environment config — it is **not** written into the repository URL, the mirror's
-  `.git/config`, or the process arguments, and it is scrubbed from any error output.
-- To rotate: edit the package (re-enter a new token) or delete and recreate it.
-  Revoke the old token at the provider.
+- Tokens are **encrypted at rest** and never returned to the browser or the API. Leaving
+  the token field empty on edit keeps the stored one.
+- At probe and sync time the token is passed to git as an `Authorization: Basic …` header
+  through git's environment config (`GitAuth`), scoped to the repository's
+  `scheme://host:port`. It is **not** written into the repository URL, the mirror's
+  `.git/config` or the process arguments, and it is scrubbed from error output.
+  A token written into the URL itself (`https://user:token@host/…`) is taken out of the
+  URL the same way before git runs.
+- git does not follow HTTP redirects (`http.followRedirects=false`), with or without a
+  token. A repository URL that redirects (for example after a rename) has to be updated to
+  the new address.
+- To rotate: enter the new token on the Git token (edit, *Token*) or in the package's
+  *Quelle* tab, then revoke the old one at the provider.
 
 - A credential is **bound to one host** and its token is never sent anywhere else. For
   GitHub/GitLab/Bitbucket that host defaults to the provider's own; a self-hosted GitLab
@@ -99,10 +130,40 @@ The fix is the same as before: edit the credential, name the real host in the *H
 the token — the retarget guard asks for it because only someone who holds the secret may
 decide where it is sent.
 
+## Network policy for the repository host
+
+Every probe and sync passes `GitUrlSafety` first:
+
+- Only the schemes in `KONTORFIX_VCS_ALLOWED_SCHEMES` reach git (default `https,ssh`).
+- The host must resolve to public addresses only. A git server on a private network, or
+  one this container cannot resolve, is refused with „der Host konnte nicht als
+  öffentliche Adresse bestätigt werden". Name it in `KONTORFIX_VCS_ALLOWED_HOSTS` (exact
+  host or `*.suffix`, comma-separated) to exempt it from the address check; the scheme
+  check still applies.
+
 ## Troubleshooting
 
-- **"Zugriff verweigert — Repository privat?"** on *Prüfen*: the token is missing,
-  wrong, expired, or lacks *Contents: Read* on that repo.
+*Prüfen* reports one of these:
+
+- **„Zugriff verweigert — Repository privat? Für SSH einen Deploy-Key hinterlegen."**:
+  no token, a wrong or expired one, or one without *Contents: Read* on that repo.
+- **„Repository nicht gefunden."**: wrong URL, or a token that cannot see the repository
+  (some hosts answer "not found" instead of "denied").
+- **„Repository nicht erreichbar."**: DNS, network or timeout (30 s).
+- **„Repository konnte nicht gelesen werden."**: any other git error. The detail is in the
+  application log, not in the console.
+- **„Dieses Git-Token ist an … gebunden"**: the URL's host (port included) is not the
+  Git token's host. Fix the URL, or edit the Git token's *Host* and re-enter the token.
+- **„… konnte nicht gelesen werden — ggf. fehlt der Zugriff"** after „Repository
+  erreichbar.": the tags were listed but the manifest could not be read. Check the token's
+  permissions or type the name yourself.
+
+Later:
+
 - **SSH URL**: tokens are ignored for `ssh://` remotes — use a deploy key on the host.
 - **Sync shows "failed"** after previously working: the token likely expired or was
-  revoked — rotate it (step above).
+  revoked — rotate it (step above). If a Git token was released by the operator and the
+  release was withdrawn, the sync error says so; pick another token in the *Quelle* tab.
+- **Changing the repository host with an inline token** is refused („Beim Wechsel des
+  Repository-Hosts muss der gespeicherte Token neu gesetzt oder entfernt werden."): enter a
+  token for the new host or switch *Privates Repository* off.
