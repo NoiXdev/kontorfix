@@ -64,7 +64,7 @@
         "ziggy-js": "^2.7.0"
     },
     "optionalDependencies": {
-        "@rollup/rollup-linux-x64-gnu": "4.9.5",
+        "@rollup/rollup-linux-x64-gnu": "5.0.4",
         "lightningcss-linux-x64-gnu": "^1.29.1"
     }
 }
