@@ -407,15 +407,16 @@ async function take(page, shot, out) {
 
     // The console layout scrolls its content column, not the document, so `fullPage` alone
     // stops at the viewport. Grow the viewport by what that column hides, as a taller window
-    // would: the sidebar keeps its own layout, just with more room below its last entry.
-    const overflow = await innerOverflow(page);
+    // would: the sidebar keeps its own layout, just with more room below its last entry. The
+    // sidebar's own scroll counts too, so every shot shows the whole nav, never a cut-off one.
+    const overflow = await hiddenHeight(page);
     let grown = 0;
-    for (let i = 0; i < 5 && (await innerOverflow(page)) > 1; i++) {
-        grown += await innerOverflow(page);
+    for (let i = 0; i < 5 && (await hiddenHeight(page)) > 1; i++) {
+        grown += await hiddenHeight(page);
         await page.setViewportSize({ ...VIEWPORT, height: VIEWPORT.height + grown });
         await settle(page);
     }
-    const left = await innerOverflow(page);
+    const left = await hiddenHeight(page);
     if (left > 1) throw new Error(`${shot.name}: ${left}px still hidden in a scrolling element after growing the viewport`);
 
     const image = await page.screenshot({ ...options, fullPage: true });
@@ -426,14 +427,13 @@ async function take(page, shot, out) {
     console.log(`wrote ${file} (${height}px)`);
 }
 
-/** How far the tallest content scroller (not the document, not the sidebar) hides its content. */
-function innerOverflow(page) {
+/** How far the tallest scroller (the content column or the sidebar) hides its content. */
+function hiddenHeight(page) {
     return page.evaluate(() => {
         let most = 0;
         for (const el of document.querySelectorAll('body *')) {
-            // Small scrollers (a code block, a list box) are part of the design, not the page,
-            // and so is the sidebar's own scroll: a 1280×800 window cuts it off the same way.
-            if (el.clientHeight < 200 || el.closest('nav')) continue;
+            // Small scrollers (a code block, a list box) are part of the design, not the page.
+            if (el.clientHeight < 200) continue;
             const { overflowY } = getComputedStyle(el);
             if (overflowY !== 'auto' && overflowY !== 'scroll') continue;
             most = Math.max(most, el.scrollHeight - el.clientHeight);
@@ -463,6 +463,16 @@ async function signIn(page, login) {
     await page.locator('button[type="submit"]').click();
     await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 15_000 });
     await settle(page);
+
+    // Token, API-key and security pages ask for the password again ("Kurz bestätigen"). Do it
+    // once now, so those shots show the page itself and not the gate in front of it.
+    await page.goto('/confirm-password');
+    if (new URL(page.url()).pathname === '/confirm-password') {
+        await page.locator('input[name="password"]').fill(login.password);
+        await page.locator('button[type="submit"]').click();
+        await page.waitForURL((url) => url.pathname !== '/confirm-password', { timeout: 15_000 });
+        await settle(page);
+    }
 }
 
 // --- main ------------------------------------------------------------------------------------
