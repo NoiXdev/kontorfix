@@ -17,6 +17,7 @@ use App\Models\Webhook;
 use App\Models\WebhookDelivery;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Queue;
 use Spatie\Activitylog\Models\Activity;
@@ -73,7 +74,9 @@ it('seeds a demo world that covers every screen in the docs', function () {
         ->and(RetentionPolicy::count())->toBeGreaterThanOrEqual(1)
         ->and(RegistryToken::count())->toBeGreaterThanOrEqual(1)
         ->and(ApiKey::count())->toBeGreaterThanOrEqual(1)
-        ->and(Activity::count())->toBeGreaterThanOrEqual(10);
+        ->and(Activity::count())->toBeGreaterThanOrEqual(10)
+        // The page sorts newest first; it should open on the named entries, not creation noise.
+        ->and(Activity::query()->latest('created_at')->first()->log_name)->toBe('retention');
 
     // A licence that ends soon, so the expiry warning has something to show.
     expect(DB::table('organization_package')

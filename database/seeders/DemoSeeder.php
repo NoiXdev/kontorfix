@@ -66,7 +66,7 @@ class DemoSeeder extends Seeder
         $bergmann = $this->customer('Bergmann Schreinerei', 'bergmann');
         $kraemer = $this->customer('Krämer & Söhne Elektrotechnik', 'kraemer');
         $sonnen = $this->customer('Sonnenhof Bio-Laden', 'sonnenhof');
-        $lindau = $this->customer('Praxis Dr. Lindau', 'lindau', portal: false);
+        $this->customer('Praxis Dr. Lindau', 'lindau', portal: false);
 
         $admin = $this->user('Katja Nordmann', self::ADMIN_EMAIL, $operator, UserRole::Admin);
         $this->user('Jonas Petersen', 'jonas@demo.example', $operator, UserRole::Maintainer);
@@ -361,8 +361,12 @@ class DemoSeeder extends Seeder
         activity('oci')->causedBy($admin)->performedOn($shared)->log('Verwaiste Layer bereinigt');
         activity('retention')->performedOn($shared)->log('Aufbewahrungsrichtlinie angewendet');
 
-        Activity::query()->orderBy('id')->get()->each(function (Activity $row, int $i): void {
-            $row->forceFill(['created_at' => now()->subHours(($i + 1) * 7)])->save();
+        // Ids ascend in creation order, so the hand-written entries (highest ids) must get
+        // the smallest offsets: the page sorts newest first and should open on them.
+        $rows = Activity::query()->orderBy('id')->get();
+        $count = $rows->count();
+        $rows->each(function (Activity $row, int $i) use ($count): void {
+            $row->forceFill(['created_at' => now()->subHours(($count - $i) * 7)])->save();
         });
     }
 }
