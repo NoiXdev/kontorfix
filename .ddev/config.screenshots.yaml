@@ -1,10 +1,11 @@
 # The documentation screenshot run (scripts/screenshots/run.mjs, `npm run docs:screenshots`).
 #
 # The run serves the app a second time, inside the web container on port 8470, against a
-# throwaway database of its own. This exposes that port through the DDEV router as
-# https://kontorfix.ddev.site:8472, so Playwright on the host reaches it with the same
-# hostname (and therefore the same secure-cookie and passkey origin rules) as the normal app.
-# Nothing listens on it outside a run. Needs one `ddev restart` after it is first added.
+# throwaway database of its own. Listing the port here makes DDEV publish it on a host port
+# (127.0.0.1:<random>, read from `ddev describe`), which the run's browser contexts forward to.
+# The router ports are required fields but unused: the browser visits the demo's fictional host,
+# not kontorfix.ddev.site. Nothing listens on 8470 outside a run. Needs one `ddev restart` after
+# it is first added.
 web_extra_exposed_ports:
     - name: screenshots
       container_port: 8470

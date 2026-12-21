@@ -14,9 +14,18 @@
 //     and the run refuses to start if bootstrap/cache/config.php is there anyway.
 // Before `migrate:fresh`, the run asks the app which database it resolved and aborts unless it is
 // SCREENS_DB. Teardown (finally, SIGINT, SIGTERM) stops the server and drops the database.
+//
+// The fictional host: the screenshots are public, so every URL the app prints (registry
+// addresses, setup snippets) must name the demo world, not this machine. The app builds them
+// from APP_URL, which also drives its host allowlist and URL root, so APP_URL is the fictional
+// https origin and the browser really visits it. Nothing resolves that name: each browser
+// context answers every request itself, forwarding it over plain HTTP to the isolated server's
+// published port with the fictional Host and `X-Forwarded-Proto: https` (the app trusts private
+// proxy ranges). Requests to any other origin are aborted, so nothing leaves the run.
 
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,10 +36,20 @@ const DEFAULT_OUT = path.resolve(ROOT, '../noix-docs/src/assets/kontorfix');
 
 const SCREENS_DB = 'kontorfix_screens';
 const SERVER_PORT = 8470; // container_port in .ddev/config.screenshots.yaml
-const ROUTER_HTTP_PORT = 8471; // http_port there
-const ROUTER_HTTPS_PORT = 8472; // https_port there
-const HOST = 'kontorfix.ddev.site';
-const BASE_URL = `https://${HOST}:${ROUTER_HTTPS_PORT}`;
+const DEMO_SEEDER = path.join(ROOT, 'database/seeders/DemoSeeder.php');
+
+/** `pakete.<operator slug>.example`, from the DemoSeeder's operator organization. */
+function fictionalHost() {
+    const match = readFileSync(DEMO_SEEDER, 'utf8').match(/'slug' => '([a-z0-9-]+)',\s*'is_operator' => true/);
+    if (!match) throw new Error('DemoSeeder: operator organization slug not found');
+    return `pakete.${match[1]}.example`;
+}
+
+const HOST = fictionalHost();
+// A URL or host:port that names this machine. A bare 127.0.0.1 is allowed: the status page
+// lists the trusted proxy ranges, and that is a range, not an address of the run.
+const LOCAL_ADDRESS = /ddev\.site|\/\/(localhost|127\.0\.0\.1)|(localhost|127\.0\.0\.1):\d+|:84\d\d\b/;
+const BASE_URL = `https://${HOST}`;
 // `[0]` keeps the pattern from matching the shell that runs pkill/pgrep itself.
 const SERVER_PATTERN = `php -S 0.0.0.0:${String(SERVER_PORT).slice(0, -1)}[${String(SERVER_PORT).slice(-1)}]`;
 
@@ -105,12 +124,15 @@ function preflight() {
     const describe = spawnSync('ddev', ['describe', '-j'], { cwd: ROOT, encoding: 'utf8' });
     if (describe.status !== 0) throw new Error('`ddev describe` failed: is the DDEV project running (`ddev start`)?');
     const ports = JSON.parse(describe.stdout).raw?.services?.web?.host_ports_mapping ?? [];
-    if (!ports.some((p) => String(p.exposed_port) === String(SERVER_PORT))) {
+    const published = ports.find((p) => String(p.exposed_port) === String(SERVER_PORT));
+    if (!published) {
         throw new Error(`port ${SERVER_PORT} is not exposed: run \`ddev restart\` once to load .ddev/config.screenshots.yaml.`);
     }
     if (ddev(`pgrep -f ${quote(SERVER_PATTERN)} || true`).trim() !== '') {
         throw new Error(`something already runs on port ${SERVER_PORT} in the web container (an earlier run?).`);
     }
+    // The host side of the mapping changes with every `ddev restart`.
+    return Number(published.host_port);
 }
 
 /** Asks the app, under the run's environment, which database and environment it resolved. */
@@ -151,19 +173,116 @@ function startServer() {
     return { child, log };
 }
 
-async function waitForServer(server) {
-    const url = `http://${HOST}:${ROUTER_HTTP_PORT}/up`;
+/** One request to the isolated server, as if it came to the fictional host over https. */
+function forward(port, { method, path: target, headers, body }) {
+    return new Promise((resolve, reject) => {
+        const request = http.request(
+            {
+                host: '127.0.0.1',
+                port,
+                method,
+                path: target,
+                headers: { ...headers, host: HOST, 'x-forwarded-host': HOST, 'x-forwarded-proto': 'https', 'x-forwarded-port': '443' },
+            },
+            (response) => {
+                const chunks = [];
+                response.on('data', (c) => chunks.push(c));
+                response.on('end', () => resolve({ status: response.statusCode, headers: response.headers, body: Buffer.concat(chunks) }));
+                response.on('error', reject);
+            },
+        );
+        request.on('error', reject);
+        if (body) request.write(body);
+        request.end();
+    });
+}
+
+/**
+ * Follows the server's same-origin redirects itself: the browser would follow them over the
+ * network, where the fictional host does not resolve (Playwright routes only a redirect chain's
+ * first request). Each hop's cookies go into the next request, so a session renewed on the way
+ * (sign-in) holds, and all of them reach the browser with the final response.
+ */
+async function forwardFollowing(port, first) {
+    let request = first;
+    const setCookies = [];
+    for (let hop = 0; hop < 10; hop++) {
+        const response = await forward(port, request);
+        setCookies.push(...[response.headers['set-cookie'] ?? []].flat());
+        const location = response.headers.location;
+        if (response.status < 300 || response.status >= 400 || !location) return { ...response, setCookies };
+
+        const next = new URL(location, BASE_URL);
+        if (next.origin !== BASE_URL) return { ...response, setCookies };
+
+        const jar = new Map(
+            (request.headers.cookie ?? '')
+                .split(/;\s*/)
+                .filter(Boolean)
+                .map((pair) => [pair.split('=')[0], pair]),
+        );
+        for (const cookie of [response.headers['set-cookie'] ?? []].flat()) {
+            const pair = cookie.split(';')[0];
+            jar.set(pair.split('=')[0], pair);
+        }
+        const keepsBody = response.status === 307 || response.status === 308;
+        const headers = { ...request.headers, cookie: [...jar.values()].join('; ') };
+        if (!keepsBody) {
+            delete headers['content-type'];
+            delete headers['content-length'];
+        }
+        request = {
+            method: keepsBody ? request.method : 'GET',
+            path: next.pathname + next.search,
+            headers,
+            body: keepsBody ? request.body : null,
+        };
+    }
+    throw new Error(`too many redirects from ${first.path}`);
+}
+
+/** Answers every request of a browser context from the isolated server; see the header comment. */
+async function serveContext(context, port) {
+    await context.route('**/*', async (route) => {
+        const request = route.request();
+        const url = new URL(request.url());
+        if (url.origin !== BASE_URL) return route.abort();
+
+        const headers = await request.allHeaders();
+        for (const name of Object.keys(headers)) if (name.startsWith(':')) delete headers[name];
+        try {
+            const response = await forwardFollowing(port, {
+                method: request.method(),
+                path: url.pathname + url.search,
+                headers,
+                body: request.postDataBuffer(),
+            });
+            const out = {};
+            for (const [name, value] of Object.entries(response.headers)) {
+                if (['connection', 'transfer-encoding', 'content-length', 'keep-alive', 'set-cookie'].includes(name)) continue;
+                out[name] = Array.isArray(value) ? value.join(', ') : String(value);
+            }
+            // Playwright splits a multi-value Set-Cookie on newlines.
+            if (response.setCookies.length) out['set-cookie'] = response.setCookies.join('\n');
+            await route.fulfill({ status: response.status, headers: out, body: response.body });
+        } catch {
+            await route.abort().catch(() => {});
+        }
+    });
+}
+
+async function waitForServer(server, port) {
     for (let i = 0; i < 60; i++) {
         if (server.child.exitCode !== null) throw new Error('the app server exited during start-up');
         try {
-            const res = await fetch(url, { redirect: 'manual' });
+            const res = await forward(port, { method: 'GET', path: '/up', headers: {} });
             if (res.status === 200) return;
         } catch {
             // not up yet
         }
         await new Promise((r) => setTimeout(r, 500));
     }
-    throw new Error(`the app server did not answer on ${url}`);
+    throw new Error(`the app server did not answer on 127.0.0.1:${port}`);
 }
 
 // --- teardown --------------------------------------------------------------------------------
@@ -241,6 +360,14 @@ async function take(page, shot, out) {
         throw new Error(`${shot.name} (at ${page.url()}, page saved to ${debug}): ${error.message}`);
     }
 
+    // The shots are public: a URL that names this machine instead of the demo world is a defect.
+    const html = await page.content();
+    const leak = html.match(LOCAL_ADDRESS);
+    if (leak) {
+        const around = html.slice(Math.max(0, leak.index - 80), leak.index + 40).replace(/\s+/g, ' ');
+        throw new Error(`${shot.name}: the page names a local address: …${around}…`);
+    }
+
     const file = path.join(out, `${shot.name}.png`);
     const options = { path: file, animations: 'disabled' };
     if (shot.crop)
@@ -253,7 +380,7 @@ async function take(page, shot, out) {
 }
 
 function readDemoLogins() {
-    const source = readFileSync(path.join(ROOT, 'database/seeders/DemoSeeder.php'), 'utf8');
+    const source = readFileSync(DEMO_SEEDER, 'utf8');
     const constant = (name) => {
         const match = source.match(new RegExp(`const ${name} = '([^']+)'`));
         if (!match) throw new Error(`DemoSeeder::${name} not found`);
@@ -291,7 +418,7 @@ async function main() {
     const logins = readDemoLogins();
     mkdirSync(args.out, { recursive: true });
 
-    preflight();
+    const port = preflight();
 
     console.log(`creating database ${SCREENS_DB}`);
     state.dbCreated = true; // from here on, teardown drops it (if exists)
@@ -305,7 +432,7 @@ async function main() {
 
     console.log(`serving on ${BASE_URL}`);
     state.server = startServer();
-    await waitForServer(state.server);
+    await waitForServer(state.server, port);
 
     state.browser = await chromium.launch({ handleSIGINT: false, handleSIGTERM: false });
     const contexts = {};
@@ -316,8 +443,8 @@ async function main() {
             deviceScaleFactor: 2,
             colorScheme: 'light',
             locale: 'de-DE',
-            ignoreHTTPSErrors: true,
         });
+        await serveContext(context, port);
         // The spec wants the sidebar expanded; it is the default, but pin it.
         await context.addInitScript(() => localStorage.setItem('kontorfix.navCollapsed', 'false'));
         contexts[role] = { context, page: await context.newPage() };
