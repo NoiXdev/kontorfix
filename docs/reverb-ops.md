@@ -76,9 +76,12 @@ der Server lauscht. Er wird an drei Stellen gelesen:
 - `config/broadcasting.php` (Default `443`): Die App schickt ihre Events per HTTP
   an `REVERB_SCHEME://REVERB_HOST:REVERB_PORT`, also ebenfalls über den Proxy.
 - `config/reverb.php`, `apps.*.options.port` (Default `443`): dieselbe Adresse.
-- `docker/compose.yaml` reicht ihn beim Image-Build als `VITE_REVERB_PORT`
-  (`${REVERB_PORT:-443}`) durch. Der Wert landet in `resources/js/echo.ts` als
-  `wssPort` und ist der Port, den der Browser wählt.
+- Nur wenn das Image selbst gebaut wird: `docker/compose.yaml` reicht ihn beim
+  Image-Build als `VITE_REVERB_PORT` (`${REVERB_PORT:-443}`) durch. Der Wert landet in
+  `resources/js/echo.ts` als `wssPort` und ist der Port, den der Browser wählt. Das
+  veröffentlichte Image wurde von `.github/workflows/release.yml` mit dessen
+  `VITE_REVERB_PORT` gebaut (Default `443`); dort ändert `REVERB_PORT` in der `.env` den
+  Browser-Port nicht.
 
 Der Port, auf dem Reverb im Container lauscht, ist ein anderer: `8080`, fest per
 `--port=8080` im Entrypoint (`docker/entrypoint.sh`). Ohne dieses Flag, etwa bei
@@ -86,9 +89,10 @@ einem lokalen `php artisan reverb:start`, gilt `REVERB_SERVER_PORT`
 (`config/reverb.php`, Default `8080`). Diesen Port spricht nur der Proxy an
 (`reverb:8080`).
 
-Steht `REVERB_PORT=8080` in der `.env`, wählt der Browser `wss://<host>:8080` und
-die App publiziert an denselben Port. Den bedient hinter dem Proxy niemand: Es
-kommen weder Verbindungen noch Events an. Nur wenn Reverb ohne Proxy direkt
+Steht `REVERB_PORT=8080` in der `.env`, publiziert die App an diesen Port, und bei
+einem selbst gebauten Image wählt auch der Browser `wss://<host>:8080`. Den Port
+bedient hinter dem Proxy niemand: Es kommen keine Events an, bei einem selbst gebauten
+Image auch keine Verbindungen. Nur wenn Reverb ohne Proxy direkt
 erreichbar ist (reines Dev-Setup, siehe `.env.example`), sind öffentlicher Port
 und Server-Port gleich.
 
@@ -107,7 +111,7 @@ und Server-Port gleich.
 | `REVERB_SCHEME` | `https` in Prod, `http` in Dev |
 | `VITE_REVERB_APP_KEY` | Client-Spiegel von `REVERB_APP_KEY` |
 | `VITE_REVERB_HOST` | Client-Spiegel von `REVERB_HOST` |
-| `VITE_REVERB_PORT` | Port, den der **Browser** wählt — im Docker-Build aus `REVERB_PORT` (Default `443`) |
+| `VITE_REVERB_PORT` | Port, den der **Browser** wählt — beim eigenen Docker-Build aus `REVERB_PORT`, im veröffentlichten Image aus `release.yml` (Default jeweils `443`) |
 | `VITE_REVERB_SCHEME` | Client-Spiegel von `REVERB_SCHEME` |
 
 **Wichtig:** Die `VITE_REVERB_*`-Variablen werden von Vite zur **Build-Zeit** in
