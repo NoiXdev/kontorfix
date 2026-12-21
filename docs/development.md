@@ -140,6 +140,10 @@ npm run docs:screenshots -- --out /tmp/shots --only dashboard,portal-packages
   path, optional steps (`click`, `waitFor`, `scrollTo`) and an optional `crop` selector. Show
   pages have a fresh UUID on every seed, so their shots start at the index page and click the
   demo record's name. `/setup` and `/login` are shot signed out, the wizard before the seed.
+- The three README images in `docs/screenshots/` are not part of the run. Refresh them by hand
+  as top crops of fresh shots: `ffmpeg -i <shot>.png -vf crop=2560:<h>:0:0 <file>.png`, with
+  `dashboard` and `package-sharing` (as `package.png`) at a height of 1600 and `portal-setup`
+  at 1800. `sips -c` crops from the centre, so it cuts off the page header.
 
 The run is on the host (Node and Playwright); every PHP and npm step goes through `ddev exec`.
 It never writes `.env` and never touches the normal database:
@@ -162,13 +166,13 @@ It never writes `.env` and never touches the normal database:
   - A shot fails if its page names `ddev.site`, a localhost URL or a `:84xx` port.
 - The run's own setup must not show up as a product warning:
   - `TRUSTED_PROXIES` is just the web container's gateway, read at run time.
-  - `DemoSeeder` stores SMTP settings on `smtp.nordlicht.example`, which cannot resolve, and
-    no worker runs on the run's queue.
+  - After the seed, the run stores SMTP settings on `smtp.nordlicht.example`, which cannot
+    resolve, and no worker runs on the run's queue.
 - The console layout scrolls its content column, not the document. A full-page shot grows the
-  viewport until that column hides nothing (the sidebar's own scroll does not count) and
-  checks that the image is tall enough.
-- Before `migrate:fresh` it asks the app which database it resolved and stops unless it is
-  `kontorfix_screens`. It refuses to start with a cached config (`bootstrap/cache/config.php`)
+  viewport until neither that column nor the sidebar's own scroll hides anything, so every
+  shot shows the whole nav, and checks that the image is tall enough.
+- Before `migrate:fresh` it asks the app's live connection which database it reached and stops
+  unless it is `kontorfix_screens`. It blanks `DB_URL`, which would override `DB_DATABASE`. It refuses to start with a cached config (`bootstrap/cache/config.php`)
   or while `npm run dev` is running (`public/hot`).
 - On success, failure and Ctrl-C it stops the server and drops the database. If a step fails,
   it prints the server log and saves the page as it was to the system temp folder.
