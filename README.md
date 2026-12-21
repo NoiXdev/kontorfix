@@ -28,7 +28,19 @@ programming interface.
 
 ## Screenshots
 
-> _Screenshots coming soon._
+![The dashboard: packages, registries, tokens and sync status at a glance](docs/screenshots/dashboard.png)
+
+*The dashboard shows packages, registries, tokens and sync status at a glance.*
+
+![A package shared with several customers, each with a version window and an expiry date](docs/screenshots/package.png)
+
+*Share one package with several customers, each with a version window and an expiry date.*
+
+![The customer portal's setup page with ready-to-copy snippets for each package type](docs/screenshots/portal-setup.png)
+
+*Customers find ready-to-copy setup snippets for every package type in their own portal.*
+
+The screenshots show a fictional demo setup.
 
 ## Self-hosting
 
