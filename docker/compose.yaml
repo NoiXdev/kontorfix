@@ -3,12 +3,14 @@
 # is there now — the pull is part of the supply chain, and on a mutable tag it is
 # unauthenticated. The release workflow publishes an immutable version tag and signs the
 # image by digest (keyless cosign, bound to this repository's workflow identity), so an
-# operator can verify what they are about to run and pin it:
+# operator can verify what they are about to run and pin it. The image tag is the bare
+# version, `X.Y.Z` (e.g. `0.15.1`): the git tag and GitHub release are `vX.Y.Z`, but
+# docker/metadata-action's semver pattern drops the `v`.
 #
-#   cosign verify docker.io/<namespace>/<image>:vX.Y.Z \
+#   cosign verify docker.io/<namespace>/<image>:X.Y.Z \
 #     --certificate-identity-regexp '^https://github\.com/<owner>/<repo>/\.github/workflows/release\.yml@' \
 #     --certificate-oidc-issuer https://token.actions.githubusercontent.com
-#   docker buildx imagetools inspect docker.io/<namespace>/<image>:vX.Y.Z --format '{{.Manifest.Digest}}'
+#   docker buildx imagetools inspect docker.io/<namespace>/<image>:X.Y.Z --format '{{.Manifest.Digest}}'
 #
 # Then replace `:latest` below with `@sha256:<digest>` — every service, same digest. The
 # shipped file keeps `:latest` because a digest cannot be committed ahead of the release it
