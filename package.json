@@ -21,7 +21,7 @@
     "devDependencies": {
         "@commitlint/cli": "^21.3.0",
         "@commitlint/config-conventional": "^21.2.2",
-        "@eslint/js": "^9.19.0",
+        "@eslint/js": "^10.0.1",
         "@stoplight/elements": "^8.4.2",
         "@tailwindcss/forms": "^0.5.11",
         "@tailwindcss/vite": "^4.3.5",
