@@ -14,9 +14,9 @@ The API is documented with an OpenAPI 3 schema, generated from the code by
 | Interactive docs | `GET /docs/api` | Browsable reference (rendered in the browser). |
 | Raw OpenAPI JSON | `GET /docs/api.json` | Feed this to a client generator or Postman/Insomnia. |
 
-Access to the docs routes is restricted to **admins of the operator organization** (the
-same people who may use the management API). In `local` the docs are open for
-convenience.
+Access to the docs routes is restricted to **super-admins** (the `viewApiDocs` gate: an
+admin of the operator organization, or a user with the super-admin flag). In `local` the
+docs are open for convenience.
 
 Generate a typed client straight from the schema, e.g.:
 
@@ -54,7 +54,7 @@ Authorization: Bearer kfxapi_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ### Issuing a key
 
 - **In the GUI:** *Verwaltung → Robots* → create a robot → *Key ausstellen*.
-- **Via the API** (operator-admin only), for any user:
+- **Via the API** (super-admin only), for any user:
   `POST /api/v1/users/{user}/api-keys`.
 - **For yourself:** `POST /api/v1/me/api-keys`.
 
@@ -81,20 +81,45 @@ Two tiers protect the API:
 
 Everything below is under `https://<host>/api/v1`.
 
-| Area | Endpoints |
-| --- | --- |
-| Identity | `GET me`, `GET/POST/DELETE me/api-keys` |
-| Packages | `GET/POST packages`, `GET/DELETE packages/{package}`, `POST packages/{package}/resync`, `PUT packages/{package}/abandonment` |
-| Registries | `GET/POST groups`, `GET/PUT/DELETE groups/{group}` |
-| Registry sub-resources | `…/domains`, `…/upstreams`, `PUT …/packages` (assignment) |
-| Registry tokens | `GET/POST registry-tokens`, `DELETE registry-tokens/{token}` |
-| Webhooks | `GET/POST webhooks`, `DELETE webhooks/{webhook}` |
-| Status | `GET status` |
-| Organizations¹ | `GET/POST organizations`, `GET/DELETE organizations/{organization}` |
-| Users & robots¹ | `GET/POST users`, `PUT/DELETE users/{user}`, `POST users/{user}/api-keys` |
+Who may call an endpoint follows the three route groups in `routes/api.php`. Independently
+of the tier, every `POST`/`PUT`/`DELETE` needs a `write` key (see Authentication).
 
-¹ Organization/user management requires an **operator admin** key (not maintainer).
-Package/registry/webhook management requires an operator **admin or maintainer** key.
+- **Any key** (`api.auth` only): reads, plus managing your own API keys. Each controller scopes the result to the
+  organizations the key's owner belongs to (home organization plus memberships); a
+  super-admin sees everything.
+- **Organization admin or maintainer** (`operator` middleware, `User::canAdministerConsole()`):
+  writes. The key's owner must be admin or maintainer of at least one organization, and the
+  controllers additionally check that they administer the *target* organization, so a write
+  never crosses an organization boundary. A super-admin passes too.
+- **Super-admin** (`super` middleware, `User::isSuperAdmin()`): instance-wide
+  administration. A super-admin is a user with the super-admin flag, or an admin whose home
+  organization is the operator organization. A maintainer, or an admin of any other
+  organization, gets `403`.
+
+| Area | Endpoint | Access |
+| --- | --- | --- |
+| Identity | `GET me` | Any key |
+| | `GET/POST me/api-keys`, `DELETE me/api-keys/{apiKey}` | Any key (own keys only) |
+| Packages | `GET packages`, `GET packages/{package}` | Any key |
+| | `POST packages`, `POST packages/{package}/resync`, `PUT packages/{package}/abandonment`, `DELETE packages/{package}` | Org admin/maintainer |
+| Registries | `GET groups`, `GET groups/{group}` | Any key |
+| | `POST groups`, `PUT groups/{group}`, `DELETE groups/{group}` | Org admin/maintainer |
+| Domains | `GET groups/{group}/domains` | Any key |
+| | `POST groups/{group}/domains` (add a domain) | Super-admin |
+| | `DELETE groups/{group}/domains/{domain}` | Org admin/maintainer |
+| Upstreams | `GET groups/{group}/upstreams` | Any key |
+| | `POST groups/{group}/upstreams`, `DELETE groups/{group}/upstreams/{upstream}` | Org admin/maintainer |
+| Package assignment | `GET groups/{group}/packages` | Any key |
+| | `PUT groups/{group}/packages` | Org admin/maintainer |
+| Registry tokens | `GET/POST registry-tokens`, `DELETE registry-tokens/{registryToken}` | Org admin/maintainer |
+| Status | `GET status/packages` (sync status of your own organizations' packages) | Any key |
+| | `GET status` (instance health) | Super-admin |
+| Webhooks | `GET/POST webhooks`, `DELETE webhooks/{webhook}` | Super-admin |
+| Organizations | `GET/POST organizations`, `GET/DELETE organizations/{organization}` | Super-admin |
+| Users & robots | `GET/POST users`, `PUT/DELETE users/{user}`, `POST users/{user}/api-keys` | Super-admin |
+
+Adding a domain is super-admin only because a hostname is unique across the whole
+instance; removing one stays with the organization that owns the registry.
 
 ## Automation examples
 
@@ -210,10 +235,16 @@ curl -s "${auth[@]}" -H "Content-Type: application/json" \
   -d "{\"name\":\"ci\",\"group_id\":\"$gid\",\"ability\":\"read\"}"
 ```
 
-**Check instance health for monitoring**
+**Check instance health for monitoring** (super-admin key)
 
 ```bash
 curl -s "${auth[@]}" "$KFX/status"
+```
+
+**Check which of your packages failed to sync** (any key, scoped to your organizations)
+
+```bash
+curl -s "${auth[@]}" "$KFX/status/packages"
 ```
 
 ## Triggering syncs from your git host
