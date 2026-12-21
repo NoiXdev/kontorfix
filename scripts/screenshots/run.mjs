@@ -29,12 +29,15 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pngSize, wholePageProblem } from './png.mjs';
 import { GUEST_PATHS, shots, validateShots } from './shots.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const DEFAULT_OUT = path.resolve(ROOT, '../noix-docs/src/assets/kontorfix');
 
 const SCREENS_DB = 'kontorfix_screens';
+const VIEWPORT = { width: 1280, height: 800 };
+const SCALE = 2;
 const SERVER_PORT = 8470; // container_port in .ddev/config.screenshots.yaml
 const DEMO_SEEDER = path.join(ROOT, 'database/seeders/DemoSeeder.php');
 
@@ -58,6 +61,9 @@ const SERVER_ENV = {
     APP_URL: BASE_URL,
     APP_CONFIG_CACHE: '/tmp/kontorfix-screens-no-config-cache.php',
     BROADCAST_CONNECTION: 'null',
+    // The fallback only: DemoSeeder stores SMTP settings on a host that cannot resolve, so the
+    // mail page reads as configured and a send fails at the connection. No worker runs on this
+    // database's queue, so a queued mail is never even attempted.
     MAIL_MAILER: 'log',
     LOG_CHANNEL: 'stderr',
     CACHE_PREFIX: 'kontorfix_screens_cache_',
@@ -131,6 +137,12 @@ function preflight() {
     if (ddev(`pgrep -f ${quote(SERVER_PATTERN)} || true`).trim() !== '') {
         throw new Error(`something already runs on port ${SERVER_PORT} in the web container (an earlier run?).`);
     }
+    // Forwarded requests reach the server from the web container's gateway. Trusting exactly
+    // that address keeps the status page's proxy check green, where the developer's own .env
+    // usually trusts whole private ranges.
+    const gateway = ddev(`ip route | awk '/default/ {print $3}'`).trim();
+    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(gateway)) throw new Error(`could not read the web container's gateway (got "${gateway}")`);
+    SERVER_ENV.TRUSTED_PROXIES = gateway;
     // The host side of the mapping changes with every `ddev restart`.
     return Number(published.host_port);
 }
@@ -370,13 +382,50 @@ async function take(page, shot, out) {
 
     const file = path.join(out, `${shot.name}.png`);
     const options = { path: file, animations: 'disabled' };
-    if (shot.crop)
+    if (shot.crop) {
         await page
             .locator(shot.crop)
             .first()
             .screenshot({ ...options, timeout: 10_000 });
-    else await page.screenshot({ ...options, fullPage: true });
-    console.log(`wrote ${file}`);
+        console.log(`wrote ${file}`);
+        return;
+    }
+
+    // The console layout scrolls its content column, not the document, so `fullPage` alone
+    // stops at the viewport. Grow the viewport by what that column hides, as a taller window
+    // would: the sidebar keeps its own layout, just with more room below its last entry.
+    const overflow = await innerOverflow(page);
+    let grown = 0;
+    for (let i = 0; i < 5 && (await innerOverflow(page)) > 1; i++) {
+        grown += await innerOverflow(page);
+        await page.setViewportSize({ ...VIEWPORT, height: VIEWPORT.height + grown });
+        await settle(page);
+    }
+    const left = await innerOverflow(page);
+    if (left > 1) throw new Error(`${shot.name}: ${left}px still hidden in a scrolling element after growing the viewport`);
+
+    const image = await page.screenshot({ ...options, fullPage: true });
+    await page.setViewportSize(VIEWPORT);
+    const { height } = pngSize(image);
+    const problem = wholePageProblem({ baseHeight: VIEWPORT.height, overflow, scale: SCALE, imageHeight: height });
+    if (problem) throw new Error(`${shot.name}: ${problem}`);
+    console.log(`wrote ${file} (${height}px)`);
+}
+
+/** How far the tallest content scroller (not the document, not the sidebar) hides its content. */
+function innerOverflow(page) {
+    return page.evaluate(() => {
+        let most = 0;
+        for (const el of document.querySelectorAll('body *')) {
+            // Small scrollers (a code block, a list box) are part of the design, not the page,
+            // and so is the sidebar's own scroll: a 1280×800 window cuts it off the same way.
+            if (el.clientHeight < 200 || el.closest('nav')) continue;
+            const { overflowY } = getComputedStyle(el);
+            if (overflowY !== 'auto' && overflowY !== 'scroll') continue;
+            most = Math.max(most, el.scrollHeight - el.clientHeight);
+        }
+        return most;
+    });
 }
 
 function readDemoLogins() {
@@ -439,8 +488,8 @@ async function main() {
     for (const role of ['admin', 'customer']) {
         const context = await state.browser.newContext({
             baseURL: BASE_URL,
-            viewport: { width: 1280, height: 800 },
-            deviceScaleFactor: 2,
+            viewport: VIEWPORT,
+            deviceScaleFactor: SCALE,
             colorScheme: 'light',
             locale: 'de-DE',
         });
