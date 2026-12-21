@@ -56,6 +56,10 @@ resources/js/**/*.test.ts
 # image it would otherwise ship in.
 phpunit.e2e.xml
 
+# The commit-message rules (CI's commitlint job and .githooks/commit-msg). They check git
+# history, which never exists inside the image.
+commitlint.config.mjs
+
 # Developer tooling, never executed inside the image. check-runtime-props.mjs compiles the
 # Vue components and reports which runtime props each one actually emits — a class of defect
 # no other gate detects, but a check that belongs on a workstation, not in a container.
