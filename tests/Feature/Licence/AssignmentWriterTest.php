@@ -107,7 +107,6 @@ it('refuses a customer admin writing bounds on a shared package, leaving the row
         new VersionBounds('2.0.0', '3.0.0'),
     );
 
-    // @phpstan-ignore-next-line argument.type (Pest's stub is stricter than what it actually accepts at runtime)
     expect($thrown)->toThrow(function (HttpException $e) {
         expect($e->getStatusCode())->toBe(403);
     });
@@ -174,7 +173,6 @@ it('refuses a customer admin assigning a shared package via assign(), creating n
         VersionBounds::unlimited(),
     );
 
-    // @phpstan-ignore-next-line argument.type (Pest's stub is stricter than what it actually accepts at runtime)
     expect($thrown)->toThrow(function (HttpException $e) {
         expect($e->getStatusCode())->toBe(403);
     });
@@ -194,7 +192,6 @@ it('refuses assigning a package owned outside the target registrys organization 
         VersionBounds::unlimited(),
     );
 
-    // @phpstan-ignore-next-line argument.type (Pest's stub is stricter than what it actually accepts at runtime)
     expect($thrown)->toThrow(function (HttpException $e) {
         expect($e->getStatusCode())->toBe(403);
     });
@@ -223,7 +220,6 @@ it('refuses a customer admin revoking a shared assignment, leaving the row in pl
 
     $thrown = fn () => app(AssignmentWriter::class)->revoke($this->registry, $this->shared);
 
-    // @phpstan-ignore-next-line argument.type (Pest's stub is stricter than what it actually accepts at runtime)
     expect($thrown)->toThrow(function (HttpException $e) {
         expect($e->getStatusCode())->toBe(403);
     });
@@ -474,7 +470,6 @@ it('refuses write() by an account with no relationship to the target group, even
         VersionBounds::unlimited(),
     );
 
-    // @phpstan-ignore-next-line argument.type (Pest's stub is stricter than what it actually accepts at runtime)
     expect($thrown)->toThrow(function (HttpException $e) {
         expect($e->getStatusCode())->toBe(403);
     });

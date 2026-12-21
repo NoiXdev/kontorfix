@@ -193,7 +193,6 @@ it('throws MirrorSyncFailed naming PEP 691 when the response is not valid JSON',
     ]);
 
     $thrown = fn () => app(MirrorImporter::class)->import($pkg, $source);
-    // @phpstan-ignore-next-line argument.type (Pest's stub is stricter than what it actually accepts at runtime)
     expect($thrown)->toThrow(function (MirrorSyncFailed $e) {
         expect($e->getMessage())->toContain('PEP 691');
     });
@@ -210,7 +209,6 @@ it('throws MirrorSyncFailed when the mirror has no PEP 691 metadata for the proj
     Http::fake(['*/simple/missing/' => Http::response('', 404)]);
 
     $thrown = fn () => app(MirrorImporter::class)->import($pkg, $source);
-    // @phpstan-ignore-next-line argument.type (Pest's stub is stricter than what it actually accepts at runtime)
     expect($thrown)->toThrow(function (MirrorSyncFailed $e) {
         expect($e->getMessage())->toContain('nicht gefunden')->toContain('PEP 691');
     });
@@ -227,7 +225,6 @@ it('keeps the metadata-fetch failure message entirely German, never splicing in 
     Http::fake(['*/simple/pkg/' => Http::response('boom', 500)]);
 
     $thrown = fn () => app(MirrorImporter::class)->import($pkg, $source);
-    // @phpstan-ignore-next-line argument.type (Pest's stub is stricter than what it actually accepts at runtime)
     expect($thrown)->toThrow(function (MirrorSyncFailed $e) {
         expect($e->getMessage())
             ->toContain('HTTP 500')

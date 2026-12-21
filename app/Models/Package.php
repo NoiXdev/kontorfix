@@ -21,9 +21,11 @@ use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
 /**
- * @property-read GroupPackage $pivot The pivot row when loaded through Group::packages() /
- *                                     Package::groups() — the only belongsToMany this model
- *                                     participates in.
+ * @property-read GroupPackage|OrganizationPackage $pivot The pivot row: a registry assignment when
+ *                                                        loaded through Group::packages() or
+ *                                                        Package::groups(), an org-wide licence
+ *                                                        through Organization::licensedPackages()
+ *                                                        or Package::organizations().
  */
 class Package extends Model
 {

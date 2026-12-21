@@ -167,7 +167,6 @@ it('throws MirrorSyncFailed when the mirror has no Composer-v2 metadata for the 
     // instance) — Throwable is an interface and is rejected by that same reflection check,
     // so the parameter has to name MirrorSyncFailed itself.
     $thrown = fn () => app(MirrorImporter::class)->import($pkg, $source);
-    // @phpstan-ignore-next-line argument.type (Pest's stub is stricter than what it actually accepts at runtime)
     expect($thrown)->toThrow(function (MirrorSyncFailed $e) {
         expect($e->getMessage())->toContain('nicht gefunden')->toContain('Composer-v2');
     });
@@ -184,7 +183,6 @@ it('keeps the metadata-fetch failure message entirely German, never splicing in 
     Http::fake(['*/p2/acme/demo.json' => Http::response('boom', 500)]);
 
     $thrown = fn () => app(MirrorImporter::class)->import($pkg, $source);
-    // @phpstan-ignore-next-line argument.type (Pest's stub is stricter than what it actually accepts at runtime)
     expect($thrown)->toThrow(function (MirrorSyncFailed $e) {
         expect($e->getMessage())
             ->toContain('HTTP 500')
@@ -209,7 +207,6 @@ it('keeps the dist-fetch failure message entirely German, never splicing in Upst
     ]);
 
     $thrown = fn () => app(MirrorImporter::class)->import($pkg, $source);
-    // @phpstan-ignore-next-line argument.type (Pest's stub is stricter than what it actually accepts at runtime)
     expect($thrown)->toThrow(function (MirrorSyncFailed $e) {
         expect($e->getMessage())
             ->toContain('HTTP 500')

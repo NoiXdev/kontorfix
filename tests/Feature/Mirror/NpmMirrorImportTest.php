@@ -273,7 +273,6 @@ it('throws MirrorSyncFailed with a German "nicht gefunden" message when the mirr
     Http::fake(['*/acme-missing' => Http::response('', 404)]);
 
     $thrown = fn () => app(MirrorImporter::class)->import($pkg, $source);
-    // @phpstan-ignore-next-line argument.type (Pest's stub is stricter than what it actually accepts at runtime)
     expect($thrown)->toThrow(function (MirrorSyncFailed $e) {
         expect($e->getMessage())->toContain('nicht gefunden');
     });
@@ -290,7 +289,6 @@ it('keeps the packument-fetch failure message entirely German, never splicing in
     Http::fake(['*/acme-demo' => Http::response('boom', 500)]);
 
     $thrown = fn () => app(MirrorImporter::class)->import($pkg, $source);
-    // @phpstan-ignore-next-line argument.type (Pest's stub is stricter than what it actually accepts at runtime)
     expect($thrown)->toThrow(function (MirrorSyncFailed $e) {
         expect($e->getMessage())
             ->toContain('HTTP 500')

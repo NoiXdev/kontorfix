@@ -164,7 +164,7 @@ class LoginRequest extends FormRequest
             $matches = false;
         }
 
-        if (! $matches || ! $user) {
+        if ($user === null || ! $matches) {
             $this->penaliseFailure($user);
 
             throw ValidationException::withMessages([

@@ -38,7 +38,6 @@ it('throws UpstreamException on a 500, carrying the status as a language-neutral
     $up = Upstream::factory()->create(['url' => 'https://repo.test', 'auth_token' => null]);
 
     $thrown = fn () => app(UpstreamClient::class)->getJson($up, '/p2/x/y.json');
-    // @phpstan-ignore-next-line argument.type (Pest's stub is stricter than what it actually accepts at runtime)
     expect($thrown)->toThrow(function (UpstreamException $e) {
         // status() is what a caller (e.g. MirrorSyncFailed) should read instead of
         // getMessage(), which is English prose not meant to be shown to an operator.
@@ -51,7 +50,6 @@ it('leaves status() null for a transport-level refusal that never got an upstrea
     Http::fake(['repo.test/*' => Http::response('', 302, ['Location' => ''])]);
 
     $thrown = fn () => app(UpstreamClient::class)->getJson($up, '/p2/x/y.json');
-    // @phpstan-ignore-next-line argument.type (Pest's stub is stricter than what it actually accepts at runtime)
     expect($thrown)->toThrow(function (UpstreamException $e) {
         expect($e->status())->toBeNull();
     });
