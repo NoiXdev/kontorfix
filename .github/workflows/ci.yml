@@ -37,12 +37,12 @@ jobs:
           --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5.0.0
-      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           extensions: pgsql, redis, zip, intl, pcntl
           coverage: none
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v5
         with: { node-version: '22', cache: 'npm' }
       - name: Install PHP dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
