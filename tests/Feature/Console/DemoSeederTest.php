@@ -5,6 +5,7 @@ use App\Enums\SyncStatus;
 use App\Enums\UserRole;
 use App\Models\ApiKey;
 use App\Models\Domain;
+use App\Models\MailSetting;
 use App\Models\MirrorSource;
 use App\Models\NotificationRecipient;
 use App\Models\Organization;
@@ -63,6 +64,9 @@ it('seeds a demo world that covers every screen in the docs', function () {
     foreach (Package::withCount('versions')->get() as $package) {
         expect($package->versions_count)->toBeGreaterThanOrEqual(2);
     }
+
+    // Mail reads as configured, on a host that cannot resolve.
+    expect(MailSetting::sole()->only(['mailer', 'smtp_host']))->toBe(['mailer' => 'smtp', 'smtp_host' => 'smtp.nordlicht.example']);
 
     // The Docker package's tag table must not open on an empty state.
     expect(Package::where('type', PackageType::Docker)->first()->ociTags()->count())->toBeGreaterThanOrEqual(2);

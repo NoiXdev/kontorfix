@@ -160,6 +160,13 @@ It never writes `.env` and never touches the normal database:
     same-origin redirects itself.
   - Requests to any other origin are aborted.
   - A shot fails if its page names `ddev.site`, a localhost URL or a `:84xx` port.
+- The run's own setup must not show up as a product warning:
+  - `TRUSTED_PROXIES` is just the web container's gateway, read at run time.
+  - `DemoSeeder` stores SMTP settings on `smtp.nordlicht.example`, which cannot resolve, and
+    no worker runs on the run's queue.
+- The console layout scrolls its content column, not the document. A full-page shot grows the
+  viewport until that column hides nothing (the sidebar's own scroll does not count) and
+  checks that the image is tall enough.
 - Before `migrate:fresh` it asks the app which database it resolved and stops unless it is
   `kontorfix_screens`. It refuses to start with a cached config (`bootstrap/cache/config.php`)
   or while `npm run dev` is running (`public/hot`).

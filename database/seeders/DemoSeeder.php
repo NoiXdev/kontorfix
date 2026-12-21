@@ -14,6 +14,7 @@ use App\Enums\WebhookEvent;
 use App\Models\ApiKey;
 use App\Models\Domain;
 use App\Models\Group;
+use App\Models\MailSetting;
 use App\Models\MirrorSource;
 use App\Models\NotificationRecipient;
 use App\Models\OciBlob;
@@ -259,6 +260,17 @@ class DemoSeeder extends Seeder
             'name' => 'Support-Team',
             'events' => [NotificationEvent::SyncFailed->value, NotificationEvent::WebhookDeliveryFailed->value],
             'enabled' => true,
+        ]);
+
+        // Mail looks configured, but nothing can leave: `.example` never resolves (RFC 2606),
+        // so a send fails at the connection instead of reaching anyone.
+        MailSetting::create([
+            'mailer' => 'smtp',
+            'from_address' => 'kontorfix@nordlicht.example',
+            'from_name' => 'Nordlicht Webagentur',
+            'smtp_host' => 'smtp.nordlicht.example',
+            'smtp_port' => 587,
+            'smtp_encryption' => 'tls',
         ]);
 
         RetentionPolicy::create([
