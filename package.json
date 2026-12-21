@@ -54,7 +54,7 @@
         "concurrently": "^10.1.0",
         "laravel-echo": "^2.6.3",
         "laravel-vite-plugin": "^1.0",
-        "lucide-vue-next": "^0.468.0",
+        "lucide-vue-next": "^1.0.0",
         "pusher-js": "^8.6.0",
         "sucrase": "^3.35.1",
         "typescript": "^5.9.3",
