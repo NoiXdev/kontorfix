@@ -50,7 +50,7 @@ class ActivityPresenter
             'description' => $a->description,
             'subject_type' => $a->subject_type ? class_basename($a->subject_type) : null,
             'subject_id' => $a->subject_id,
-            'subject_label' => self::subjectLabel($subject),
+            'subject_label' => self::subjectLabel($subject) ?? self::loggedLabel($a),
             'causer' => $causer?->getAttribute('name'),
             'changes' => self::redactChanges($a->attribute_changes?->toArray() ?? []),
             'created_at' => $a->created_at?->diffForHumans(),
@@ -83,6 +83,24 @@ class ActivityPresenter
             : $subject->getAttribute('name');
 
         return (string) ($label ?? $subject->getKey());
+    }
+
+    /**
+     * The label of a subject that no longer loads, from what the log itself recorded. Only a
+     * Domain gets one: it is the subject whose label is not its `name` and whose deletion is
+     * worth reading back (an instance-wide hostname claim released). `attributes` carries the
+     * values of a created/deleted row, `old` the previous ones of an update.
+     */
+    private static function loggedLabel(Activity $a): ?string
+    {
+        if ($a->subject_type !== Domain::class) {
+            return null;
+        }
+
+        $changes = $a->attribute_changes?->toArray() ?? [];
+        $hostname = $changes['attributes']['hostname'] ?? $changes['old']['hostname'] ?? null;
+
+        return is_string($hostname) && $hostname !== '' ? $hostname : null;
     }
 
     /**

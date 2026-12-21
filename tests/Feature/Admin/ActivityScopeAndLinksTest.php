@@ -154,3 +154,16 @@ it('labels a domain subject by its hostname, in the timeline and in a scoped vie
         ->assertOk()
         ->assertInertia(fn ($page) => $page->where('scope.subject', ['type' => 'Domain', 'label' => 'packages.acme.test']));
 });
+
+// Once the row is gone there is no subject to ask, but the log itself carries the hostname.
+it('labels a deleted domain subject by its logged hostname', function () {
+    $domain = Domain::factory()->create(['hostname' => 'gone.acme.test']);
+    $domain->delete();
+
+    $rows = Activity::query()->where('subject_type', Domain::class)->where('subject_id', $domain->id)->get();
+    expect($rows->pluck('event')->all())->toContain('created', 'deleted');
+
+    foreach ($rows as $activity) {
+        expect(ActivityPresenter::present($activity->fresh())['subject_label'])->toBe('gone.acme.test');
+    }
+});
