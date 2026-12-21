@@ -121,6 +121,43 @@ and no matching image, it fails with a clear message rather than a confusing com
 **Not covered, and still manual:** custom domains at the host root, and anything that only
 appears behind Traefik with real TLS.
 
+## Documentation screenshots
+
+The user documentation on docs.noix.dev shows the app with the fictional `DemoSeeder` world.
+One command takes every screenshot again:
+
+```bash
+npx playwright install chromium         # once: the browser the run drives
+npm run docs:screenshots                # all shots, into ../noix-docs/src/assets/kontorfix/
+npm run docs:screenshots -- --out /tmp/shots --only dashboard,portal-packages
+```
+
+- `--out <dir>` sets the output folder (default: `../noix-docs/src/assets/kontorfix/`, the
+  noix-docs checkout next to this one). Each shot becomes `<name>.png`, and the run prints one
+  line per file.
+- `--only <name,…>` takes just the named shots. An unknown name is an error.
+- The shot list is `scripts/screenshots/shots.mjs`: a name, the role (`admin` or `customer`), a
+  path, optional steps (`click`, `waitFor`, `scrollTo`) and an optional `crop` selector. Show
+  pages have a fresh UUID on every seed, so their shots start at the index page and click the
+  demo record's name. `/setup` and `/login` are shot signed out, the wizard before the seed.
+
+The run is on the host (Node and Playwright); every PHP and npm step goes through `ddev exec`.
+It never writes `.env` and never touches the normal database:
+
+- It creates its own database, `kontorfix_screens`, runs `migrate:fresh`, builds the assets
+  (`npm run build`, the shared `public/build`) and seeds `DemoSeeder` there.
+- It serves the app a second time inside the web container on port 8470, which
+  `.ddev/config.screenshots.yaml` exposes as `https://kontorfix.ddev.site:8472`. After that
+  file first appears, run `ddev restart` once. The overrides (`DB_DATABASE`, `APP_URL`, …) are
+  process environment, which dotenv never overwrites. The server is `php -S` with Laravel's
+  router script on purpose: `php artisan serve` drops such variables and its child reloads
+  `.env`.
+- Before `migrate:fresh` it asks the app which database it resolved and stops unless it is
+  `kontorfix_screens`. It refuses to start with a cached config (`bootstrap/cache/config.php`)
+  or while `npm run dev` is running (`public/hot`).
+- On success, failure and Ctrl-C it stops the server and drops the database. If a step fails,
+  it prints the server log and saves the page as it was to the system temp folder.
+
 ## Directory layout (overview)
 
 - `app/Http/Controllers/{Registry,Api/V1,Admin,Portal,Auth,Settings}` — endpoints per area.
