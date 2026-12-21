@@ -35,8 +35,6 @@ export const shots = [
     { name: 'dashboard', as: 'admin', url: '/dashboard' },
 
     // Packages
-    { name: 'packages', as: 'admin', url: '/admin/packages' },
-    { name: 'package-show', as: 'admin', url: '/admin/packages', steps: [open('nordlicht/shop-theme')] },
     {
         name: 'package-failed',
         as: 'admin',
@@ -50,7 +48,6 @@ export const shots = [
         steps: [open('nordlicht/shop-theme'), tab('Freigaben')],
     },
     { name: 'package-create', as: 'admin', url: '/admin/packages/create' },
-    { name: 'package-docker-tags', as: 'admin', url: '/admin/packages', steps: [open('nordlicht-site')] },
 
     // Registries
     { name: 'registries', as: 'admin', url: '/admin/groups' },
@@ -60,28 +57,8 @@ export const shots = [
         url: '/admin/groups',
         steps: [open('Bergmann Kundenbereich'), tab('Pakete')],
     },
-    {
-        name: 'registry-domains',
-        as: 'admin',
-        url: '/admin/groups',
-        steps: [open('Bergmann Kundenbereich'), tab('Domains')],
-    },
-    {
-        name: 'registry-upstreams',
-        as: 'admin',
-        url: '/admin/groups',
-        steps: [open('Nordlicht Intern'), tab('Upstreams')],
-    },
-
-    {
-        name: 'registry-setup',
-        as: 'admin',
-        url: '/admin/groups',
-        steps: [open('Nordlicht Intern'), tab('Einrichtung')],
-    },
 
     // Customers
-    { name: 'organizations', as: 'admin', url: '/admin/organizations' },
     {
         name: 'organization-settings',
         as: 'admin',
@@ -94,39 +71,27 @@ export const shots = [
         url: '/admin/organizations',
         steps: [open('Krämer & Söhne Elektrotechnik'), tab('Lizenzen')],
     },
-    {
-        name: 'organization-members',
-        as: 'admin',
-        url: '/admin/organizations',
-        steps: [open('Bergmann Schreinerei'), tab('Mitglieder')],
-    },
 
     // Tokens and API keys
     { name: 'tokens', as: 'admin', url: '/admin/tokens' },
-    { name: 'token-create', as: 'admin', url: '/admin/tokens/create' },
     { name: 'settings-access-tokens', as: 'admin', url: '/settings/tokens' },
-    { name: 'settings-api-keys', as: 'admin', url: '/settings/api-keys' },
 
-    // Upstreams, mirrors, webhooks, notifications
+    // Upstreams, mirrors, notifications
     { name: 'upstreams', as: 'admin', url: '/admin/upstreams' },
     { name: 'mirror-sources', as: 'admin', url: '/admin/mirror-sources' },
-    { name: 'webhooks', as: 'admin', url: '/admin/webhooks' },
     { name: 'notification-recipients', as: 'admin', url: '/admin/notification-recipients' },
 
     // Administration: configuration
     { name: 'admin-system', as: 'admin', url: '/admin/system' },
     { name: 'admin-mail', as: 'admin', url: '/admin/mail' },
     { name: 'admin-storage', as: 'admin', url: '/admin/storage' },
-    { name: 'admin-oidc', as: 'admin', url: '/admin/oidc' },
     { name: 'retention', as: 'admin', url: '/admin/retention-policies' },
 
     // Administration: operations
     { name: 'status', as: 'admin', url: '/admin/status' },
-    { name: 'activity', as: 'admin', url: '/admin/activity' },
 
     // Administration: security
     { name: 'settings-two-factor', as: 'admin', url: '/settings/two-factor' },
-    { name: 'settings-passkeys', as: 'admin', url: '/settings/passkeys' },
 
     // Customer portal
     { name: 'portal-packages', as: 'customer', url: '/portal' },
