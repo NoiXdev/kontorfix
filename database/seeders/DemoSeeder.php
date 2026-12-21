@@ -16,6 +16,9 @@ use App\Models\Domain;
 use App\Models\Group;
 use App\Models\MirrorSource;
 use App\Models\NotificationRecipient;
+use App\Models\OciBlob;
+use App\Models\OciManifest;
+use App\Models\OciTag;
 use App\Models\Organization;
 use App\Models\Package;
 use App\Models\RegistryToken;
@@ -118,6 +121,8 @@ class DemoSeeder extends Seeder
         $image = $this->package($operator, PackageType::Docker, 'nordlicht-site', [
             'description' => 'Production image of the agency website.',
         ], ['2026.11', '2026.12'], SyncStatus::Synced);
+
+        $this->dockerTags($image);
 
         // Licences: one ends soon, one is open-ended, one is bounded to a version window.
         $kraemer->licensedPackages()->attach($shared->id, [
@@ -345,6 +350,82 @@ class DemoSeeder extends Seeder
         }
 
         return $package;
+    }
+
+    /**
+     * Tags for the Docker package, so its tag table is not empty. Each tag points at an
+     * image index, whose platform the page reads from the index itself; the per-platform
+     * manifests and their blob rows give the size column something to add up. No bytes are
+     * written: the page only reads blob sizes from the database.
+     *
+     * The rows are created directly rather than through the Oci* factories: OciTagFactory
+     * creates a manifest (and with it a package) of its own even when one is passed in.
+     */
+    private function dockerTags(Package $package): void
+    {
+        $index = function (string $label, array $platforms) use ($package): OciManifest {
+            $children = [];
+            foreach ($platforms as $i => $platform) {
+                $blob = fn (string $part, int $size): array => [
+                    'digest' => OciBlob::create([
+                        'organization_id' => $package->organization_id,
+                        'digest' => 'sha256:'.hash('sha256', "{$label}-{$platform}-{$part}"),
+                        'size' => $size,
+                        'path' => 'blobs/demo/'.hash('sha256', "{$label}-{$platform}-{$part}"),
+                    ])->digest,
+                    'size' => $size,
+                ];
+                $payload = json_encode([
+                    'schemaVersion' => 2,
+                    'mediaType' => 'application/vnd.oci.image.manifest.v1+json',
+                    'config' => ['mediaType' => 'application/vnd.oci.image.config.v1+json'] + $blob('config', 1_480 + $i * 40),
+                    'layers' => [
+                        ['mediaType' => 'application/vnd.oci.image.layer.v1.tar+gzip'] + $blob('base', 29_150_000 + $i * 610_000),
+                        ['mediaType' => 'application/vnd.oci.image.layer.v1.tar+gzip'] + $blob('app', 4_870_000 + $i * 95_000),
+                    ],
+                ], JSON_THROW_ON_ERROR);
+                $child = OciManifest::create([
+                    'package_id' => $package->id,
+                    'digest' => 'sha256:'.hash('sha256', $payload),
+                    'media_type' => 'application/vnd.oci.image.manifest.v1+json',
+                    'payload' => $payload,
+                    'size' => strlen($payload),
+                ]);
+                [$os, $arch] = explode('/', $platform);
+                $children[] = [
+                    'mediaType' => $child->media_type,
+                    'digest' => $child->digest,
+                    'size' => $child->size,
+                    'platform' => ['os' => $os, 'architecture' => $arch],
+                ];
+            }
+            $payload = json_encode([
+                'schemaVersion' => 2,
+                'mediaType' => 'application/vnd.oci.image.index.v1+json',
+                'manifests' => $children,
+            ], JSON_THROW_ON_ERROR);
+
+            return OciManifest::create([
+                'package_id' => $package->id,
+                'digest' => 'sha256:'.hash('sha256', $payload),
+                'media_type' => 'application/vnd.oci.image.index.v1+json',
+                'payload' => $payload,
+                'size' => strlen($payload),
+            ]);
+        };
+
+        $november = $index('2026.11', ['linux/amd64']);
+        $december = $index('2026.12', ['linux/amd64', 'linux/arm64']);
+
+        // `latest` and `2026.12` name one image, so the page marks both as shared.
+        foreach ([['2026.11', $november, 24], ['2026.12', $december, 3], ['latest', $december, 3]] as [$name, $manifest, $days]) {
+            OciTag::create([
+                'package_id' => $package->id,
+                'name' => $name,
+                'manifest_id' => $manifest->id,
+                'pushed_at' => now()->subDays($days),
+            ])->forceFill(['updated_at' => now()->subDays($days)])->save();
+        }
     }
 
     /**

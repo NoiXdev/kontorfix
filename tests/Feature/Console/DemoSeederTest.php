@@ -64,6 +64,9 @@ it('seeds a demo world that covers every screen in the docs', function () {
         expect($package->versions_count)->toBeGreaterThanOrEqual(2);
     }
 
+    // The Docker package's tag table must not open on an empty state.
+    expect(Package::where('type', PackageType::Docker)->first()->ociTags()->count())->toBeGreaterThanOrEqual(2);
+
     expect(Domain::count())->toBeGreaterThanOrEqual(1)
         ->and(Upstream::count())->toBeGreaterThanOrEqual(2)
         ->and(Upstream::where('enabled', false)->count())->toBeGreaterThanOrEqual(1)

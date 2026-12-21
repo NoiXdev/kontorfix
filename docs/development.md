@@ -147,11 +147,19 @@ It never writes `.env` and never touches the normal database:
 - It creates its own database, `kontorfix_screens`, runs `migrate:fresh`, builds the assets
   (`npm run build`, the shared `public/build`) and seeds `DemoSeeder` there.
 - It serves the app a second time inside the web container on port 8470, which
-  `.ddev/config.screenshots.yaml` exposes as `https://kontorfix.ddev.site:8472`. After that
-  file first appears, run `ddev restart` once. The overrides (`DB_DATABASE`, `APP_URL`, …) are
-  process environment, which dotenv never overwrites. The server is `php -S` with Laravel's
-  router script on purpose: `php artisan serve` drops such variables and its child reloads
-  `.env`.
+  `.ddev/config.screenshots.yaml` publishes on a host port. After that file first appears, run
+  `ddev restart` once. The overrides (`DB_DATABASE`, `APP_URL`, …) are process environment,
+  which dotenv never overwrites. The server is `php -S` with Laravel's router script on purpose:
+  `php artisan serve` drops such variables and its child reloads `.env`.
+- The shots are public, so every URL the app prints must name the demo world.
+  - `APP_URL` is `https://pakete.<operator slug>.example`, taken from `DemoSeeder`'s operator
+    organization. Registry addresses and setup snippets come from it, and so do the host
+    allowlist and the URL root. That means the browser has to really visit that host.
+  - Nothing resolves the name. Each browser context answers its own requests: it forwards them
+    to the published port with the fictional `Host` and `X-Forwarded-Proto: https`, and follows
+    same-origin redirects itself.
+  - Requests to any other origin are aborted.
+  - A shot fails if its page names `ddev.site`, a localhost URL or a `:84xx` port.
 - Before `migrate:fresh` it asks the app which database it resolved and stops unless it is
   `kontorfix_screens`. It refuses to start with a cached config (`bootstrap/cache/config.php`)
   or while `npm run dev` is running (`public/hot`).

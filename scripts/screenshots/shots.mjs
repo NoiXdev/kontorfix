@@ -73,6 +73,13 @@ export const shots = [
         steps: [open('Nordlicht Intern'), tab('Upstreams')],
     },
 
+    {
+        name: 'registry-setup',
+        as: 'admin',
+        url: '/admin/groups',
+        steps: [open('Nordlicht Intern'), tab('Einrichtung')],
+    },
+
     // Customers
     { name: 'organizations', as: 'admin', url: '/admin/organizations' },
     {
