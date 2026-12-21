@@ -97,7 +97,7 @@ watch(
 
             <form class="flex flex-col gap-4" @submit.prevent="submit">
                 <SettingsCard :title="COPY.sections.sending">
-                    <SettingsRow :label="COPY.driver" :error="form.errors.mailer">
+                    <SettingsRow :label="COPY.driver" :error="form.errors.mailer" group>
                         <template #default="{ attrs, invalid }">
                             <div class="flex min-w-0 flex-1 flex-col gap-1.5">
                                 <SegmentedChoice

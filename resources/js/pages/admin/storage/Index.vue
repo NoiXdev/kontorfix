@@ -137,7 +137,7 @@ watch(
                     <template #badge>
                         <Badge v-if="form.isDirty" tone="info">{{ COPY.changed }}</Badge>
                     </template>
-                    <SettingsRow :label="COPY.driver" :error="form.errors.driver">
+                    <SettingsRow :label="COPY.driver" :error="form.errors.driver" group>
                         <template #default="{ attrs, invalid }">
                             <div class="flex min-w-0 flex-1 flex-col gap-1.5">
                                 <SegmentedChoice

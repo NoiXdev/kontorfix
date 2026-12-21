@@ -160,7 +160,7 @@ function discard() {
                     <template #badge>
                         <Badge v-if="isChanged('types')" tone="info">{{ COPY.changed }}</Badge>
                     </template>
-                    <SettingsRow :label="COPY.typesLabel" :hint="COPY.typesCount(activeCount, props.registryTypes.length)" :error="typeErrors">
+                    <SettingsRow :label="COPY.typesLabel" :hint="COPY.typesCount(activeCount, props.registryTypes.length)" :error="typeErrors" group>
                         <template #default="{ attrs }">
                             <div class="flex min-w-0 flex-1 flex-col gap-2">
                                 <div
