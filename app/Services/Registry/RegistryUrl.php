@@ -48,10 +48,30 @@ class RegistryUrl
         return rtrim((string) config('app.url'), '/');
     }
 
-    /** Host part for auth.json / .npmrc (without scheme, without path). */
+    /**
+     * Bare host (without scheme, port or path) — for ~/.netrc, whose `machine` takes no port.
+     * Composer's auth.json and npm's auth line need hostAuthority() instead.
+     */
     public function host(Group $group): string
     {
         return (string) parse_url($this->base($group), PHP_URL_HOST);
+    }
+
+    /**
+     * Host plus `:port` when the registry's address names one — what Composer's
+     * `http-basic` key (Url::getOrigin() appends the port) and npm's `//host:port/…` auth
+     * line are matched against. Without the port, neither client finds the credential on
+     * an instance published on a non-default port.
+     */
+    public function hostAuthority(Group $group): string
+    {
+        return $this->authority($this->base($group));
+    }
+
+    /** The instance origin's host plus `:port` when app.url names one. */
+    public function originAuthority(): string
+    {
+        return $this->authority($this->origin());
     }
 
     /**

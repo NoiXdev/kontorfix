@@ -65,13 +65,39 @@ it('addresses docker on the instance host, with both slugs, when the registry ha
 
 it('keeps the port of a development instance in the docker host', function () {
     // parse_url's PHP_URL_HOST drops it, and an image reference that names the wrong port
-    // reaches nothing. host() (composer/npm/pip) has always dropped it; dockerHost() must
-    // not, which is why the two are separate methods rather than one.
+    // reaches nothing. host() drops it on purpose (.netrc's `machine` takes no port);
+    // dockerHost() must not, which is why the two are separate methods rather than one.
     config(['app.url' => 'http://localhost:8099']);
     $group = Group::factory()->for(Organization::factory()->create(['slug' => 'kunde']))->create(['slug' => 'acme']);
     $snips = app(SetupSnippetBuilder::class)->for($group->fresh());
 
     expect($snips['dockerHost'])->toBe('localhost:8099');
+});
+
+it('keeps the port in the npm auth line and the composer auth key, but not in .netrc', function () {
+    // npm picks the `//host/path/:_authToken=` line by the registry URL's host AND port, and
+    // Composer keys `http-basic` by Url::getOrigin(), which appends `:port` too. Without the
+    // port neither client finds its credential and both request anonymously. .netrc's
+    // `machine` is the opposite case: it names a bare host and takes no port.
+    config(['app.url' => 'http://localhost:8099']);
+    $group = Group::factory()->for(Organization::factory()->create(['slug' => 'kunde']))->create(['slug' => 'acme']);
+    $snips = app(SetupSnippetBuilder::class)->for($group->fresh());
+
+    expect($snips['npm'])->toContain('@<scope>:registry=http://localhost:8099/r/kunde/acme/')
+        ->toContain('//localhost:8099/r/kunde/acme/:_authToken=<token>');
+    expect(json_decode($snips['auth'], true)['http-basic'])->toHaveKey('localhost:8099')
+        ->not->toHaveKey('localhost');
+    expect($snips['pip'])->toContain("machine localhost\n")
+        ->not->toContain('machine localhost:');
+});
+
+it('names the bare host in every auth line when app.url has no port', function () {
+    $group = Group::factory()->for(Organization::factory()->create(['slug' => 'kunde']))->create(['slug' => 'acme']);
+    $snips = app(SetupSnippetBuilder::class)->for($group->fresh());
+
+    expect($snips['npm'])->toContain("\n//reg.example.test/r/kunde/acme/:_authToken=<token>");
+    expect(array_keys(json_decode($snips['auth'], true)['http-basic']))->toBe(['reg.example.test']);
+    expect($snips['pip'])->toContain("machine reg.example.test\n");
 });
 
 it('drops the namespace and uses the domain once the registry has one', function () {
@@ -108,6 +134,20 @@ describe('forOrganization', function () {
             ->toContain('https://token:<token>@reg.example.test/o/kunde/simple/')
             ->toContain("index-url = https://reg.example.test/o/kunde/simple/\n")
             ->toContain('machine reg.example.test');
+    });
+
+    it('keeps the port in the org-wide npm auth line and composer auth key, but not in .netrc', function () {
+        config(['app.url' => 'http://localhost:8099']);
+        $organization = Organization::factory()->create(['slug' => 'kunde']);
+        Group::factory()->for($organization)->create(['slug' => 'acme']);
+
+        $snips = app(SetupSnippetBuilder::class)->forOrganization($organization->fresh());
+
+        expect($snips['npm'])->toContain('//localhost:8099/o/kunde/:_authToken=<token>');
+        expect(json_decode($snips['auth'], true)['http-basic'])->toHaveKey('localhost:8099')
+            ->not->toHaveKey('localhost');
+        expect($snips['pip'])->toContain("machine localhost\n")
+            ->not->toContain('machine localhost:');
     });
 
     it('derives npm scopes from packages reachable anywhere in the organization', function () {

@@ -76,10 +76,9 @@ class SetupSnippetBuilder
     public function for(Group $group): array
     {
         $base = $this->url->base($group);
+        // Bare host for ~/.netrc (no port there); host:port for Composer's http-basic key.
         $host = $this->url->host($group);
-        $prefix = $this->url->pathPrefix($group);
-        // npm lines address the host including the path prefix; terminated with a slash.
-        $npmBase = $host.$prefix.'/';
+        $authority = $this->url->hostAuthority($group);
         $simple = $base.'/simple/';
         $simpleAuth = $this->simpleAuthUrl($group);
 
@@ -92,7 +91,7 @@ class SetupSnippetBuilder
 
             'auth' => json_encode([
                 'http-basic' => [
-                    $host => ['username' => 'token', 'password' => '<token>'],
+                    $authority => ['username' => 'token', 'password' => '<token>'],
                 ],
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),
 
@@ -199,9 +198,9 @@ class SetupSnippetBuilder
      */
     private function npm(Group $group): string
     {
-        $appHost = (string) parse_url((string) config('app.url'), PHP_URL_HOST);
-        $pathUrl = rtrim((string) config('app.url'), '/').$this->url->path($group).'/';
-        $pathAuthority = $appHost.$this->url->path($group).'/';
+        // npm matches the auth line by host AND port, so the port stays in.
+        $pathUrl = $this->url->origin().$this->url->path($group).'/';
+        $pathAuthority = $this->url->originAuthority().$this->url->path($group).'/';
 
         $block = "# Pfad-Variante — funktioniert sofort, ohne DNS-Eintrag\n"
             .$this->npmLines($group, $pathUrl, $pathAuthority);
@@ -246,9 +245,9 @@ class SetupSnippetBuilder
      */
     private function npmForOrganization(Organization $organization, string $path): string
     {
-        $appHost = (string) parse_url((string) config('app.url'), PHP_URL_HOST);
-        $url = rtrim((string) config('app.url'), '/').$path.'/';
-        $authority = $appHost.$path.'/';
+        // npm matches the auth line by host AND port, so the port stays in.
+        $url = $this->url->origin().$path.'/';
+        $authority = $this->url->originAuthority().$path.'/';
 
         $names = $this->access->packagesForOrganization($organization)
             ->where('type', PackageType::Npm)
@@ -343,7 +342,9 @@ class SetupSnippetBuilder
 
         $path = $this->url->orgPath($organization);
         $base = $this->url->origin().$path;
+        // Bare host for ~/.netrc (no port there); host:port for Composer's http-basic key.
         $host = (string) parse_url($base, PHP_URL_HOST);
+        $authority = $this->url->originAuthority();
         $simple = $base.'/simple/';
 
         $snippets = [];
@@ -361,7 +362,7 @@ class SetupSnippetBuilder
         if ($composerEnabled || $npmEnabled) {
             $snippets['auth'] = json_encode([
                 'http-basic' => [
-                    $host => ['username' => 'token', 'password' => '<token>'],
+                    $authority => ['username' => 'token', 'password' => '<token>'],
                 ],
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
         }
