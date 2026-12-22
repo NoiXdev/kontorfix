@@ -28,7 +28,7 @@
         "@tailwindcss/vite": "^4.3.5",
         "@vue/eslint-config-typescript": "^14.9.0",
         "esbuild": "^0.28.2",
-        "eslint": "^9.17.0",
+        "eslint": "^10.17.0",
         "eslint-config-prettier": "^10.2.0",
         "eslint-plugin-vue": "^9.32.0",
         "playwright": "^1.66.1",
