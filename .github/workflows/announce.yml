@@ -1,0 +1,56 @@
+# Posts an existing GitHub release to the organization's Discord channel, through the same shared
+# action the release workflow announces with (NoiXdev/github-workflows, actions/announce-release).
+# For a release whose announcement did not go out, for example one made before the release
+# workflow announced at all.
+name: announce
+run-name: Announce Kontorfix ${{ inputs.tag }} on Discord
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to announce, e.g. v0.16.0"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read the release
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          # Validated before use: the tag reaches the API and the message.
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::'$TAG' does not look like a release tag" >&2
+            exit 1
+          fi
+          # A release's notes hold the whole CHANGELOG.md; post only its first section, this
+          # version's.
+          gh release view "$TAG" -R "$REPO" --json body --jq .body \
+            | awk '/^## \[/ { n++ } n == 1' > "$RUNNER_TEMP/body.md"
+          {
+            echo "url=$(gh release view "$TAG" -R "$REPO" --json url --jq .url)"
+            echo "body<<BODY_EOF_${GITHUB_RUN_ID}"
+            head -c 60000 "$RUNNER_TEMP/body.md"
+            echo ""
+            echo "BODY_EOF_${GITHUB_RUN_ID}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Post to Discord
+        # By @main like the release workflow's call.
+        uses: NoiXdev/github-workflows/actions/announce-release@main
+        with:
+          webhook: ${{ secrets.DISCORD_WEBHOOK_RELEASE_NOTIFICATION }}
+          tag: ${{ inputs.tag }}
+          body: ${{ steps.release.outputs.body }}
+          url: ${{ steps.release.outputs.url }}
+          product-name: Kontorfix
