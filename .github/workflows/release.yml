@@ -226,6 +226,7 @@ jobs:
           git push origin "${{ steps.bump.outputs.tag }}"
 
       - name: Create GitHub Release
+        id: release
         if: ${{ inputs.dry_run == false }}
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
         with:
@@ -233,3 +234,18 @@ jobs:
           tag_name: ${{ steps.bump.outputs.tag }}
           name: ${{ steps.bump.outputs.tag }}
           body_path: CHANGELOG.md
+
+      - name: Announce the release on Discord
+        # The organization's shared action (NoiXdev/github-workflows), by @main like the other
+        # products. It posts nothing when DISCORD_WEBHOOK_RELEASE_NOTIFICATION is not shared with
+        # this repository, and a failed post must not turn a published release red.
+        # announce.yml posts a release again by hand.
+        if: ${{ inputs.dry_run == false }}
+        continue-on-error: true
+        uses: NoiXdev/github-workflows/actions/announce-release@main
+        with:
+          webhook: ${{ secrets.DISCORD_WEBHOOK_RELEASE_NOTIFICATION }}
+          tag: ${{ steps.bump.outputs.tag }}
+          body: ${{ steps.changelog.outputs.clean_changelog }}
+          url: ${{ steps.release.outputs.url }}
+          product-name: Kontorfix
