@@ -43,7 +43,7 @@ jobs:
           extensions: pgsql, redis, zip, intl, pcntl
           coverage: none
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v5
-        with: { node-version: '22', cache: 'npm' }
+        with: { node-version: '26', cache: 'npm' }
       - name: Install PHP dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
       - name: Install Node dependencies

@@ -8,7 +8,7 @@ COPY composer.json composer.lock ./
 # platform-checked install, so ignoring platform reqs here is safe.
 RUN composer install --no-dev --no-scripts --no-interaction --prefer-dist --no-progress --no-autoloader --ignore-platform-reqs
 
-FROM node:22-alpine AS assets
+FROM node:26-alpine AS assets
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
