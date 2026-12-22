@@ -1,4 +1,4 @@
-FROM python:3.12-alpine
+FROM python:3.15-alpine
 
 # twine is pinned forward, not to "whatever was current when this was written": the
 # fixture must stay free to build whatever a currently-released `setuptools` produces,
