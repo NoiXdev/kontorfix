@@ -114,7 +114,21 @@ jobs:
           skip-tag: "true"
           skip-bump: "true"
           skip-version-file: "true"
+          # With skip-bump the action takes the new version from fallback-version. Left
+          # empty, the version is "" and the compare link ends in "...v".
+          fallback-version: ${{ steps.bump.outputs.next }}
           skip-on-empty: "false"
+
+      - name: Show the release notes
+        env:
+          NOTES: ${{ steps.changelog.outputs.clean_changelog }}
+          TAG: ${{ steps.bump.outputs.tag }}
+        run: |
+          {
+            echo "## Release notes for ${TAG}"
+            echo
+            printf '%s\n' "$NOTES"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify version is in sync
         run: |
@@ -233,7 +247,8 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           tag_name: ${{ steps.bump.outputs.tag }}
           name: ${{ steps.bump.outputs.tag }}
-          body_path: CHANGELOG.md
+          # Only this version's section: CHANGELOG.md holds every release.
+          body: ${{ steps.changelog.outputs.clean_changelog }}
 
       - name: Announce the release on Discord
         # The organization's shared action (NoiXdev/github-workflows), by @main like the other

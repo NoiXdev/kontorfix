@@ -1,4 +1,4 @@
-## [0.16.0](https://github.com/NoiXdev/kontorfix/compare/v0.15.1...v) (2026-12-22)
+## [0.16.0](https://github.com/NoiXdev/kontorfix/compare/v0.15.1...v0.16.0) (2026-12-22)
 
 
 ### Features
