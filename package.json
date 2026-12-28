@@ -49,7 +49,7 @@
         "@noix-dev/brix-tokens": "^1.5.0",
         "@noix-dev/brix-vue": "^1.5.0",
         "@simplewebauthn/browser": "^14.2.0",
-        "@types/node": "^22.10.2",
+        "@types/node": "^26.6.12",
         "@types/ziggy-js": "^1.8.0",
         "@vitejs/plugin-vue": "^6.1.2",
         "@vueuse/core": "^15.1.0",
