@@ -55,7 +55,7 @@
         "@vueuse/core": "^15.1.0",
         "concurrently": "^10.1.0",
         "laravel-echo": "^2.6.3",
-        "laravel-vite-plugin": "^1.0",
+        "laravel-vite-plugin": "^3.2",
         "lucide-vue-next": "^1.0.0",
         "pusher-js": "^8.6.0",
         "sucrase": "^3.35.1",
